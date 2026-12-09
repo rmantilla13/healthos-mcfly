@@ -410,7 +410,7 @@ struct BodyRows {
                     failure = words
                 case .done(let t):
                     trends = t
-                    specs = [BodyTrendSpec.strain, BodyTrendSpec.activeEnergy, BodyTrendSpec.exercise]
+                    specs = BodyActivityMath.specs
                     specs = BodyTrendSpec.shown(specs, in: t)
                     cells = ["activity.steps"] + specs.map(\.key) + ["activity.workouts"]
                     ids = ["trend.grid"]

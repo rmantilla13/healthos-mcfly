@@ -30,6 +30,8 @@ struct BodyTrendSpec: Identifiable {
     static let vo2max = BodyTrendSpec(key: "vo2max", title: "Cardio fitness (VO₂ max)", format: { v, _ in Fmt.number(v, 1) }, note: "mL/kg·min", color: Palette.series3)
     static let activeEnergy = BodyTrendSpec(key: "active_energy", title: "Active energy", format: { v, _ in "\(Fmt.number(v)) kcal" },
                                             tick: { v, _ in Fmt.compact(v) }, color: Palette.series2, zero: true, always: true)
+    static let restingEnergy = BodyTrendSpec(key: "resting_energy", title: "Resting energy", format: { v, _ in "\(Fmt.number(v)) kcal" }, tick: whole,
+                                             note: "Apple Health, burned at rest")
     static let strain = BodyTrendSpec(key: "strain", title: "Day strain", format: { v, _ in Fmt.number(v, 1) }, note: "WHOOP, 0–21", color: Palette.series2, zero: true)
     static let exercise = BodyTrendSpec(key: "exercise_min", title: "Exercise minutes", format: { v, _ in "\(Fmt.number(v)) min" }, tick: whole,
                                         color: Palette.series3, zero: true)

@@ -113,6 +113,36 @@ final class BodyTests: XCTestCase {
         XCTAssertTrue(card.contains("'apple+noop': 'Apple Health and NOOP'"))
     }
 
+    /// Health's effort score, after strain, as WorkoutCard.tsx lists it; none for a workout without one.
+    func testTheLatestWorkoutListsItsEffort() throws {
+        let json = #"""
+        [{"id":"hk-1","source":"apple","sport":"Running","start":"2026-10-30T07:00:00-04:00","end":"2026-10-30T07:35:00-04:00",
+          "date":"2026-10-30","duration_min":35,"energy_kcal":380,"distance_m":6100,"avg_hr":151,"max_hr":172,"strain":null,"effort":7},
+         {"id":"hk-2","source":"apple","sport":"Yoga","start":"2026-10-28T18:00:00-04:00","end":"2026-10-28T18:40:00-04:00",
+          "date":"2026-10-28","duration_min":40,"energy_kcal":120,"distance_m":null,"avg_hr":98,"max_hr":115,"strain":null}]
+        """#
+        let list = try JSONDecoder().decode([Workout].self, from: Data(json.utf8))
+        let run = BodyWorkoutCard.stats(list[0], units: .metric)
+        XCTAssertEqual(run.last?.label, "Effort")
+        XCTAssertEqual(run.last?.value, "7 of 10")
+        XCTAssertFalse(BodyWorkoutCard.stats(list[1], units: .metric).contains { $0.label == "Effort" }, "a server before effort, or none rated")
+        let card = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("src/components/body/WorkoutCard.tsx"), encoding: .utf8)
+        XCTAssertTrue(card.contains("label: 'Effort', value: `${fmt(effort)} of 10`"))
+    }
+
+    /// The Activity tab asks for the web's metrics (Detail.tsx Activity) and charts resting energy only with readings.
+    func testActivityAsksForTheWebsMetricsWithRestingEnergy() throws {
+        let detail = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("src/pages/Detail.tsx"), encoding: .utf8)
+        XCTAssertTrue(detail.contains("/trends?metrics=\(BodyActivityMath.metrics.joined(separator: ","))&days="))
+        XCTAssertEqual(BodyActivityMath.specs.map(\.key), ["strain", "active_energy", "resting_energy", "exercise_min"])
+        XCTAssertEqual(BodyTrendSpec.shown(BodyActivityMath.specs, in: [:]).map(\.key), ["active_energy"])
+        let shown = BodyTrendSpec.shown(BodyActivityMath.specs, in: ["resting_energy": [point("2026-10-30", 1690)]])
+        XCTAssertEqual(shown.map(\.key), ["active_energy", "resting_energy"])
+        XCTAssertEqual(shown[1].note, "Apple Health, burned at rest")
+    }
+
     // MARK: The tabs
 
     func testTabsAndRanges() {
