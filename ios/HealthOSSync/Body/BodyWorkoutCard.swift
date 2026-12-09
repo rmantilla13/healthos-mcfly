@@ -24,6 +24,7 @@ struct BodyWorkoutCard: View {
         if let max = BodyWorkoutMath.num(w.maxHr) { out.append(("Max heart rate", "\(Fmt.number(max)) bpm")) }
         if let kcal = BodyWorkoutMath.num(w.energyKcal) { out.append(("Energy", "\(Fmt.number(kcal)) kcal")) }
         if let strain = BodyWorkoutMath.num(w.strain) { out.append(("Strain", "\(Fmt.number(strain, 1)) of 21")) }
+        if let effort = BodyWorkoutMath.num(w.effort) { out.append(("Effort", "\(Fmt.number(effort)) of 10")) }
         return out.map { (label: $0.0, value: $0.1) }
     }
 

@@ -119,13 +119,14 @@ enum VitalsTrendCards {
     }
 
     /// GET /api/trends?metrics=…, as the web asks.
-    static let metrics = ["resting_hr", "hrv_rmssd", "hrv_sdnn", "spo2", "resp_rate", "wrist_temp", "skin_temp", "body_temp", "recovery"]
+    static let metrics = ["resting_hr", "hrv_rmssd", "hrv_sdnn", "spo2", "resp_rate", "hr_recovery", "wrist_temp", "skin_temp", "body_temp", "recovery"]
     /// What only the iPhone shows on Vitals, asked for with the same request (the server takes up to 20): blood
     /// pressure, glucose and breathing disturbances, each shown only with readings.
     static let phoneMetrics = ["blood_pressure_systolic", "blood_pressure_diastolic", "glucose", "breathing_disturbances"]
 
-    /// The web's cards in its order. Recovery, the second HRV and the temperatures show only with readings; HRV
-    /// (RMSSD) shows when it has readings or SDNN has none. Temperatures are in the person's units, their axis too.
+    /// The web's cards in its order. Recovery, the second HRV, heart rate recovery and the temperatures show only with
+    /// readings; HRV (RMSSD) shows when it has readings or SDNN has none. Temperatures are in the person's units, their
+    /// axis too.
     static func cards(_ t: Trends, status: ServerStatus?, units: Units) -> [VitalsTrend] {
         let has = { (m: String) in !(t[m]?.isEmpty ?? true) }
         var out: [VitalsTrend] = []
@@ -137,6 +138,10 @@ enum VitalsTrendCards {
         if has("hrv_sdnn") { out.append(VitalsTrend(metric: "hrv_sdnn", title: "HRV (SDNN)", points: t["hrv_sdnn"] ?? [], format: { "\(Fmt.number($0)) ms" }, note: "Apple Watch")) }
         out.append(VitalsTrend(metric: "spo2", title: "Blood oxygen", points: t["spo2"] ?? [], format: { "\(Fmt.number($0, 1))%" }, color: Palette.series2))
         out.append(VitalsTrend(metric: "resp_rate", title: "Respiratory rate", points: t["resp_rate"] ?? [], format: { "\(Fmt.number($0, 1)) rpm" }))
+        if has("hr_recovery") {
+            out.append(VitalsTrend(metric: "hr_recovery", title: "Heart rate recovery", points: t["hr_recovery"] ?? [], format: { "\(Fmt.number($0)) bpm" },
+                                   note: "Apple Watch, drop 1 min after a workout", color: Palette.series3))
+        }
         let unit = units.temp(0).unit
         for (m, title, note) in [("body_temp", "Body temperature", nil), ("wrist_temp", "Wrist temperature", "Apple Watch, during sleep"),
                                  ("skin_temp", "Skin temperature", "WHOOP")] as [(String, String, String?)] where has(m) {

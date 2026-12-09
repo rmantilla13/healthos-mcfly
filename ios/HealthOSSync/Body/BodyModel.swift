@@ -318,5 +318,7 @@ enum BodyOverviewMath {
 
 /// The Activity tab's constants (Detail.tsx Activity).
 enum BodyActivityMath {
-    static let metrics = ["steps", "strain", "active_energy", "exercise_min"]
+    static let metrics = ["steps", "strain", "active_energy", "resting_energy", "exercise_min"]
+    /// The charts after steps, in the web's order; strain, resting energy and exercise minutes only with readings.
+    static let specs = [BodyTrendSpec.strain, BodyTrendSpec.activeEnergy, BodyTrendSpec.restingEnergy, BodyTrendSpec.exercise]
 }

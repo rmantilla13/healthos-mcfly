@@ -304,6 +304,7 @@ test('a NOOP workout joins the same Apple session, and gives way to the same WHO
     avg_hr: null,
     max_hr: null,
     strain: null,
+    effort: null,
     ...extra,
   });
   const merged = mergeWorkouts([

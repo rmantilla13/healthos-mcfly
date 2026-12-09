@@ -247,7 +247,7 @@ final class VitalsTests: XCTestCase {
         XCTAssertEqual(cards.map(\.title), ["Recovery", "Resting heart rate", "HRV (RMSSD)", "Blood oxygen", "Respiratory rate", "Wrist temperature"])
         XCTAssertEqual(cards[2].note, "WHOOP, during sleep")
         XCTAssertEqual(cards[5].note, "Apple Watch, during sleep")
-        XCTAssertEqual(Set(VitalsTrendCards.metrics + VitalsTrendCards.phoneMetrics).count, 13)
+        XCTAssertEqual(Set(VitalsTrendCards.metrics + VitalsTrendCards.phoneMetrics).count, 14)
         XCTAssertLessThanOrEqual(VitalsTrendCards.metrics.count + VitalsTrendCards.phoneMetrics.count, 20, "the server takes 20 at most")
         XCTAssertTrue(try VitalsFixtures.web("src/pages/Detail.tsx")
             .contains("/trends?metrics=\(VitalsTrendCards.metrics.joined(separator: ","))&days="))
@@ -257,6 +257,12 @@ final class VitalsTests: XCTestCase {
         XCTAssertEqual(VitalsTrendCards.cards(sdnnOnly, status: nil, units: .metric)[1].note, "Apple Watch")
         let both: Trends = ["hrv_sdnn": points([40]), "hrv_rmssd": points([70])]
         XCTAssertEqual(VitalsTrendCards.cards(both, status: nil, units: .metric).map(\.metric), ["resting_hr", "hrv_rmssd", "hrv_sdnn", "spo2", "resp_rate"])
+        // Heart rate recovery after respiratory rate, as on the web, only with readings.
+        let recovery = VitalsTrendCards.cards(["hr_recovery": points([24, 28]), "wrist_temp": points([35.9])], status: nil, units: .metric)
+        XCTAssertEqual(recovery.map(\.metric), ["resting_hr", "hrv_rmssd", "spo2", "resp_rate", "hr_recovery", "wrist_temp"])
+        XCTAssertEqual(recovery[4].title, "Heart rate recovery")
+        XCTAssertEqual(recovery[4].note, "Apple Watch, drop 1 min after a workout")
+        XCTAssertTrue(try VitalsFixtures.web("src/pages/Detail.tsx").contains("<Trend title=\"Heart rate recovery\""))
         let nothing = VitalsTrendCards.cards([:], status: nil, units: .metric)
         XCTAssertEqual(nothing.map(\.metric), ["resting_hr", "hrv_rmssd", "spo2", "resp_rate"], "the four always-there cards, empty")
         XCTAssertEqual(nothing.map(VitalsTrendCards.note), Array(repeating: "No data in this range", count: 4))

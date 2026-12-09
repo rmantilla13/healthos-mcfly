@@ -170,6 +170,8 @@ export function parseNoopChunk(body: unknown): ParsedNoopChunk {
       avg_hr: optional(w.avg_hr, `${p}.avg_hr`, 25, 230),
       max_hr: optional(w.max_hr, `${p}.max_hr`, 25, 230),
       strain: optional(w.strain, `${p}.strain`, 0, 21),
+      // Apple Health's score; NOOP's export has none.
+      effort: null,
     };
   });
 
