@@ -296,13 +296,18 @@ final class HomeFigureCalloutTests: XCTestCase {
             func p(_ v: CGPoint) -> String { "[\(Self.js(v.x)), \(Self.js(v.y))]" }
             return "\(key): { dot: \(p(s.dot)), label: \(p(s.label)), line: \(p(s.line)), side: '\(s.left ? "left" : "right")' },"
         }
-        for (key, spot) in [("spo2", man.spots[.spo2]!), ("breathing", man.spots[.breathing]!), ("heart", man.spots[.heart]!),
+        for (key, spot) in [("spo2", man.spots[.spo2]!), ("breathing", man.spots[.breathing]!),
                             ("temp", man.spots[.temp]!), ("wrist", man.wrist)] {
             XCTAssertTrue(tsx.contains(row(key, spot)), row(key, spot))
         }
+        // The heart's dot is the web's; its label goes beside it on the right, under breathing's, not across the body.
+        let heart = try XCTUnwrap(man.spots[.heart])
+        XCTAssertTrue(tsx.contains("heart: { dot: [\(Self.js(heart.dot.x)), \(Self.js(heart.dot.y))]"))
+        XCTAssertFalse(heart.left)
+        XCTAssertGreaterThan(heart.label.x, heart.dot.x)
+        XCTAssertGreaterThan(heart.label.y, man.spots[.breathing]!.label.y)
         XCTAssertEqual(man.asset, "DigitalMan")
         XCTAssertNotNil(UIImage(named: "DigitalMan"))
-        XCTAssertNotNil(UIImage(named: "JournalGut"))
     }
 
     /// A number as Figure.tsx writes it: 0.0 is "0.0", others without trailing zeros.
@@ -318,11 +323,12 @@ final class HomeFigureCalloutTests: XCTestCase {
         let width: CGFloat = 343, height = width * 600 / 640
         let sizes: [CalloutKey: CGSize] = [.spo2: CGSize(width: 80, height: 50), .heart: CGSize(width: 70, height: 50), .breathing: CGSize(width: 76, height: 50)]
         let nudge = man.nudges(CalloutKey.home, sizes: sizes, width: width, wrist: false)
-        // Heart's label starts at 28% down; blood oxygen's, at 16.3%, is 50 tall: heart moves to 6pt below it.
+        // Heart's label starts at 28% down on the right; breathing's, at 15%, is 50 tall: heart moves to 6pt below it.
         XCTAssertEqual(nudge[.spo2]?.dy, 0)
-        XCTAssertEqual(nudge[.heart]?.dy ?? 0, 0.163 * height + 50 + 6 - 0.28 * height, accuracy: 1e-9)
-        // Breathing's label starts at 92% across: moved left so its right edge is the figure's.
+        XCTAssertEqual(nudge[.heart]?.dy ?? 0, 0.15 * height + 50 + 6 - 0.28 * height, accuracy: 1e-9)
+        // Breathing's and heart's labels start at 92% across: moved left so their right edges are the figure's.
         XCTAssertEqual(nudge[.breathing]?.dx ?? 0, width - (0.92 * width + 76), accuracy: 1e-9)
+        XCTAssertEqual(nudge[.heart]?.dx ?? 0, width - (0.92 * width + 70), accuracy: 1e-9)
         XCTAssertEqual(nudge[.spo2]?.dx, 0)
         // A label not measured yet isn't moved.
         XCTAssertNil(man.nudges(CalloutKey.home, sizes: [:], width: width, wrist: false)[.heart])
@@ -501,6 +507,132 @@ final class HomeOtherCardsTests: XCTestCase {
         XCTAssertEqual(JournalPromptCard.Model(try decode(JournalData.self, #"{"today":"2026-10-19","entries":[{"id":"c","date":"2026-10-18","time":"09:00","mood":2,"text":"Yesterday"}]}"#)).button, "Write a check-in")
     }
 
+    /// The journal card's orb is the web's (styles.css's "The journal's orb", home.css): its colours light and dark, the two
+    /// dark blocks alike, where it sits, its loops, and still under Reduce Motion.
+    func testTheJournalOrbIsTheWebs() throws {
+        let css = try web("src/styles.css")
+        let start = try XCTUnwrap(css.range(of: "/* ---------- The journal's orb"))
+        // The colours end where the states begin.
+        let end = try XCTUnwrap(css.range(of: "/* What it shows (data-state", range: start.upperBound..<css.endIndex))
+        let block = css[start.lowerBound..<end.lowerBound]
+        let media = try XCTUnwrap(block.range(of: "@media (prefers-color-scheme: dark)"))
+        let forced = try XCTUnwrap(block.range(of: "/* Forced dark"))
+        func values(_ text: Substring) -> [String: String] {
+            Dictionary(text.matches(of: /--(journal-orb-[a-z]+): ([^;]+);/).map { (String($0.1), String($0.2)) }) { a, _ in a }
+        }
+        let light = values(block[..<media.lowerBound]), dark = values(block[media.lowerBound..<forced.lowerBound])
+        XCTAssertEqual(dark, values(block[forced.lowerBound...]), "the forced dark block repeats the dark one")
+        XCTAssertEqual(Set(light.keys), Set(JournalOrbColors.all.keys).union(["journal-orb-blend"]))
+        XCTAssertEqual(Set(dark.keys), Set(light.keys))
+        for (name, token) in JournalOrbColors.all {
+            XCTAssertEqual(token.light.description, light[name], name)
+            XCTAssertEqual(token.dark.description, dark[name], name)
+        }
+        XCTAssertEqual(light["journal-orb-blend"], "normal")
+        XCTAssertEqual(dark["journal-orb-blend"], "screen", "the swirl's colours add up as light on a dark card")
+
+        // Where it sits on a phone: the card's right 48%, 8% past its edge, the orb 88% of that wide or 78% of the card tall.
+        let home = try web("src/styles/home.css")
+        XCTAssertTrue(home.contains("@media (max-width: 560px) {\n  .home-journal-text {\n    max-width: 66%;\n  }\n  .home-journal .journal-orb-area {\n    right: -8%;\n    width: 48%;\n  }"))
+        XCTAssertTrue(css.contains("--d: min(88cqw, 78cqh);"))
+        XCTAssertTrue(css.contains(".journal-orb-halo {\n  position: absolute;\n  inset: -30%;"))
+        let phone = JournalOrb.place(in: CGSize(width: 362, height: 236))
+        XCTAssertEqual(phone.diameter, 362 * 0.48 * 0.88, accuracy: 0.001, "as wide as its area allows")
+        XCTAssertEqual(phone.center.x, 362 * 0.84, accuracy: 0.001)
+        XCTAssertEqual(phone.center.y, 118)
+        XCTAssertEqual(JournalOrb.place(in: CGSize(width: 600, height: 236)).diameter, 236 * 0.78, accuracy: 0.001, "as tall as the card allows")
+        // Beside the Journal composer above 640: clamp(150px, 26%, 200px) of the card inside its padding.
+        XCTAssertTrue(try web("src/styles/journal.css").contains(".journal-compose .journal-orb-area {\n  flex: none;\n  align-self: stretch;\n  width: clamp(150px, 26%, 200px);"))
+        XCTAssertEqual(JournalComposer.artWidth(400), 150)
+        XCTAssertEqual(JournalComposer.artWidth(700), 182, accuracy: 0.001)
+        XCTAssertEqual(JournalComposer.artWidth(900), 200)
+
+        // The loops: their lengths, and each blob's keyframes as the CSS writes them.
+        typealias M = JournalOrbMotion
+        func paced(_ name: String, _ seconds: Double, _ rest: String) -> String { "animation: journal-orb-\(name) calc(\(Int(seconds))s * var(--journal-orb-pace, 1)) \(rest);" }
+        for line in [paced("breathe", M.breathePeriod, "ease-in-out infinite"), paced("halo", M.breathePeriod, "ease-in-out infinite"),
+                     paced("spin", M.spinPeriod, "linear infinite"), paced("drift-a", 17, "ease-in-out infinite"), paced("drift-b", 13, "ease-in-out infinite"),
+                     paced("drift-c", 21, "ease-in-out infinite"), paced("drift-b", 11, "ease-in-out infinite reverse"), "transform: scale(1.035);", "opacity: 0.7;\n    transform: scale(0.95);",
+                     "opacity: 1;\n    transform: scale(1.06);"] {
+            XCTAssertTrue(css.contains(line), line)
+        }
+        func percent(_ v: CGFloat) -> Int { Int((v * 100).rounded()) }
+        func number(_ v: CGFloat) -> String { String(describing: (Double(v) * 100).rounded() / 100) }
+        for (name, keys) in [("a", M.driftA), ("b", M.driftB), ("c", M.driftC)] {
+            let frames = try XCTUnwrap(css.range(of: "@keyframes journal-orb-drift-\(name) {").map { String(css[$0.upperBound...].prefix(400)) })
+            for key in keys where key.at > 0 && key.at < 1 {
+                let line = "\(Int((key.at * 100).rounded()))% {\n    transform: translate(\(percent(key.drift.x))%, \(percent(key.drift.y))%) scale(\(number(key.drift.scale)));"
+                XCTAssertTrue(frames.contains(line), line)
+            }
+        }
+        let rose = JournalOrbMotion.state(at: 17 * 0.33).drift[.rose]
+        XCTAssertEqual(rose?.x ?? 0, 0.22, accuracy: 0.0001, "at its keyframe")
+        XCTAssertEqual(rose?.scale ?? 0, 1.12, accuracy: 0.0001)
+        XCTAssertEqual(JournalOrbMotion.state(at: 4.5).breathe, 1.035, accuracy: 0.0001, "the top of the breath, halfway")
+        XCTAssertNotEqual(JournalOrbMotion.state(at: 100), JournalOrbMotion.state(at: 104), "it moves")
+        // Still: the web's orb with its animations off, the glow full and nothing moved.
+        let still = JournalOrbMotion.state(at: nil)
+        XCTAssertEqual(still.breathe, 1)
+        XCTAssertEqual(still.haloScale, 1)
+        XCTAssertEqual(still.haloOpacity, 1)
+        XCTAssertEqual(still.spin, 0)
+        XCTAssertEqual(still.drift.count, 4)
+        XCTAssertTrue(still.drift.values.allSatisfy { $0 == JournalOrbMotion.Drift() })
+        XCTAssertTrue(css.contains("@media (prefers-reduced-motion: no-preference) {\n  .journal-orb {\n    animation: journal-orb-breathe"))
+    }
+
+    /// The orb follows today's readings as the web's does: each state's look is styles.css's, the words are
+    /// JournalPrompt.tsx's, and the summary's standing reads (an unknown status reads as none: the orb as drawn).
+    func testTheJournalOrbFollowsYourReadings() throws {
+        let css = try web("src/styles.css")
+        func look(_ selector: String) throws -> JournalOrbLook {
+            let start = try XCTUnwrap(css.range(of: selector), selector)
+            let block = css[start.upperBound...].prefix { $0 != "}" }
+            var values: [String: Double] = [:]
+            for m in block.matches(of: /--journal-orb-([a-z]+)(?:-share)?: ([0-9.]+);/) { values[String(m.1)] = Double(m.2) }
+            return JournalOrbLook(pace: values["pace"] ?? 1, peach: values["peach"] ?? 1, rose: values["rose"] ?? 1, lilac: values["lilac"] ?? 1,
+                                  glow: values["glow"] ?? 1, veil: values["veil"] ?? 0, halo: values["halo"] ?? 1)
+        }
+        XCTAssertEqual(JournalOrbLook.of(.off), try look(".journal-orb-area[data-state='off'] {"))
+        XCTAssertEqual(JournalOrbLook.of(.check), try look(".journal-orb-area[data-state='check'] {"))
+        XCTAssertEqual(JournalOrbLook.of(.quiet), try look(".journal-orb-area[data-state='quiet'],\n.journal-orb-area[data-state='learning'] {"))
+        XCTAssertEqual(JournalOrbLook.of(.learning), JournalOrbLook.of(.quiet))
+        XCTAssertEqual(JournalOrbLook.of(.good), JournalOrbLook(), "within your usual: the orb as drawn")
+        XCTAssertEqual(JournalOrbLook.of(nil), JournalOrbLook())
+        for (blob, share) in [("rose", "rose"), ("peach", "peach"), ("lilac", "lilac"), ("glow", "glow")] {
+            XCTAssertTrue(css.contains("var(--journal-orb-\(blob)) 0%, transparent 100%);\n  opacity: var(--journal-orb-\(share)-share, 1);"), blob)
+        }
+        XCTAssertTrue(css.contains("opacity: var(--journal-orb-veil-share, 0);"))
+        XCTAssertTrue(css.contains("color-mix(in srgb, var(--journal-orb-halo) calc(var(--journal-orb-halo-share, 1) * 100%), transparent)"))
+
+        // The words, as the web says them.
+        let tsx = try web("src/components/home/JournalPrompt.tsx")
+        XCTAssertTrue(tsx.contains("const REASON: Record<FamilyReason, string> = { recovery: 'recovery', hrv: 'HRV', resting_hr: 'resting heart rate', sleep: 'sleep' };"))
+        for words in ["'Your readings are within your usual.'", "`Off your usual: ${off}.`", "`Off your usual: ${off}. A good day to check in.`",
+                      "'Still learning your usual.'", "'No recent readings to go by.'"] {
+            XCTAssertTrue(tsx.contains(words), words)
+        }
+        typealias C = JournalPromptCard.Model
+        XCTAssertEqual(C.words(Standing(status: .good, reasons: [])), "Your readings are within your usual.")
+        XCTAssertEqual(C.words(Standing(status: .off, reasons: ["sleep"])), "Off your usual: sleep.")
+        XCTAssertEqual(C.words(Standing(status: .check, reasons: ["recovery", "resting_hr", "sleep"])),
+                       "Off your usual: recovery, resting heart rate and sleep. A good day to check in.")
+        XCTAssertEqual(C.words(Standing(status: .check, reasons: ["hrv", "sleep"])), "Off your usual: HRV and sleep. A good day to check in.")
+        XCTAssertEqual(C.words(Standing(status: .learning, reasons: [])), "Still learning your usual.")
+        XCTAssertEqual(C.words(Standing(status: .quiet, reasons: [])), "No recent readings to go by.")
+        XCTAssertEqual(C(nil, standing: Standing(status: .off, reasons: ["hrv"])).standing, "Off your usual: HRV.")
+        XCTAssertNil(C(nil).standing, "no standing, no line")
+
+        // The summary's standing.
+        let base = #"{"date":"2026-10-30","today":"2026-10-30","latestDataDate":null,"insights":[]"#
+        let read = try decode(Summary.self, base + #","standing":{"status":"check","reasons":["recovery","sleep"]}}"#).standing
+        XCTAssertEqual(read, Standing(status: .check, reasons: ["recovery", "sleep"]))
+        XCTAssertNil(try decode(Summary.self, base + "}").standing, "an older server")
+        XCTAssertNil(try decode(Summary.self, base + #","standing":{"status":"radiant","reasons":[]}}"#).standing, "a status this build doesn't know")
+        XCTAssertTrue(try web("shared/types.ts").contains("export type Standing = { status: FamilyStatus; reasons: FamilyReason[] };"))
+        XCTAssertTrue(try web("shared/types.ts").contains("export type FamilyStatus = 'good' | 'off' | 'check' | 'quiet' | 'learning';"))
+    }
+
     func testFoodTotalsAreTheLatestDaysFirstFive() throws {
         let data = try decode(NutritionData.self, #"""
         {"enabled":true,"numbers":"all","today":"2026-10-19","start":"2026-10-13","end":"2026-10-19","apps":["MyFitnessPal"],"app":null,
@@ -601,7 +733,7 @@ final class HomeChromeTests: XCTestCase {
     func testTheNoSourcesBannerIsAppTsxs() throws {
         let app = try web("src/App.tsx")
         XCTAssertTrue(app.contains(NoSourcesBanner.text))
-        XCTAssertTrue(app.contains("const noSources = (s: Status) => !s.demo && !s.apple.lastImport && !s.apple.lastSync && !s.whoop.connected && !s.fitbit?.lastImport;"))
+        XCTAssertTrue(app.contains("const noSources = (s: Status) => !s.demo && !s.apple.lastImport && !s.apple.lastSync && !s.whoop.connected && !s.noop?.lastImport && !s.fitbit?.lastImport;"))
         func status(_ json: String) throws -> ServerStatus { try decode(ServerStatus.self, json) }
         XCTAssertTrue(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{},"whoop":{"connected":false}}"#)))
         XCTAssertFalse(NoSourcesBanner.shows(try status(#"{"demo":true,"apple":{},"whoop":{"connected":false}}"#)), "demo data shows")
@@ -609,6 +741,9 @@ final class HomeChromeTests: XCTestCase {
         XCTAssertFalse(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{"lastImport":{"importedAt":"2026-10-19T08:00:00Z"}},"whoop":{}}"#)))
         XCTAssertFalse(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{},"whoop":{"connected":true}}"#)))
         XCTAssertFalse(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{},"whoop":{},"fitbit":{"lastImport":{"importedAt":"2026-10-19","metrics":[]}}}"#)))
+        XCTAssertFalse(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{},"whoop":{},"noop":{"lastImport":{"importedAt":"2026-10-19","metrics":[],"days":3,"nights":2,"workouts":0}}}"#)),
+                       "a NOOP export counts")
+        XCTAssertTrue(NoSourcesBanner.shows(try status(#"{"demo":false,"apple":{},"whoop":{},"noop":{"lastImport":null,"lastSync":null}}"#)))
         XCTAssertFalse(NoSourcesBanner.shows(try status("{}")), "a status that says nothing about sources says nothing")
         XCTAssertFalse(NoSourcesBanner.shows(nil))
         // The family note, once (App.tsx FamilyNotice).
@@ -712,23 +847,61 @@ final class HomeFitsTests: XCTestCase {
         }
     }
 
-    /// The sync line is in full at every size: each source's state is in it.
+    /// The sync line is one line of words beside its dot, wrapped rather than cut off at the largest sizes.
     func testTheSyncLineWrapsRatherThanBeingCutOff() {
-        let sync = AppModel()
-        // Both synced: no notes under the line, so its height is the line's own.
-        let status = SourcesSyncStatus(finishedAt: Date(), apple: .ok, whoop: .ok, hint: nil)
-        XCTAssertTrue(status.notes.isEmpty)
-        sync.sources = status
-        let narrow: CGFloat = 160
-        for size in [DynamicTypeSize.accessibility3, .accessibility5] {
-            let line = UIHostingController(rootView: SyncStatusLine().environment(sync).environment(\.dynamicTypeSize, size))
-                .sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
-            // Its words alone, given the line's whole width (more than they get beside the icon): a lower bound.
-            let words = Text("Synced \(status.finishedAt.formatted(.relative(presentation: .named))) · \(status.summary)")
-                .font(.app(.caption)).fixedSize(horizontal: false, vertical: true).environment(\.dynamicTypeSize, size)
-            let needed = UIHostingController(rootView: words).sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
-            XCTAssertGreaterThanOrEqual(line.height, needed.height - 0.5, "the sync line is cut off at \(size)")
+        let now = Date()
+        let narrow: CGFloat = 120
+        for freshness in [SyncFreshness.syncing, .synced(now.addingTimeInterval(-300)), .stale(now.addingTimeInterval(-3 * 86_400)), .stale(nil)] {
+            for size in [DynamicTypeSize.large, .accessibility3, .accessibility5] {
+                let line = UIHostingController(rootView: SyncFreshnessLine(freshness: freshness, now: now).environment(\.dynamicTypeSize, size))
+                    .sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
+                let words = Text(freshness.words(now: now)).font(.app(.caption)).fixedSize(horizontal: false, vertical: true).environment(\.dynamicTypeSize, size)
+                let needed = UIHostingController(rootView: words).sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
+                XCTAssertGreaterThanOrEqual(line.height, needed.height - 0.5, "\(freshness.words(now: now)) is cut off at \(size)")
+            }
         }
+    }
+
+    /// Orange while syncing, green up to 24 hours after the last sync that went through, red after that or never.
+    func testTheSyncDotIsOrangeSyncingGreenWithin24HoursAndRedAfter() {
+        let now = Date()
+        XCTAssertEqual(SyncFreshness.of(syncing: true, last: now.addingTimeInterval(-90_000), now: now), .syncing)
+        XCTAssertEqual(SyncFreshness.of(syncing: false, last: now.addingTimeInterval(-60), now: now), .synced(now.addingTimeInterval(-60)))
+        XCTAssertEqual(SyncFreshness.of(syncing: false, last: now.addingTimeInterval(-86_400), now: now), .synced(now.addingTimeInterval(-86_400)), "exactly 24 hours is still green")
+        XCTAssertEqual(SyncFreshness.of(syncing: false, last: now.addingTimeInterval(-86_401), now: now), .stale(now.addingTimeInterval(-86_401)))
+        XCTAssertEqual(SyncFreshness.of(syncing: false, last: nil, now: now), .stale(nil))
+        XCTAssertEqual(SyncFreshness.syncing.color, Palette.warning)
+        XCTAssertEqual(SyncFreshness.synced(now).color, Palette.good)
+        XCTAssertEqual(SyncFreshness.stale(nil).color, Palette.critical)
+        XCTAssertEqual(SyncFreshness.syncing.words(now: now), "Syncing…")
+        XCTAssertEqual(SyncFreshness.synced(now.addingTimeInterval(-20)).words(now: now), "Synced just now")
+        XCTAssertEqual(SyncFreshness.stale(nil).words(now: now), "Not synced yet")
+        XCTAssertTrue(SyncFreshness.stale(now.addingTimeInterval(-2 * 86_400)).words(now: now).hasPrefix("Last synced "))
+    }
+
+    /// Only a sync that went through counts: a run where every source was skipped (signed out) or failed doesn't, nor a
+    /// failed Apple Health push; the server's last syncs, which outlast a relaunch, do, WHOOP's only while it's connected.
+    func testOnlyASyncThatWentThroughCounts() throws {
+        let now = Date()
+        let skipped = SourcesSyncStatus(finishedAt: now, apple: .skipped("Signed out."), whoop: .skipped("Sign in."), hint: nil)
+        XCTAssertNil(SyncFreshness.lastSynced(report: nil, sources: skipped, status: nil))
+        let failed = SourcesSyncStatus(finishedAt: now, apple: .failed("Offline"), whoop: .skipped("Not connected"), hint: nil)
+        XCTAssertNil(SyncFreshness.lastSynced(report: SyncReport(finishedAt: now, ok: false, message: "Offline"), sources: failed, status: nil))
+        let half = SourcesSyncStatus(finishedAt: now, apple: .ok, whoop: .failed("WHOOP is down"), hint: nil)
+        XCTAssertEqual(SyncFreshness.lastSynced(report: nil, sources: half, status: nil), now)
+        let pushed = now.addingTimeInterval(-3_600)
+        XCTAssertEqual(SyncFreshness.lastSynced(report: SyncReport(finishedAt: pushed, ok: true, message: "Up to date"), sources: skipped, status: nil), pushed)
+
+        func status(apple: String?, whoop: String?, connected: Bool) throws -> ServerStatus {
+            var json: [String: Any] = [:]
+            if let apple { json["apple"] = ["lastSync": ["syncedAt": apple]] }
+            if let whoop { json["whoop"] = ["connected": connected, "lastSync": whoop] }
+            return try JSONDecoder().decode(ServerStatus.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        let older = "2026-10-20T08:00:00.000Z", newer = "2026-10-21T09:30:00Z"
+        let fmt = ISO8601DateFormatter.flexible
+        XCTAssertEqual(SyncFreshness.lastSynced(report: nil, sources: nil, status: try status(apple: older, whoop: newer, connected: true)), fmt.flexibleDate(newer))
+        XCTAssertEqual(SyncFreshness.lastSynced(report: nil, sources: nil, status: try status(apple: older, whoop: newer, connected: false)), fmt.flexibleDate(older))
     }
 
     /// The quiet buttons (Every page's cards, Got it) wrap their words where they're narrow, never cutting them off.

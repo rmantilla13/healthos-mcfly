@@ -12,9 +12,11 @@ import { PEER_MIN_AGE } from '../shared/peers.ts';
 import type { ImportJob, NutritionTargets, Settings, Status } from '../shared/types.ts';
 import { adminRouter } from './admin.ts';
 import { aiRouter } from './ai/routes.ts';
+import { noteOidcToken } from './ai/sharedClaude.ts';
 import { bodyRouter } from './body.ts';
 import { exportRouter } from './export.ts';
 import { fitbitRouter } from './fitbit.ts';
+import { noopIngestRouter, noopRouter } from './noop.ts';
 import { journalRouter } from './journal.ts';
 import { peersRouter } from './peers.ts';
 import { portraitsRouter } from './portraits.ts';
@@ -29,7 +31,7 @@ import { estimateHandler } from './estimate.ts';
 import { dropExpiredDrafts } from './foodlog.ts';
 import { type FetchFn, pruneFoodCache } from './foods.ts';
 import { nutritionErrors, nutritionRouter } from './nutrition.ts';
-import { familyRouter } from './family.ts';
+import { familyRouter, standing } from './family.ts';
 import { DATA_DIR, type Db, type Scope, bumpDataVersion, deleteSource, getUserSetting, setUserSetting } from './db.ts';
 import { patterns, sleepTiming } from './insights.ts';
 import { sleepNight } from './sleepnight.ts';
@@ -48,7 +50,7 @@ export type AppOptions = {
   hosted: boolean;
   /** The server-wide iPhone ingest token from before multi-user (HEALTHOS_INGEST_TOKEN); it maps to the owner. */
   ingestToken?: string;
-  /** Ask McFly's Claude client (tests pass a fake). Defaults to one from ANTHROPIC_API_KEY. */
+  /** Ask McFly's Claude client (tests pass a fake). Defaults to the shared one: federation, else ANTHROPIC_API_KEY. */
   mcflyClient?: () => McflyClient | null;
   /** The food databases' fetch (tests pass a fake, so no test calls USDA or Open Food Facts). */
   foodFetch?: FetchFn;
@@ -62,6 +64,9 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
   app.set('trust proxy', hosted);
 
   app.use((req, res, next) => {
+    // On Vercel every request carries the project's OIDC token; the shared Claude client trades it for a Claude
+    // token (Workload Identity Federation, server/ai/sharedClaude.ts).
+    if (hosted) noteOidcToken(req.headers['x-vercel-oidc-token']);
     // Locally the server only listens on localhost: reject other Host headers (DNS rebinding).
     if (!hosted) {
       const host = (req.headers.host ?? '').replace(/:\d+$/, '');
@@ -87,6 +92,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
 
   // These authenticate themselves (bearer token, cron secret), so they come before the session gate.
   api.use(ingestRouter(db, ingestToken));
+  api.use(noopIngestRouter(db, ingestToken));
   api.get('/cron/whoop', async (req, res) => {
     if (!cronAuthorized(req)) return void res.status(401).json({ error: 'Unauthorized' });
     // Hourly housekeeping for nutrition: McFly's unsaved estimates go after a day (as privacy.html says), and foods
@@ -112,6 +118,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
   // A portrait reference photo and a Fitbit export chunk are a few MB each: these routers parse their own bodies.
   api.use('/portraits', requireSession(db), portraitsRouter(db, hosted, aiFetch));
   api.use('/fitbit', requireSession(db), fitbitRouter(db, hosted));
+  api.use('/noop', requireSession(db), noopRouter(db));
 
   api.use(express.json());
   api.get('/auth/me', auth.me);
@@ -145,7 +152,9 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
     void res.status(501).json({ error: `${what} runs on your Mac. Start healthOS there (npm run dev) and do it from that copy; it writes to the same database.` });
 
   api.get('/summary', async (req, res) => {
-    res.json(await summary(scopeOf(res), hosted, asOf(req)));
+    const scope = scopeOf(res);
+    const [day, today] = await Promise.all([summary(scope, hosted, asOf(req)), standing(db, hosted, scope.userId)]);
+    res.json(today ? { ...day, standing: today } : day);
   });
 
   api.get('/trends', async (req, res) => {
@@ -192,7 +201,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
   async function status(res: Response): Promise<Status> {
     const scope = scopeOf(res);
     const user = currentUser(res);
-    const [settings, last, lastSync, photo, connected, sync, whoopLast, tokenRows, fitbitLast] = await Promise.all([
+    const [settings, last, lastSync, photo, connected, sync, whoopLast, tokenRows, fitbitLast, noopLast, noopSync] = await Promise.all([
       readSettings(scope, hosted),
       getUserSetting(db, scope.userId, 'apple_last_import'),
       getUserSetting(db, scope.userId, 'apple_last_sync'),
@@ -202,6 +211,8 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
       getUserSetting(db, scope.userId, 'whoop_last_sync'),
       db.query<{ has: boolean }>('SELECT ingest_token_hash IS NOT NULL AS has FROM users WHERE id = $1', [scope.userId]),
       getUserSetting(db, scope.userId, 'fitbit_last_import'),
+      getUserSetting(db, scope.userId, 'noop_last_import'),
+      getUserSetting(db, scope.userId, 'noop_last_sync'),
     ]);
     const { demo } = await requestContext(scope, hosted);
     return {
@@ -225,6 +236,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
         lastError: sync.lastError ?? null,
       },
       fitbit: { lastImport: fitbitLast ? JSON.parse(fitbitLast) : null },
+      noop: { lastImport: noopLast ? JSON.parse(noopLast) : null, lastSync: noopSync ? JSON.parse(noopSync) : null },
     };
   }
 

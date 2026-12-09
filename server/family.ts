@@ -4,7 +4,7 @@
 // and a tile carries only what FamilyMember lists: nothing older than 30 days, no email, nothing about anyone who
 // doesn't share.
 import express from 'express';
-import type { CycleDay, FamilyBoard, FamilyCyclePhase, FamilyDevice, FamilyHistory, FamilyMember, FamilyReason, FamilyStatus, Latest, Point, RangeStatus } from '../shared/types.ts';
+import type { CycleDay, FamilyBoard, FamilyCyclePhase, FamilyDevice, FamilyHistory, FamilyMember, FamilyReason, FamilyStatus, Latest, Point, RangeStatus, Standing } from '../shared/types.ts';
 import { authMode, currentUser } from './auth.ts';
 import { analyzeCycle, analyzeInputs, loadCycleInputs } from './cycle/index.ts';
 import { addDays } from './dates.ts';
@@ -88,8 +88,97 @@ async function memberTile(db: Db, hosted: boolean, userId: string, o: TileOpts):
     o.sharesPhase && settings.cycleTracking ? cyclePhaseOf(db, userId, today) : null,
   ]);
   const ctx = { daily, demo };
-  const yesterday = addDays(today, -1);
-  const window = (metric: string) => series(ctx, metric, from, today);
+  const { sleep, readiness, restingHr, rhrFrom, signals, status, quietSince, inBedOnly } = judge(ctx, today, newest);
+
+  // Today's steps by the same rule as everywhere else; how far along the day is only from the phone's hours.
+  const counted = valueOn(ctx, 'steps', today);
+  let steps: FamilyMember['steps'] = null;
+  if (counted) {
+    const fromWhoop = counted.source === 'whoop';
+    const pace = fromWhoop ? null : stepsPace(hourly, today);
+    steps = { value: Math.round(counted.value), source: fromWhoop ? 'whoop' : 'apple', asOfHour: pace?.asOfHour ?? null, usualByNow: pace?.usualByNow ?? null };
+  }
+
+  // The last 30 days of each, for the charts.
+  const historyFrom = addDays(today, -(HISTORY_DAYS - 1));
+  const span = (metric: string) => series(ctx, metric, historyFrom, today).map((p) => ({ date: p.date, value: round(p.value, 2) }));
+  const nights = series(ctx, 'sleep_hours', historyFrom, today);
+  const measured = nights.filter((p) => !inBedOnly(p.date, p.value));
+  const newestOf = (points: Point[]) => points.at(-1)?.date ?? '';
+  const useMeasured = measured.length > 0 && newestOf(measured) >= addDays(newestOf(nights), -3);
+  // Of several metrics, the one with the newest reading in the window (a device used now, not one put away).
+  const freshest = <M extends string>(metrics: readonly M[]) =>
+    metrics.map((m) => ({ m, points: span(m) })).filter((x) => x.points.length).sort((a, b) => newestOf(b.points).localeCompare(newestOf(a.points)))[0];
+  const readinessPick =
+    readiness?.kind === 'recovery'
+      ? { m: 'recovery' as const, points: span('recovery') }
+      : readiness?.kind === 'hrv'
+        ? { m: readiness.metric, points: span(readiness.metric) }
+        : freshest(['recovery', 'hrv_rmssd', 'hrv_sdnn'] as const);
+  // Resting heart rate from one device: the one the latest reading came from, else the one read most recently.
+  const rhrBySource = [...(daily.get('resting_hr') ?? new Map<string, Map<string, number>>())].map(([source, byDate]) => ({
+    source,
+    points: [...byDate].filter(([d]) => d >= historyFrom && d <= today).sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value: Math.round(value) })),
+  }));
+  const rhrPick = rhrBySource.find((x) => x.source === rhrFrom) ?? rhrBySource.filter((x) => x.points.length).sort((a, b) => newestOf(b.points).localeCompare(newestOf(a.points)))[0];
+  // Training load as Home picks it: WHOOP strain if it's current, else active energy, else whichever is newer.
+  const strain = span('strain');
+  const energy = span('active_energy').map((p) => ({ ...p, value: Math.round(p.value) }));
+  const loadKind = latest(ctx, 'strain', today, 3) ? 'strain' : latest(ctx, 'active_energy', today, 3) ? 'energy' : newestOf(strain) >= newestOf(energy) ? 'strain' : 'energy';
+  const loadPoints = loadKind === 'strain' ? strain : energy;
+  const history: FamilyHistory = {
+    // Nights a watch or WHOOP measured, while they're current; once only the phone logs nights (or only ever
+    // did), its time in bed, marked as such. No nights at all: nothing to mark.
+    sleep: useMeasured || !nights.length
+      ? { inBed: false, points: measured.map((p) => ({ date: p.date, value: round(p.value, 2) })) }
+      : { inBed: true, points: nights.filter((p) => inBedOnly(p.date, p.value)).map((p) => ({ date: p.date, value: round(p.value, 2) })) },
+    readiness: readinessPick ? { kind: readinessPick.m, points: readinessPick.points } : null,
+    steps: span('steps').map((p) => ({ ...p, value: Math.round(p.value) })),
+    restingHr: rhrPick?.points ?? [],
+    load: loadPoints.length ? { kind: loadKind, points: loadPoints } : null,
+  };
+
+  const devices: FamilyDevice[] = [];
+  // A WHOOP strap read by NOOP is still a WHOOP strap: its export counts when it has readings in the window.
+  const noop = METRICS.some((m) => (daily.get(m)?.get('noop')?.size ?? 0) > 0);
+  if (o.whoop || noop) devices.push('whoop');
+  const apple = (metric: string) => (daily.get(metric)?.get('apple')?.size ?? 0) > 0;
+  if (apple('resting_hr') || apple('hrv_sdnn')) devices.push('watch');
+  else if (METRICS.some(apple)) devices.push('iphone');
+
+  return {
+    id: userId,
+    name: settings.name || o.accountName || 'Family member',
+    isYou: o.isYou,
+    demo,
+    today,
+    avatar: o.avatar,
+    devices,
+    latestDataDate: newest,
+    quietSince,
+    status,
+    // Reasons only next to a status that's about them, never on a stale tile.
+    reasons: status === 'off' || status === 'check' ? signals.slice(0, 2) : [],
+    sleep,
+    readiness,
+    restingHr,
+    steps,
+    ...(phase ? { cyclePhase: phase } : {}),
+    history,
+  };
+}
+
+type Daily = Awaited<ReturnType<typeof loadDaily>>;
+/** The metrics judge() reads. */
+const JUDGED = ['sleep_hours', 'sleep_in_bed', 'recovery', 'hrv_rmssd', 'hrv_sdnn', 'resting_hr'];
+
+/**
+ * Today's readings against this person's own usual: last night's sleep, readiness and resting heart rate, the clear
+ * departures among them, and the status they add up to. The board's tile shows it, and so does the person's own Home
+ * (Summary.standing, for the journal card's orb).
+ */
+function judge(ctx: { daily: Daily; demo: boolean }, today: string, newest: string | null) {
+  const window = (metric: string) => series(ctx, metric, addDays(today, -WINDOW_DAYS), today);
   // Phone-only sleep is time in bed (the importer keeps it when nothing else exists): shown, never judged.
   const inBedOnly = (date: string, hours: number) => {
     const bed = valueOn(ctx, 'sleep_in_bed', date)?.value;
@@ -133,19 +222,10 @@ async function memberTile(db: Db, hosted: boolean, userId: string, o: TileOpts):
   // the day, so a watch reading that arrives before WHOOP's must not be judged against WHOOP's usual.
   const rhr = latest(ctx, 'resting_hr', today, 3);
   const rhrFrom = rhr ? valueOn(ctx, 'resting_hr', rhr.date)?.source : undefined;
-  const own = rhrFrom ? daily.get('resting_hr')?.get(rhrFrom) : undefined;
+  const own = rhrFrom ? ctx.daily.get('resting_hr')?.get(rhrFrom) : undefined;
   const rhrHistory = rhr && own ? [...own].filter(([d]) => d >= addDays(rhr.date, -30) && d < rhr.date).map(([date, value]) => ({ date, value })) : [];
   const rhrStatus = rhr ? against(rhrHistory, rhr.value, 2) : null;
   const restingHr = rhr && rhrStatus ? { status: rhrStatus, date: rhr.date, value: Math.round(rhr.value), usual: nullableRound(usualOf(rhrHistory), 0) } : null;
-
-  // Today's steps by the same rule as everywhere else; how far along the day is only from the phone's hours.
-  const counted = valueOn(ctx, 'steps', today);
-  let steps: FamilyMember['steps'] = null;
-  if (counted) {
-    const fromWhoop = counted.source === 'whoop';
-    const pace = fromWhoop ? null : stepsPace(hourly, today);
-    steps = { value: Math.round(counted.value), source: fromWhoop ? 'whoop' : 'apple', asOfHour: pace?.asOfHour ?? null, usualByNow: pace?.usualByNow ?? null };
-  }
 
   // What the board compares at all: something a watch or WHOOP measures (phone-only sleep doesn't count).
   const stagedSleep = window('sleep_hours').filter((p) => !inBedOnly(p.date, p.value));
@@ -163,72 +243,19 @@ async function memberTile(db: Db, hosted: boolean, userId: string, o: TileOpts):
     baselines: (sleep !== null && !sleep.inBed && sleep.usual !== null) || (readiness?.usual ?? null) !== null || restingHr !== null,
     signals,
   });
+  return { sleep, readiness, restingHr, rhrFrom, signals, status, quietSince, inBedOnly };
+}
 
-  // The last 30 days of each, for the charts.
-  const historyFrom = addDays(today, -(HISTORY_DAYS - 1));
-  const span = (metric: string) => series(ctx, metric, historyFrom, today).map((p) => ({ date: p.date, value: round(p.value, 2) }));
-  const nights = series(ctx, 'sleep_hours', historyFrom, today);
-  const measured = nights.filter((p) => !inBedOnly(p.date, p.value));
-  const newestOf = (points: Point[]) => points.at(-1)?.date ?? '';
-  const useMeasured = measured.length > 0 && newestOf(measured) >= addDays(newestOf(nights), -3);
-  // Of several metrics, the one with the newest reading in the window (a device used now, not one put away).
-  const freshest = <M extends string>(metrics: readonly M[]) =>
-    metrics.map((m) => ({ m, points: span(m) })).filter((x) => x.points.length).sort((a, b) => newestOf(b.points).localeCompare(newestOf(a.points)))[0];
-  const readinessPick =
-    readiness?.kind === 'recovery'
-      ? { m: 'recovery' as const, points: span('recovery') }
-      : readiness?.kind === 'hrv'
-        ? { m: readiness.metric, points: span(readiness.metric) }
-        : freshest(['recovery', 'hrv_rmssd', 'hrv_sdnn'] as const);
-  // Resting heart rate from one device: the one the latest reading came from, else the one read most recently.
-  const rhrBySource = [...(daily.get('resting_hr') ?? new Map<string, Map<string, number>>())].map(([source, byDate]) => ({
-    source,
-    points: [...byDate].filter(([d]) => d >= historyFrom && d <= today).sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value: Math.round(value) })),
-  }));
-  const rhrPick = rhrBySource.find((x) => x.source === rhrFrom) ?? rhrBySource.filter((x) => x.points.length).sort((a, b) => newestOf(b.points).localeCompare(newestOf(a.points)))[0];
-  // Training load as Home picks it: WHOOP strain if it's current, else active energy, else whichever is newer.
-  const strain = span('strain');
-  const energy = span('active_energy').map((p) => ({ ...p, value: Math.round(p.value) }));
-  const loadKind = latest(ctx, 'strain', today, 3) ? 'strain' : latest(ctx, 'active_energy', today, 3) ? 'energy' : newestOf(strain) >= newestOf(energy) ? 'strain' : 'energy';
-  const loadPoints = loadKind === 'strain' ? strain : energy;
-  const history: FamilyHistory = {
-    // Nights a watch or WHOOP measured, while they're current; once only the phone logs nights (or only ever
-    // did), its time in bed, marked as such. No nights at all: nothing to mark.
-    sleep: useMeasured || !nights.length
-      ? { inBed: false, points: measured.map((p) => ({ date: p.date, value: round(p.value, 2) })) }
-      : { inBed: true, points: nights.filter((p) => inBedOnly(p.date, p.value)).map((p) => ({ date: p.date, value: round(p.value, 2) })) },
-    readiness: readinessPick ? { kind: readinessPick.m, points: readinessPick.points } : null,
-    steps: span('steps').map((p) => ({ ...p, value: Math.round(p.value) })),
-    restingHr: rhrPick?.points ?? [],
-    load: loadPoints.length ? { kind: loadKind, points: loadPoints } : null,
-  };
-
-  const devices: FamilyDevice[] = [];
-  if (o.whoop) devices.push('whoop');
-  const apple = (metric: string) => (daily.get(metric)?.get('apple')?.size ?? 0) > 0;
-  if (apple('resting_hr') || apple('hrv_sdnn')) devices.push('watch');
-  else if (METRICS.some(apple)) devices.push('iphone');
-
-  return {
-    id: userId,
-    name: settings.name || o.accountName || 'Family member',
-    isYou: o.isYou,
-    demo,
-    today,
-    avatar: o.avatar,
-    devices,
-    latestDataDate: newest,
-    quietSince,
-    status,
-    // Reasons only next to a status that's about them, never on a stale tile.
-    reasons: status === 'off' || status === 'check' ? signals.slice(0, 2) : [],
-    sleep,
-    readiness,
-    restingHr,
-    steps,
-    ...(phase ? { cyclePhase: phase } : {}),
-    history,
-  };
+/**
+ * The person's own standing today, for their Home whether or not they share: the board's status and every departure
+ * behind it. Undefined where the board gives no status (nothing a watch or WHOOP measures).
+ */
+export async function standing(db: Db, hosted: boolean, userId: string): Promise<Standing | undefined> {
+  const scope = { db, userId };
+  const { demo, today } = await requestContext(scope, hosted);
+  const [daily, newest] = await Promise.all([loadDaily(scope, demo, addDays(today, -WINDOW_DAYS), today, JUDGED), latestDataDate(scope, demo, today)]);
+  const { status, signals } = judge({ daily, demo }, today, newest);
+  return status ? { status, reasons: status === 'off' || status === 'check' ? signals : [] } : undefined;
 }
 
 const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places;

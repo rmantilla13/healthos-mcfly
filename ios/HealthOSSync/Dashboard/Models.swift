@@ -48,6 +48,9 @@ struct Summary: Codable {
     /// Resting heart rate and respiratory rate over the last 30 days, for the web's Home cards. nil from older servers.
     @Lossy var restingHr: Reading?
     @Lossy var respRate: Reading?
+    /// Today's readings against your own usual, by the Family board's rule, for the journal card's orb. nil without
+    /// anything a watch or WHOOP measures, from older servers, and for a status this build doesn't know.
+    @Lossy var standing: Standing?
 
     /// Each vital on its own, so one the app can't read leaves the others.
     struct Vitals: Codable {
@@ -132,6 +135,14 @@ struct Insight: Codable, Identifiable {
     let date: String
     /// Web page the insight links to: vitals, sleep, activity, body...
     let page: String
+}
+
+/// How today's readings stand against your own usual (Summary.standing, shared/types.ts Standing): the board's status,
+/// and the readings off it with `off` or `check` ("recovery", "hrv", "resting_hr", "sleep").
+struct Standing: Codable, Equatable {
+    enum Status: String, Codable { case good, off, check, quiet, learning }
+    let status: Status
+    let reasons: [String]
 }
 
 /// A gentle flag on Today (Summary.flags). Never mentions the cycle; the app adds that context itself.
@@ -815,7 +826,13 @@ struct ServerStatus: Codable {
 
     struct Apple: Codable {
         struct Sync: Codable { let syncedAt: String }
-        struct Import: Codable { let importedAt: String }
+        /// An export's import (shared/types.ts): its records and the days it spans are nil from older servers.
+        struct Import: Codable {
+            let importedAt: String
+            let records: Double?
+            let firstDate: String?
+            let lastDate: String?
+        }
         /// The Mac's export import while it runs (shared/types.ts ImportJob).
         struct Job: Codable {
             /// "idle" | "uploading" | "parsing" | "done" | "error"
@@ -845,6 +862,32 @@ struct ServerStatus: Codable {
         @Lossy var lastImport: Import?
     }
 
+    /// A WHOOP strap read by the NOOP app (server/noop.ts): NOOP's CSV export read in the browser, and syncs straight
+    /// from the strap. nil from servers older than the NOOP import.
+    struct Noop: Codable {
+        /// Every NOOP day stored, as Integrations shows it (shared/types.ts NoopImportSummary).
+        struct Import: Codable {
+            let days: Double?
+            let firstDate: String?
+            let lastDate: String?
+            @LossyArray var metrics: [String]
+            let nights: Double?
+            let workouts: Double?
+            let importedAt: String
+        }
+        /// The last sync straight from the strap: the window it replaced and what was in it (NoopSyncSummary).
+        struct Sync: Codable {
+            let syncedAt: String
+            let from: String?
+            let to: String?
+            let days: Double?
+            let nights: Double?
+            let workouts: Double?
+        }
+        @Lossy var lastImport: Import?
+        @Lossy var lastSync: Sync?
+    }
+
     struct Whoop: Codable {
         let configured: Bool?
         let connected: Bool?
@@ -867,6 +910,7 @@ struct ServerStatus: Codable {
     @Lossy var settings: Settings?
     @Lossy var apple: Apple?
     @Lossy var whoop: Whoop?
+    @Lossy var noop: Noop?
     @Lossy var fitbit: Fitbit?
 }
 
