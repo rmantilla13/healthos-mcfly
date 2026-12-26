@@ -223,20 +223,20 @@ struct TimelinePanel: View {
     /// The day as a bar with its events on it, and the marker, dragged sideways or put down with a tap.
     private func track(minute: Int, most: Int) -> some View {
         Chart {
-            RectangleMark(xStart: .value("Time", 0), xEnd: .value("Time", TimelineScrub.dayMinutes), yStart: .value("Track", 14), yEnd: .value("Track", 26))
+            RectangleMark(xStart: at(0), xEnd: at(TimelineScrub.dayMinutes), yStart: .value("Track", 14), yEnd: .value("Track", 26))
                 .foregroundStyle(Palette.line).cornerRadius(4)
             ForEach(timeline.events) { e in
                 let span = TimelineScrub.span(e, date: timeline.date)
-                RectangleMark(xStart: .value("Time", span.from), xEnd: .value("Time", span.drawnTo), yStart: .value("Track", 14), yEnd: .value("Track", 26))
+                RectangleMark(xStart: at(span.from), xEnd: at(span.drawnTo), yStart: .value("Track", 14), yEnd: .value("Track", 26))
                     .foregroundStyle(e.color).cornerRadius(3)
             }
-            RectangleMark(x: .value("Time", minute), yStart: .value("Track", 0), yEnd: .value("Track", 40), width: .fixed(4)).foregroundStyle(Palette.ink)
+            RectangleMark(x: at(minute), yStart: .value("Track", 0), yEnd: .value("Track", 40), width: .fixed(4)).foregroundStyle(Palette.ink)
         }
-        .chartXScale(domain: 0...TimelineScrub.dayMinutes)
+        .chartXScale(domain: 0...Double(TimelineScrub.dayMinutes))
         .chartYScale(domain: 0...40)
         .chartYAxis(.hidden)
         .chartXAxis {
-            AxisMarks(values: [0, 360, 720, 1080, 1440]) { v in
+            AxisMarks(values: [0.0, 360, 720, 1080, 1440]) { v in
                 AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == 4 ? .topTrailing : .top) {
                     Text(DayMath.hourLabel(v.index * 6)).font(.axis).foregroundStyle(Palette.muted)
                 }
@@ -245,6 +245,9 @@ struct TimelinePanel: View {
         .chartScrub(Binding(get: { nil }, set: { (at: Double?) in if let at { pick(Int((at / 5).rounded()) * 5, most: most) } }))
         .frame(height: 62)
     }
+
+    /// Plotted as the Double `chartScrub` reads back: a chart of Ints answers nil when asked for one.
+    private func at(_ minute: Int) -> PlottableValue<Double> { .value("Time", Double(minute)) }
 
     /// The last few minutes are now (or the end of the day).
     private func pick(_ minute: Int, most: Int) { picked = minute >= most - 4 ? nil : max(0, minute) }

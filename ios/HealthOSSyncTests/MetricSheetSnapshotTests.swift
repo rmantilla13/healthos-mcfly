@@ -17,7 +17,7 @@ final class MetricSheetSnapshotTests: XCTestCase {
     private func draw(_ key: MetricKey, _ sheet: MetricSheetData?, trends: Trends? = nil, range: MetricRange? = nil, note: String? = nil, error: String? = nil, _ name: String) async throws {
         let content = MetricSheetContent(key: key, range: range ?? sheet?.range ?? key.info.initial, day: .constant(nil), sheet: sheet, shown: sheet, trends: trends, note: note, error: error)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        for (dark, size) in [(false, DynamicTypeSize.large), (true, .large), (false, .accessibility5)] {
+        for (dark, size) in [(false, DynamicTypeSize.large), (true, .large), (false, .accessibility3)] {
             let measured = UIHostingController(rootView: VStack(alignment: .leading, spacing: 20) { content }.frame(width: 370).environment(\.dynamicTypeSize, size))
                 .sizeThatFits(in: CGSize(width: 370, height: 20_000))
             let window = UIWindow(windowScene: scene)

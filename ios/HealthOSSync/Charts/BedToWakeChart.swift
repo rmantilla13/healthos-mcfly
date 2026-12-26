@@ -80,7 +80,7 @@ struct BedToWakeChart: View {
         .chartXScale(domain: Fmt.chartDate(start).addingTimeInterval(-half)...Fmt.chartDate(end).addingTimeInterval(half))
         .chartYScale(domain: -ticks.last!...(-top))
         .chartYAxis { ValueAxis(ticks: ticks.map { -$0 }, format: { v, _ in DayMath.hourLabel(Int(-v / 60) + 18) }).marks }
-        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays).marks }
+        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays, bars: true).marks }
         .chartScrub(Binding(get: { nil }, set: { (at: Date?) in
             guard let at else { return }
             own = nights.min { abs(Fmt.chartDate($0.date).timeIntervalSince(at)) < abs(Fmt.chartDate($1.date).timeIntervalSince(at)) }?.date

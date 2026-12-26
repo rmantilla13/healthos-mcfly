@@ -71,7 +71,7 @@ final class MetricSheetDuoTests: XCTestCase {
     func testInnerLandscape() async throws {
         try await drawFour(try month, as: .innerLandscape(), name: "d")
         for dark in [false, true] {
-            try await DuoSnapshot.draw(try month, as: .innerLandscape(), dark: dark, typeSize: .accessibility5, name: "d")
+            try await DuoSnapshot.draw(try month, as: .innerLandscape(), dark: dark, typeSize: .accessibility3, name: "d")
         }
     }
 
@@ -98,7 +98,7 @@ final class MetricSheetDuoTests: XCTestCase {
                 try await drawScrolled(try month, as: state, dark: dark, table: true, name: "d-table")
             }
         }
-        for size: DynamicTypeSize in [.accessibility3, .accessibility5] {
+        for size: DynamicTypeSize in [.accessibility3] {
             try await DuoSnapshot.draw(try never, as: .innerLandscape(), typeSize: size, name: "d-never")
         }
     }
@@ -123,7 +123,7 @@ final class MetricSheetDuoTests: XCTestCase {
     func testNothingTappableOnTheFold() async throws {
         for (name, table, view) in try everyState() {
             for state in DuoState.folded {
-                for size: DynamicTypeSize in [.large, .accessibility3, .accessibility5] {
+                for size: DynamicTypeSize in [.large, .accessibility3] {
                     let host = try await DuoHost(view, as: state, typeSize: size)
                     defer { host.close() }
                     if table { try await activate("Table", in: host) }

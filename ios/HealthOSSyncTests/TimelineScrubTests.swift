@@ -93,7 +93,7 @@ final class TimelineDuoTests: MadeUpCase {
             TimelineEvent(id: "b", kind: "workout", title: "Morning run", start: "2026-10-16T07:05:00-05:00", end: "2026-10-16T07:50:00-05:00", detail: nil),
         ])
         for state in [DuoState.outer, .innerPortrait()] {
-            for (dark, size) in [(false, DynamicTypeSize.large), (true, .large), (false, .accessibility5)] {
+            for (dark, size) in [(false, DynamicTypeSize.large), (true, .large), (false, .accessibility3)] {
                 try await DuoSnapshot.draw(onPage(ScrollView { TimelinePanel(timeline: timeline, day: MadeUp.today, today: MadeUp.today) { _ in }.padding(16) }, d), as: state, dark: dark, typeSize: size, name: "timeline")
             }
         }

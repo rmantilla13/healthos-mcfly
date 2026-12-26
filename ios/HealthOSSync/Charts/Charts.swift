@@ -14,6 +14,8 @@ typealias TickFormat = (Double, Double) -> String
     let span: Int
     let width: CGFloat
     var step = 1
+    /// Bars stand half a slot in from each end; a line runs from edge to edge.
+    var bars = false
 
     @AxisContentBuilder var marks: some AxisContent {
         let room = max(1, min(6, Int((width - 50) / 84)))
@@ -25,9 +27,9 @@ typealias TickFormat = (Double, Double) -> String
         }
     }
 
-    /// The first and last labels stay inside the chart.
+    /// The first and last labels stay inside the chart: under their bar when it's far enough in, or else from the edge.
     private func anchor(_ i: Int, of count: Int) -> UnitPoint {
-        if count < 2 { return .top }
+        if count < 2 || bars && (width - 50) / CGFloat(span / step + 1) / 2 >= 24 { return .top }
         if i == 0 { return .topLeading }
         return i == count - 1 && span <= ChartMath.long ? .topTrailing : .top
     }
@@ -322,7 +324,7 @@ struct StackedBars: View {
         .chartYScale(domain: 0...top)
         .chartXScale(domain: Fmt.chartDate(start).addingTimeInterval(-half)...Fmt.chartDate(end).addingTimeInterval(half))
         .chartYAxis { ValueAxis(ticks: ticks, format: tick ?? { v, _ in format(v) }).marks }
-        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays).marks }
+        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays, bars: true).marks }
         .chartScrub(Binding(get: { nil }, set: { (at: Date?) in
             guard let at else { return }
             own = rows.min { abs(Fmt.chartDate($0.date).timeIntervalSince(at)) < abs(Fmt.chartDate($1.date).timeIntervalSince(at)) }?.date
