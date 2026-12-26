@@ -37,9 +37,7 @@ struct BodyGlow {
         d.depthAttachmentPixelFormat = .depth32Float
         let color = d.colorAttachments[0]!
         color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        (color.sourceRGBBlendFactor, color.sourceAlphaBlendFactor) = (.one, .one)
-        (color.destinationRGBBlendFactor, color.destinationAlphaBlendFactor) = (.oneMinusSourceAlpha, .oneMinusSourceAlpha)
+        // No blending: the nearest surface replaces what's behind it, so where an edge fades out the body's far side doesn't show through.
         return try? device.makeRenderPipelineState(descriptor: d)
     }()
     static let depth: MTLDepthStencilState? = {
