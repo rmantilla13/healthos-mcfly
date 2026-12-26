@@ -89,12 +89,11 @@ struct AboutYouPanel: View {
                         .accessibilityIdentifier("profileName")
                 }
                 if knowsAge {
-                    ProfileField("Age", hint: "Only for comparing with people your age.", error: fields == nil ? "Enter your age in whole years, from 1 to 120." : nil) {
+                    ProfileField("Age", hint: "Only for comparing with people your age.", error: fields == nil ? "Enter your age in whole years, from 1 to 120." : nil, focused: ageFocused) {
                         TextField("Age", text: text("age", now), prompt: Text(""))
                             .keyboardType(.numberPad)
                             .focused($ageFocused)
                             .inputBox(problem: fields == nil)
-                            .duoFieldDone(ageFocused)
                             .accessibilityIdentifier("profileAge")
                     }
                     ProfileField("How do you describe yourself?", hint: "Only for the body you see, until you pick one.") {

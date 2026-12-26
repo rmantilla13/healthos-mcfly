@@ -5,7 +5,7 @@ import XCTest
 
 /// Profile on the test iPhone itself (not a Duo state): each tab as More shows it, in its navigation stack at the iPhone's
 /// own size and safe area, drawn a screen at a time from the top to the bottom, light and dark, at the default text size
-/// and AX5. TEST_RUNNER_DUO_SHOTS=<folder> writes `phone-<tab>-<n>-<light|dark>[-<size>].png`; without it, it only checks
+/// and AX3. TEST_RUNNER_DUO_SHOTS=<folder> writes `phone-<tab>-<n>-<light|dark>[-<size>].png`; without it, it only checks
 /// something was drawn.
 ///
 /// The person is made up (Sam, sam@example.test) and nothing reaches a server.

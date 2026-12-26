@@ -116,12 +116,15 @@ struct ProfileField<Control: View>: View {
     let label: String
     var hint: String?
     var error: String?
+    /// A number field with the keyboard up: its Done goes beside it, with its own words for VoiceOver.
+    var focused = false
     @ViewBuilder var control: Control
 
-    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder control: () -> Control) {
+    init(_ label: String, hint: String? = nil, error: String? = nil, focused: Bool = false, @ViewBuilder control: () -> Control) {
         self.label = label
         self.hint = hint
         self.error = error
+        self.focused = focused
         self.control = control()
     }
 
@@ -131,6 +134,7 @@ struct ProfileField<Control: View>: View {
             control
                 .accessibilityLabel(label)
                 .accessibilityHint(error ?? hint ?? "")
+                .duoFieldDone(focused)
             if let error { Problem(error) } else if let hint { ProfileFine(hint).accessibilityHidden(true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

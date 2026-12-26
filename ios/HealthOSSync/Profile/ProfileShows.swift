@@ -24,7 +24,7 @@ struct UnitsAndGoalPanel: View {
                 ProfileFine(units == "imperial" ? "Pounds, °F and miles." : "Kilograms, °C and kilometers.")
                 Problem(draft.units.error)
             }
-            ProfileField("Steps a day", hint: "Any \(ProfileNumber.between(Self.range)).", error: goal == nil ? "Choose a \(ProfileNumber.between(Self.range))." : nil) {
+            ProfileField("Steps a day", hint: "Any \(ProfileNumber.between(Self.range)).", error: goal == nil ? "Choose a \(ProfileNumber.between(Self.range))." : nil, focused: focused) {
                 TextField("Steps a day", text: Binding(get: { typed }, set: { now in
                     guard now != typed else { return }
                     draft.goalTyped = now
@@ -33,7 +33,6 @@ struct UnitsAndGoalPanel: View {
                     .keyboardType(.numberPad)
                     .focused($focused)
                     .inputBox(problem: goal == nil)
-                    .duoFieldDone(focused)
                     .accessibilityIdentifier("stepGoal")
             }
             ProfileSave(label: "Save goal", ready: goal != nil && goal != stored, busy: draft.goal.busy, done: draft.goalDone, error: draft.goal.error, id: "saveGoal") {
@@ -176,7 +175,7 @@ private struct TargetsForm: View {
             }
             ForEach(fields, id: \.field.key) { f in
                 let label = "\(f.field.label) (\(f.field.unit(units)))"
-                ProfileField(label, error: f.change == .bad ? "Choose a \(ProfileNumber.between(f.field.range(units))), or leave it blank." : nil) {
+                ProfileField(label, error: f.change == .bad ? "Choose a \(ProfileNumber.between(f.field.range(units))), or leave it blank." : nil, focused: focused == f.field.key) {
                     TextField(label, text: Binding(get: { f.text }, set: { now in
                         guard now != f.text else { return }
                         draft.targetsTyped[f.field.key] = now
@@ -185,7 +184,6 @@ private struct TargetsForm: View {
                         .keyboardType(.numberPad)
                         .focused($focused, equals: f.field.key)
                         .inputBox(problem: f.change == .bad)
-                        .duoFieldDone(focused == f.field.key)
                         .accessibilityIdentifier("target-\(f.field.key)")
                 }
             }

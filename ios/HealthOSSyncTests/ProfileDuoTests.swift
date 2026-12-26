@@ -182,9 +182,10 @@ final class ProfileDuoTests: XCTestCase {
     /// inside the window, clear of the field, a full-size target, and gone once the keyboard is. Drawn tests run on 27.0,
     /// so the bar is turned off here as 27.1 has it.
     func testTheStepGoalsDoneSitsBesideIt() async throws {
-        let d = try Self.sam()
         for state: DuoState in [.outer, .innerPortrait()] {
             for typeSize in SignInDuoTests.sizes {
+                // Sam anew each time: a page that closes has the app look for its server.
+                let d = try Self.sam()
                 // Only the goal's own field: the targets' further down are the same.
                 let host = try await DuoHost(Self.page(d, query: ["tab": "show"]).environment(\.duoKeyboardDoneInBar, false), as: state, typeSize: typeSize)
                 let name = "\(state) at \(typeSize)"
