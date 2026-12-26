@@ -292,7 +292,7 @@ final class JournalModel {
     /// the sheet stays open with what was typed.
     func change(_ entry: JournalEntry, text: String, mood: Mood?) async throws {
         let saved = try await calls.update(entry.id, Self.trimmed(text), mood)
-        data?.entries = (data?.entries ?? []).map { $0.id == saved.id ? saved : $0 }
+        if let i = data?.entries.firstIndex(where: { $0.id == saved.id }) { data?.entries[i] = saved }
         Task { await load() }
     }
 
