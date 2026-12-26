@@ -2,9 +2,8 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// Profile's "Edit preferences" (slice D) opens the welcome's steps again in edit mode (slice A's OnboardingView), as the
-/// web's Profile links #/welcome; Back to Profile and Save preferences come back to Profile. So does the comparison
-/// card's "Edit preferences" link.
+/// The welcome's steps again in edit mode, over the app, by its link (#/welcome on the web); leaving them comes back to
+/// the page underneath.
 @MainActor
 final class EditPreferencesTests: XCTestCase {
     private var savedServer: String?
@@ -36,51 +35,29 @@ final class EditPreferencesTests: XCTestCase {
         return d
     }
 
-    func testProfilesEditPreferencesOpensTheWelcomeToEdit() async throws {
-        XCTAssertTrue(try web("src/pages/Profile.tsx").contains("""
-                      <a className="btn" href={href('welcome')}>
-                        Edit preferences
-                      </a>
-        """), "the web's Profile links the welcome")
+    func testTheLinkOpensTheWelcomeToEdit() throws {
         XCTAssertTrue(try web("src/App.tsx").contains("page === 'welcome' ? 'edit' : null"))
-
         let d = try samOnProfile()
         XCTAssertNil(d.onboarding, "done with the welcome: nothing over Profile")
-        try await HostedAccessibility.onScreen(ProfileScreen().environment(d).environment(AppModel())) { elements in
-            let edit = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Edit preferences" }, "Profile offers it")
-            XCTAssertTrue(edit.accessibilityActivate())
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        XCTAssertTrue(d.open(url: try XCTUnwrap(URL(string: "healthos://welcome"))))
         XCTAssertEqual(d.onboarding, .edit, "the shell shows OnboardingView(mode: .edit) over the app")
         XCTAssertEqual(OnboardingFlow.startStep(onboarding: d.status?.settings?.onboarding, mode: .edit), .perspective, "from its first step")
         XCTAssertEqual(OnboardingFlow.answers(from: d.status?.settings).perspective, .digital, "with Sam's own answers")
 
-        // Back to Profile (and Save preferences, which ends the same way): the welcome goes, and Profile is there.
         d.closeWelcome()
         XCTAssertNil(d.onboarding)
         XCTAssertEqual(d.tab, .more)
         XCTAssertEqual(d.paths[.more], [.profile])
     }
 
-    /// The comparison card's "Turn it on in Edit preferences" (healthos://welcome) opens the same.
-    func testTheComparisonsLinkOpensItToo() throws {
-        let d = try samOnProfile()
-        XCTAssertTrue(d.open(url: try XCTUnwrap(URL(string: "healthos://welcome"))))
-        XCTAssertEqual(d.onboarding, .edit)
-    }
-
-    /// A server older than the welcome (its status names no perspective) ignores what the welcome saves: Profile offers
-    /// no Edit preferences there, and nothing opens.
-    func testAServerWithoutTheWelcomeHasNone() async throws {
+    /// A server older than the welcome (its status names no perspective) ignores what the welcome saves: nothing opens.
+    func testAServerWithoutTheWelcomeHasNone() throws {
         let d = try samOnProfile(#"{"units":"metric"}"#)
-        try await HostedAccessibility.onScreen(ProfileScreen().environment(d).environment(AppModel())) { elements in
-            XCTAssertNil(elements.first { $0.accessibilityLabel == "Edit preferences" })
-        }
         d.open(.welcome)
         XCTAssertNil(d.onboarding)
     }
 
-    /// A new account's welcome isn't an edit: it shows as itself, and Edit preferences doesn't turn it into one.
+    /// A new account's welcome isn't an edit: it shows as itself, and the link doesn't turn it into one.
     func testANewAccountsWelcomeStaysNew() throws {
         let d = try samOnProfile(#"{"perspective":"portrait","onboarding":2}"#)
         XCTAssertEqual(d.onboarding, .new)

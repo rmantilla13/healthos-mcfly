@@ -35,15 +35,6 @@ final class ComponentsTests: XCTestCase {
         }
     }
 
-    /// The radio mark grows with the card's name: 16 points at the default size, more at the accessibility sizes.
-    func testTheRadioMarkGrowsWithTheText() {
-        func side(_ type: DynamicTypeSize) -> CGFloat {
-            UIHostingController(rootView: RadioMark(isOn: true).environment(\.dynamicTypeSize, type)).sizeThatFits(in: CGSize(width: 400, height: 400)).width
-        }
-        XCTAssertEqual(side(.large), 16, accuracy: 0.5)
-        XCTAssertGreaterThan(side(.accessibility5), 16 * 2.5, "about as much bigger as the words beside it")
-    }
-
     /// A button's words wrap rather than being cut off, at any text size.
     func testAButtonsWordsWrap() {
         func size(_ title: String, _ type: DynamicTypeSize, width: CGFloat) -> CGSize {
@@ -78,36 +69,18 @@ final class ComponentsTests: XCTestCase {
         XCTAssertFalse(ChartScrub.isSideways(.zero))
     }
 
-    /// The radio card's mark as the web's radio draws: empty, a grey ring on a grey disc in dark mode (not the card's
-    /// own surface); chosen, an accent ring, a white band and an accent dot, in light and dark.
-    func testTheRadioMarkIsTheWebsInLightAndDark() throws {
-        let offDark = try pixels(RadioMark(isOn: false), width: 16, height: 16, scheme: .dark)(8, 8)
-        XCTAssertEqual(offDark[0], 0x3B, accuracy: 3, "\(offDark)")
-        XCTAssertEqual(offDark[2], 0x3B, accuracy: 3, "\(offDark)")
-        let offLight = try pixels(RadioMark(isOn: false), width: 16, height: 16)(8, 8)
-        XCTAssertGreaterThan(offLight[0], 250, "white in light mode, as before: \(offLight)")
-        for (scheme, accent) in [(ColorScheme.light, [0x2F, 0x4A, 0x3D]), (.dark, [0x4D, 0x6B, 0x5A])] {
-            let at = try pixels(RadioMark(isOn: true), width: 16, height: 16, scheme: scheme)
-            let dot = at(8, 8), band = at(2, 8)
-            for i in 0..<3 { XCTAssertEqual(dot[i], accent[i], accuracy: 4, "\(scheme) dot: \(dot)") }
-            XCTAssertGreaterThan(band[0], 235, "\(scheme) white band: \(band)")
-            XCTAssertGreaterThan(band[1], 235, "\(scheme) white band: \(band)")
-        }
-    }
-
     func testASheetHasAFooterOnlyWhenGivenOne() {
         XCTAssertFalse(SheetScaffold(title: "Edit widgets") { Text("Body") }.hasFooter)
         XCTAssertTrue(SheetScaffold(title: "Edit widgets") { Text("Body") } footer: { Button("Done") {} }.hasFooter)
     }
 
-    /// The initial on pale sage, as the web's .avatar, not white on a brown gradient (no photo: the local server).
-    func testAnAvatarWithoutAPhotoIsPaleSage() throws {
-        let at = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36)
-        let fill = at(9, 18) // inside the circle, left of the initial
-        XCTAssertEqual(fill[0], 0xE6, accuracy: 4, "--accent-soft #e6efe3: \(fill)")
-        XCTAssertEqual(fill[1], 0xEF, accuracy: 4, "\(fill)")
-        let dark = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36, scheme: .dark)(9, 18)
-        XCTAssertEqual(dark[0], 0x26, accuracy: 4, "--accent-soft dark #263529: \(dark)")
+    /// The initial on the line grey, as the web's .avatar (no photo: the local server).
+    func testAnAvatarWithoutAPhotoIsPlain() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let fill = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36, scheme: scheme)(9, 18) // left of the initial
+            let line = try pixels(Palette.line, width: 36, height: 36, scheme: scheme)(9, 18)
+            for i in 0..<3 { XCTAssertEqual(fill[i], line[i], accuracy: 4, "\(scheme)") }
+        }
     }
 
     /// A row's icon grows with the text up to about xxLarge, then stops, so it never sits over the name beside it.
@@ -115,37 +88,6 @@ final class ComponentsTests: XCTestCase {
         XCTAssertEqual(RowIcon.width(26), 26)
         XCTAssertEqual(RowIcon.width(26 * 1.24), 26 * 1.24, accuracy: 0.01)
         XCTAssertEqual(RowIcon.width(26 * 3.1), 26 * 1.3, accuracy: 0.01, "the largest text size")
-    }
-
-    /// Edit widgets and Profile → Cards tick a card alike, in the accent with the accent's ink, as the web draws its one
-    /// CardChoices: the last `.card-choices input` rule in src/styles.css (`accent-color: var(--accent)`) overrides the
-    /// earlier ink one.
-    func testACardChoiceIsTickedInTheAccent() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("src/styles.css")
-        guard let css = try? String(contentsOf: url, encoding: .utf8) else { throw XCTSkip("src/styles.css isn't next to the app") }
-        var colour: String?
-        for rule in css.matches(of: /([^{}]*)\{([^{}]*)\}/) {
-            let selectors = rule.1.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            guard selectors.contains(".card-choices input"), let decl = rule.2.firstMatch(of: /accent-color:\s*([^;]+);/) else { continue }
-            colour = String(decl.1).trimmingCharacters(in: .whitespaces)
-        }
-        XCTAssertEqual(colour, "var(--accent)", "the web's CardChoices box")
-        XCTAssertEqual(CardChoicesCheckboxStyle.ticked, Palette.accent)
-        XCTAssertEqual(CardChoicesCheckboxStyle.tick, Palette.surface)
-
-        // Drawn: a ticked box is the accent's colour, not the ink's.
-        func rgb(_ color: Color) -> [Int] {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getRed(&r, green: &g, blue: &b, alpha: &a)
-            return [r, g, b].map { Int(($0 * 255).rounded()) }
-        }
-        let accent = rgb(Palette.accent)
-        let ticked = Toggle(isOn: .constant(true)) { Text("Steps") }.toggleStyle(CardChoicesCheckboxStyle())
-        let at = try pixels(ticked, width: 120, height: 40)
-        var hits = 0
-        for x in 0..<30 { for y in 0..<40 where zip(at(x, y).prefix(3), accent).allSatisfy({ abs($0 - $1) <= 6 }) { hits += 1 } }
-        XCTAssertGreaterThan(hits, 40, "the ticked box in the accent \(accent)")
     }
 
 }

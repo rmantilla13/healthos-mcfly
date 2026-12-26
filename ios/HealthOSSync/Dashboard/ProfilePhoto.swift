@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The profile photo from the server (uploaded on the web or the Mac; the app only shows it).
-/// Images are fetched with the session, cached by photo version in memory and in Caches, and graded
-/// black-and-white exactly like the web's photo-tone filter.
+/// Images are fetched with the session, and cached by photo version in memory and in Caches.
 @MainActor
 enum ProfileImages {
     enum Kind: String { case avatar, cutout }
@@ -16,9 +15,10 @@ enum ProfileImages {
         return dir.appendingPathComponent("\(kind.rawValue)-\(version).png")
     }
 
-    /// The graded image, or nil when there's no photo (or it can't be loaded right now).
-    static func image(_ kind: Kind, version: String, dark: Bool) async -> UIImage? {
-        let key = "\(kind.rawValue)-\(version)-\(dark ? "dark" : "light")"
+    /// The image, or nil when there's no photo (or it can't be loaded right now). `dark` grades it black-and-white for the
+    /// drawn figure; without it the photo keeps its own colours.
+    static func image(_ kind: Kind, version: String, dark: Bool? = nil) async -> UIImage? {
+        let key = "\(kind.rawValue)-\(version)-\(dark.map { $0 ? "dark" : "light" } ?? "own")"
         if let hit = memory[key] { return hit }
         let url = file(kind, version)
         var data = try? Data(contentsOf: url)
@@ -30,9 +30,10 @@ enum ProfileImages {
             }
         }
         guard let data, let original = UIImage(data: data) else { return nil }
-        let graded = await Task.detached(priority: .userInitiated) { PhotoTone.apply(to: original, dark: dark) }.value
-        memory[key] = graded
-        return graded
+        var image = original
+        if let dark { image = await Task.detached(priority: .userInitiated) { PhotoTone.apply(to: original, dark: dark) }.value }
+        memory[key] = image
+        return image
     }
 
     /// Signing out (or someone else signing in): nothing of this person's photo stays on the phone, in memory or in
@@ -80,13 +81,11 @@ enum PhotoTone {
     }
 }
 
-/// The round avatar from the web's top bar (.avatar): photo, or the name's initial in sage on pale sage, in a thin white
-/// ring with the pill's soft shadow.
+/// The round avatar (.avatar): the photo, or the name's initial.
 struct Avatar: View {
     let photo: PhotoMeta?
     let name: String?
     var size: CGFloat = 42
-    @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
 
     var body: some View {
@@ -94,19 +93,16 @@ struct Avatar: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Palette.hover
-                // 12px in the web's 32px circle.
-                Text(initial).font(.app(fixedSize: size * 0.375, weight: .medium)).foregroundStyle(Palette.accent)
+                Palette.line
+                Text(initial).font(.app(fixedSize: size * 0.4, weight: .semibold)).foregroundStyle(Palette.ink)
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .padding(2)
-        .background(Circle().fill(Palette.surface))
-        .task(id: "\(photo?.versionKey ?? "none")-\(scheme == .dark)") {
+        .task(id: photo?.versionKey) {
             image = nil
             guard let photo else { return }
-            image = await ProfileImages.image(.avatar, version: photo.versionKey, dark: scheme == .dark)
+            image = await ProfileImages.image(.avatar, version: photo.versionKey)
         }
         .accessibilityLabel(name.map { "Profile photo of \($0)" } ?? "Profile photo")
     }

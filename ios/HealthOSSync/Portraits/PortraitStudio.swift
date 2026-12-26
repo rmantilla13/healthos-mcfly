@@ -1,492 +1,214 @@
 import PhotosUI
 import SwiftUI
 
-/// The portrait studio (src/components/portraits/PortraitStudio.tsx), in Profile → Your portrait photos: reference
+/// The portrait studio (src/components/portraits/PortraitStudio.tsx), a sheet opened from Profile's photo: reference
 /// photos of you, and likenesses made from them in the healthOS style on OpenAI, one at a time. A reference stays
-/// private: only you can open it, and it goes to OpenAI only when you make a portrait from it. Nothing made here reaches
-/// the dashboard until "Use this portrait", which cuts it out on this iPhone and saves it as your profile photo.
-struct PortraitStudio: View {
+/// private: only you can open it, and it goes to OpenAI only when you make a portrait from it. Nothing made here is used
+/// until "Use this portrait", which cuts it out on this iPhone and saves it as your profile photo.
+struct PortraitStudioSheet: View {
     let model: PortraitStudioModel
+    let close: () -> Void
+    /// Closes this and opens the OpenAI key's sheet.
+    let connect: () -> Void
     @Environment(Dashboard.self) private var dashboard
-    @Environment(\.profileCardsKeep) private var keep
-    /// Its dialogs, picker and camera when the page keeps none (`profileCards(_:)`).
-    @State private var ownAsks = PortraitAsks()
+    @State private var asking: PortraitAsk?
+    @State private var askSource = false
+    @State private var pickerShown = false
+    @State private var picked: PhotosPickerItem?
+    @State private var cameraShown = false
 
     var body: some View {
-        let asks = keep?.asks ?? ownAsks
-        PortraitStudioContent(
-            model: model,
-            byok: dashboard.availability.byok,
-            ownKey: dashboard.availability.ai.value?.key("openai") != nil,
-            add: { asks.add(camera: UIImagePickerController.isSourceTypeAvailable(.camera)) },
-            make: { ref in Task { await model.make(from: ref) } },
-            delete: { asks.deleting = $0 },
-            use: { p in
-                if dashboard.status?.photo != nil { asks.replacing = p } else { Task { await model.use(p) } }
-            },
-            asks: asks)
-            .task { await dashboard.loadAI() }
-            .task(id: model.making) { await model.poll() }
-            .sensoryFeedback(.success, trigger: model.successes)
-            // What the web's role="alert" and role="status" lines read out: a refusal, a failed Use, Use's steps, one
-            // being made.
-            .onChange(of: model.spoken) { _, spoken in spoken?.post() }
-            // The picker and the camera: here, unless the page presents them from above its panes.
-            .modifier(OwnPickers(asks: keep == nil ? ownAsks : nil, model: model))
-    }
-}
-
-/// The studio's photo picker and camera on the studio itself, for a page without a keep.
-private struct OwnPickers: ViewModifier {
-    let asks: PortraitAsks?
-    let model: PortraitStudioModel
-
-    func body(content: Content) -> some View {
-        if let asks {
-            content.portraitPickers(asks) { [model] in model }
-        } else {
-            content
+        SheetScaffold(title: PortraitWords.title, size: .lg, onClose: close) {
+            PortraitStudioContent(
+                model: model,
+                byok: dashboard.availability.byok,
+                ownKey: dashboard.availability.ai.value?.key("openai") != nil,
+                connect: connect,
+                add: { if UIImagePickerController.isSourceTypeAvailable(.camera) { askSource = true } else { pickerShown = true } },
+                make: { ref in Task { await model.make(from: ref) } },
+                use: { p in
+                    if dashboard.status?.photo != nil { asking = PortraitAsk(picture: p, use: true) } else { Task { await model.use(p) } }
+                },
+                delete: { asking = PortraitAsk(picture: $0, use: false) })
+        }
+        .task { await dashboard.loadAI() }
+        .task(id: model.making) { await model.poll() }
+        .sensoryFeedback(.success, trigger: model.successes)
+        .alert(asking?.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { ask in
+            Button(ask.action, role: ask.use ? nil : .destructive) {
+                Task { if ask.use { await model.use(ask.picture) } else { await model.delete(ask.picture) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { ask in
+            Text(ask.more(chosen: model.chosen))
+        }
+        .confirmationDialog("Add a photo", isPresented: $askSource) {
+            Button("Choose a photo") { pickerShown = true }
+            Button("Take a photo") { cameraShown = true }
+            Button("Cancel", role: .cancel) {}
+        }
+        .photosPicker(isPresented: $pickerShown, selection: $picked, matching: .images, photoLibrary: .shared())
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            picked = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return model.notAnImage() }
+                await model.add { PhotoPipeline.reference(data) }
+            }
+        }
+        .fullScreenCover(isPresented: $cameraShown) {
+            CameraPicker { image in
+                cameraShown = false
+                guard let image else { return }
+                Task { await model.add { PhotoPipeline.reference(image) } }
+            }
+            .ignoresSafeArea()
         }
     }
 }
 
-/// What the studio shows for its model (no dashboard needed, so tests can draw it): the head, the notes, each
-/// reference photo as a row with the portraits made from it as tiles beneath, and those whose reference is gone.
+/// What the studio shows for its model (no dashboard needed, so tests can draw it).
 struct PortraitStudioContent: View {
     let model: PortraitStudioModel
     /// Keys can be stored on this server (nil: not known yet).
     let byok: Bool?
     /// The person connected their own OpenAI key.
     let ownKey: Bool
+    var connect: () -> Void = {}
     var add: () -> Void = {}
     var make: (Portrait) -> Void = { _ in }
-    var delete: (Portrait) -> Void = { _ in }
     var use: (Portrait) -> Void = { _ in }
-    /// The studio's questions, each shown on the button that asked (P10); nil draws without them (tests).
-    var asks: PortraitAsks? = nil
+    var delete: (Portrait) -> Void = { _ in }
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 150
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            head
-            if let keyNote = model.keyNote(byok: byok) {
-                Text(keyNote)
-                    .font(.app(.small))
-                    .foregroundStyle(Palette.ink)
-                    .lineSpacing(2)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Palette.watchSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("portraits.keyNote")
-            }
-            if model.full { Text(PortraitWords.full).font(.app(.small)).foregroundStyle(Palette.muted) }
-            if let note = model.note { BadNote(text: note) }
-            if let error = model.loadError, model.list == nil { BadNote(text: PortraitWords.loadFailed(error), icon: false) }
-            if model.list != nil, model.references.isEmpty {
-                HStack(spacing: 12) {
-                    Image(systemName: "camera").font(.system(size: 18)).accessibilityHidden(true)
-                    Text(PortraitWords.empty).font(.app(.small)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(PortraitWords.intro).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            ProfileFine(PortraitWords.kept(canGenerate: model.canGenerate, ownKey: ownKey))
+        }
+        if model.list == nil {
+            Loading(error: model.loadError, what: "your portrait photos") { Task { await model.read() } }
+        } else {
+            if !model.canGenerate {
+                Notice(PortraitWords.keyNote(byok: byok), icon: "checkmark.shield") {
+                    if byok == true { Button("Connect your OpenAI key", action: connect).buttonStyle(.btn(small: true)).accessibilityIdentifier("portraits.connect") }
                 }
-                .foregroundStyle(Palette.muted)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.hover, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .accessibilityIdentifier("portraits.keyNote")
             }
-            if !model.references.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(model.references) { ref in
-                        ReferenceRow(model: model, ref: ref, byok: byok, make: make, delete: delete, use: use, asks: asks)
-                            .padding(.top, 14)
-                            .padding(.bottom, ref.id == model.references.last?.id ? 0 : 14)
-                            .overlay(alignment: .top) { Hairline() }
-                    }
+            ForEach(model.references) { ref in
+                VStack(alignment: .leading, spacing: 12) {
+                    source(ref)
+                    said(ref.id)
+                    tiles(model.made(from: ref))
                 }
             }
             if !model.orphans.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(PortraitWords.orphans)
-                        .font(.app(.small, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                        .accessibilityAddTraits(.isHeader)
-                    TileGrid(model: model, portraits: model.orphans, use: use, delete: delete, asks: asks).padding(.top, 14)
+                VStack(alignment: .leading, spacing: 12) {
+                    PanelHeading(PortraitWords.orphans)
+                    tiles(model.orphans)
                 }
-                .padding(.top, 14)
-                .overlay(alignment: .top) { Hairline() }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                if model.full {
+                    Text(PortraitWords.full).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button(model.references.isEmpty ? "Add a photo" : "Add another photo", action: add)
+                        .buttonStyle(.btn)
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("portraits.add")
+                    ProfileFine(PortraitWords.hint)
+                }
+                said("add")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The title and its line, with the add pill under them (the web's phone layout).
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(PortraitWords.title)
-                    .font(.app(.text, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(PortraitWords.intro(canGenerate: model.canGenerate, ownKey: ownKey))
-                    .font(.app(.small))
-                    .foregroundStyle(Palette.muted)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button(action: add) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Image(systemName: "plus").imageScale(.small).accessibilityHidden(true)
-                    Text(model.busy == "add" ? PortraitWords.adding : PortraitWords.add)
-                }
-            }
-            .buttonStyle(.btn(small: true))
-            .disabled(model.full || model.locked)
-            .accessibilityIdentifier("portraits.add")
-            .modifier(AddSourceDialog(asks: asks))
+    /// How the last thing done about a picture is going, or went.
+    @ViewBuilder private func said(_ about: String) -> some View {
+        if model.at == about {
+            if let step = model.step { ProfileSaid(step, quiet: true) } else { Problem(model.problem) }
         }
     }
-}
 
-/// One reference photo: its thumbnail, when it was added and how many portraits came from it, Make my portrait and
-/// Delete, then those portraits.
-private struct ReferenceRow: View {
-    let model: PortraitStudioModel
-    let ref: Portrait
-    let byok: Bool?
-    let make: (Portrait) -> Void
-    let delete: (Portrait) -> Void
-    let use: (Portrait) -> Void
-    let asks: PortraitAsks?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let fromIt = model.made(from: ref)
-        let keyNote = model.keyNote(byok: byok)
-        VStack(alignment: .leading, spacing: 0) {
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
-            layout {
-                thumbnail
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(PortraitWords.reference)
-                        .font(.app(.text, weight: .medium))
-                        .foregroundStyle(Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(PortraitWords.referenceLine(ref, made: fromIt.count))
-                        .font(.app(.small))
-                        .foregroundStyle(Palette.muted)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+    /// A photo of the person: when it was added, making a portrait from it, and deleting it.
+    private func source(_ ref: Portrait) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                picture(ref, maxPixel: 240).frame(width: 54, height: 72).clipShape(shape).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    PanelHeading(PortraitWords.photoFrom(ref))
+                    ProfileFine(PortraitWords.onlyYou)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
             }
-            let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
-            actions {
-                Button { make(ref) } label: { Text(model.isMaking(from: ref) ? PortraitWords.makingShort : PortraitWords.makeMine) }
+            WrapLayout(spacing: 12, lineSpacing: 12) {
+                Button(model.made(from: ref).contains { $0.status == "pending" } ? PortraitWords.making : PortraitWords.makeMine) { make(ref) }
                     .buttonStyle(.btn(small: true))
                     .disabled(!model.canMake)
-                    .accessibilityHint(keyNote ?? (model.making ? PortraitWords.oneAtATime : ""))
                     .accessibilityIdentifier("portraits.make.\(ref.id)")
-                Button(PortraitWords.delete) { delete(ref) }
-                    .buttonStyle(.btnPlain(small: true))
-                    .disabled(model.locked)
-                    .accessibilityLabel(PortraitWords.deleteReferenceLabel(ref))
+                Button("Delete") { delete(ref) }
+                    .buttonStyle(.btnDanger(small: true))
+                    .disabled(model.busy)
+                    .accessibilityLabel(PortraitWords.deletePhotoLabel(ref))
                     .accessibilityIdentifier("portraits.delete.\(ref.id)")
-                    .modifier(DeleteDialog(asks: asks, model: model, p: ref))
-            }
-            .padding(.top, 10)
-            .padding(.leading, typeSize.isAccessibilitySize ? 0 : 68)
-            if !fromIt.isEmpty {
-                TileGrid(model: model, portraits: fromIt, use: use, delete: delete, asks: asks).padding(.top, 14)
             }
         }
     }
 
-    private var thumbnail: some View {
-        ZStack {
-            Palette.hover
-            if let image = model.thumbs[ref.id] {
-                Image(uiImage: image).resizable().scaledToFill()
-            }
-        }
-        .frame(width: 54, height: 70)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement()
-        .accessibilityLabel(PortraitWords.referenceLabel(ref))
-        .accessibilityAddTraits(.isImage)
-        .task(id: ref.status) { await model.loadThumbnail(ref, maxPixel: 240) }
-    }
-}
-
-/// Portraits as tiles, two to a row on the phone (one at the largest text sizes), more where the card is wider
-/// (PortraitTileColumns); the tiles in a row as tall as each other, their buttons along the bottom, as the web's grid
-/// lines them up.
-private struct TileGrid: View {
-    let model: PortraitStudioModel
-    let portraits: [Portrait]
-    let use: (Portrait) -> Void
-    let delete: (Portrait) -> Void
-    let asks: PortraitAsks?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.duoBand) private var band
-
-    var body: some View {
-        let accessibility = typeSize.isAccessibilitySize
-        CardColumnsLayout(spacing: PortraitTileColumns.spacing) { [band] width in
-            PortraitTileColumns.count(width: width, band: band, accessibility: accessibility)
-        } {
-            ForEach(portraits) { p in
-                PortraitTile(model: model, p: p, use: use, delete: delete, asks: asks).frame(maxWidth: .infinity, maxHeight: .infinity)
+    @ViewBuilder private func tiles(_ portraits: [Portrait]) -> some View {
+        if !portraits.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: tile), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 16) {
+                ForEach(portraits) { p in
+                    VStack(alignment: .leading, spacing: 8) {
+                        portrait(p)
+                        said(p.id)
+                        WrapLayout(spacing: 8, lineSpacing: 12) {
+                            if p.id == model.chosen {
+                                Chip(PortraitWords.inUse)
+                            } else if p.status == "ready" {
+                                Button(PortraitWords.useThis) { use(p) }
+                                    .buttonStyle(.btn(small: true))
+                                    .disabled(model.busy)
+                                    .accessibilityIdentifier("portraits.use.\(p.id)")
+                            }
+                            Button("Delete") { delete(p) }
+                                .buttonStyle(.btnDanger(small: true))
+                                .disabled(model.busy)
+                                .accessibilityLabel(PortraitWords.deletePortraitLabel(p))
+                                .accessibilityIdentifier("portraits.deletePortrait.\(p.id)")
+                        }
+                    }
+                }
             }
         }
     }
-}
 
-/// One portrait: ready (its image, and Use this portrait unless it's the one in use), being made (a slow sheen), or
-/// failed (the server's reason); with what Use is doing, or why it couldn't.
-private struct PortraitTile: View {
-    let model: PortraitStudioModel
-    let p: Portrait
-    let use: (Portrait) -> Void
-    let delete: (Portrait) -> Void
-    let asks: PortraitAsks?
-
-    var body: some View {
-        let chosen = p.id == model.chosen
-        let using = model.using?.id == p.id ? model.using?.step : nil
-        let failed = model.failed?.id == p.id ? model.failed?.text : nil
-        VStack(alignment: .leading, spacing: 0) {
-            art(chosen: chosen)
-            VStack(alignment: .leading, spacing: 8) {
-                if p.status == "pending" { state(PortraitWords.pending) }
-                if p.status == "failed" { state(PortraitWords.failure(p), bad: true) }
-                if let using { state(using) }
-                if let failed { state(failed, bad: true) }
-                // Side by side where they fit, else one above the other; built once, so each question sits on its own
-                // button (P10) with no second copy in a layout that isn't shown.
-                TileActionsLayout(spacing: 4) { actions(chosen: chosen, using: using != nil) }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        }
-        .background(Palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(chosen ? Palette.accent : Palette.line))
-    }
-
-    @ViewBuilder
-    private func actions(chosen: Bool, using: Bool) -> some View {
-        if p.status == "ready", !chosen {
-            Button { use(p) } label: { Text(using ? PortraitWords.usingShort : PortraitWords.useThis) }
-                .buttonStyle(.btnPrimary(small: true))
-                .disabled(model.locked)
-                .accessibilityIdentifier("portraits.use.\(p.id)")
-                .modifier(ReplaceDialog(asks: asks, model: model, p: p))
-        }
-        Button(PortraitWords.delete) { delete(p) }
-            .buttonStyle(.btnPlain(small: true))
-            .disabled(model.locked)
-            .accessibilityLabel(PortraitWords.deletePortraitLabel(p))
-            .accessibilityIdentifier("portraits.deletePortrait.\(p.id)")
-            .modifier(DeleteDialog(asks: asks, model: model, p: p))
-    }
-
-    /// The 2:3 picture: the portrait on the cream wash, the sheen while it's made, or the alert where it failed.
-    private func art(chosen: Bool) -> some View {
+    /// The 2:3 picture: the portrait, or that it's being made, or why it couldn't be.
+    private func portrait(_ p: Portrait) -> some View {
         Color.clear
             .aspectRatio(2 / 3, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .background {
-                ZStack {
-                    switch TileArt.wash(p.status) {
-                    case .cream: Palette.hover
-                    case .failed: Palette.hover
-                    }
-                    // .portrait-making: the sheen moves over the tile's own cream.
-                    if p.status == "pending" { PortraitSheen() }
-                }
-            }
             .overlay {
-                if p.status == "ready" {
-                    Group {
-                        if let image = model.thumbs[p.id] { Image(uiImage: image).resizable().scaledToFit() } else { Color.clear }
-                    }
-                    .accessibilityElement()
-                    .accessibilityLabel(PortraitWords.portraitLabel(p))
-                    .accessibilityAddTraits(.isImage)
-                } else if p.status != "pending" {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Palette.error)
-                        .accessibilityHidden(true)
+                switch p.status {
+                case "ready":
+                    picture(p, maxPixel: 600).accessibilityElement().accessibilityLabel(PortraitWords.portraitFrom(p)).accessibilityAddTraits(.isImage)
+                case "pending":
+                    words(PortraitWords.pending, Palette.muted)
+                default:
+                    words(PortraitWords.failure(p), Palette.error)
                 }
             }
-            .overlay(alignment: .topLeading) {
-                if chosen { Chip(PortraitWords.inUse).padding(8) }
-            }
-            .clipped()
-            // Its full 2:3 first; the words and buttons under it take what's left of the row's height.
-            .layoutPriority(1)
-            .task(id: p.status) { await model.loadThumbnail(p, maxPixel: 600) }
+            .background(Palette.hover)
+            .clipShape(shape)
     }
 
-    private func state(_ text: String, bad: Bool = false) -> some View {
-        Text(text)
-            .font(.app(.small))
-            .foregroundStyle(bad ? Palette.error : Palette.muted)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A tile's buttons: in a row, centred on each other, where their own widths fit (the HStack a ViewThatFits would pick
-/// first), else stacked on the leading edge, as the VStack it would fall back to. One copy of the buttons, so the
-/// questions attached to them have one anchor each.
-struct TileActionsLayout: Layout {
-    var spacing: CGFloat
-
-    func fitsInARow(_ subviews: Subviews, width: CGFloat?) -> Bool {
-        guard let width else { return true }
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
-        return ideal.reduce(0, +) + spacing * CGFloat(max(0, subviews.count - 1)) <= width
+    private func words(_ text: String, _ color: Color) -> some View {
+        Text(text).font(.app(.small)).foregroundStyle(color).multilineTextAlignment(.center).minimumScaleFactor(0.6).padding(12)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
-        if fitsInARow(subviews, width: proposal.width) {
-            let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-            return CGSize(width: sizes.map(\.width).reduce(0, +) + gaps, height: sizes.map(\.height).max() ?? 0)
-        }
-        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
-        return CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).reduce(0, +) + gaps)
+    private func picture(_ p: Portrait, maxPixel: Int) -> some View {
+        Palette.hover
+            .overlay { if let image = model.thumbs[p.id] { Image(uiImage: image).resizable().scaledToFill() } }
+            .task(id: p.status) { await model.loadThumbnail(p, maxPixel: maxPixel) }
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        if fitsInARow(subviews, width: proposal.width) {
-            var x = bounds.minX
-            for subview in subviews {
-                let size = subview.sizeThatFits(.unspecified)
-                subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-        } else {
-            var y = bounds.minY
-            for subview in subviews {
-                let size = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-                subview.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
-                y += size.height + spacing
-            }
-        }
-    }
-}
-
-/// Add's question, on the add pill: choose a photo or take one.
-private struct AddSourceDialog: ViewModifier {
-    let asks: PortraitAsks?
-
-    func body(content: Content) -> some View {
-        if let asks {
-            @Bindable var asks = asks
-            content.confirmationDialog(PortraitWords.add, isPresented: $asks.askSource, titleVisibility: .hidden) {
-                Button("Choose a photo") { asks.pickerShown = true }
-                Button("Take a photo") { asks.cameraShown = true }
-                Button("Cancel", role: .cancel) {}
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// Delete's question for one reference or portrait, on its own Delete (P10).
-private struct DeleteDialog: ViewModifier {
-    let asks: PortraitAsks?
-    let model: PortraitStudioModel
-    let p: Portrait
-
-    func body(content: Content) -> some View {
-        if let asks {
-            content.confirmationDialog(PortraitWords.deleteQuestion(p, chosen: model.chosen),
-                                       isPresented: Binding(get: { asks.deleting?.id == p.id },
-                                                            set: { if !$0, asks.deleting?.id == p.id { asks.deleting = nil } }),
-                                       titleVisibility: .visible, presenting: asks.deleting) { p in
-                Button(PortraitWords.delete, role: .destructive) { Task { await model.delete(p) } }
-                Button("Cancel", role: .cancel) {}
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// "Replace your photo?" for one portrait, on its Use this portrait.
-private struct ReplaceDialog: ViewModifier {
-    let asks: PortraitAsks?
-    let model: PortraitStudioModel
-    let p: Portrait
-
-    func body(content: Content) -> some View {
-        if let asks {
-            content.confirmationDialog(PortraitWords.replacePhoto,
-                                       isPresented: Binding(get: { asks.replacing?.id == p.id },
-                                                            set: { if !$0, asks.replacing?.id == p.id { asks.replacing = nil } }),
-                                       titleVisibility: .visible, presenting: asks.replacing) { p in
-                Button(PortraitWords.useThis) { Task { await model.use(p) } }
-                Button("Cancel", role: .cancel) {}
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// A tile picture's own wash (.portrait-tile-art): the cream, for a portrait ready or being made alike; surface-2 for
-/// one that failed (.portrait-tile.is-failed).
-enum TileArt: Equatable {
-    case cream, failed
-
-    static func wash(_ status: String) -> TileArt { status == "failed" ? .failed : .cream }
-}
-
-/// Being made: a slow sheen across the tile's cream (the web's transparent gradient over it); with Reduce Motion, a
-/// still wash of surface-hover over the whole picture instead.
-private struct PortraitSheen: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var moved = false
-
-    var body: some View {
-        GeometryReader { geo in
-            if reduceMotion {
-                Palette.hover
-            } else {
-                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: Palette.hover, location: 0.5), .init(color: .clear, location: 0.7)],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 2.5)
-                    .offset(x: moved ? -geo.size.width * 2.5 : geo.size.width)
-                    .onAppear {
-                        withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: false)) { moved = true }
-                    }
-            }
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
-}
-
-/// .note-bad: an alert in the critical colour.
-struct BadNote: View {
-    let text: String
-    var icon = true
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if icon { Image(systemName: "exclamationmark.triangle").imageScale(.small).accessibilityHidden(true) }
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.app(.small))
-        .foregroundStyle(Palette.error)
-        .accessibilityElement(children: .combine)
-    }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.control, style: .continuous) }
 }

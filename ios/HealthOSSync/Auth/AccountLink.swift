@@ -82,12 +82,17 @@ enum AccountLink {
     /// Something to try (the web's Continue: anything but blank).
     static func filled(_ raw: String) -> Bool { !parse(raw).token.isEmpty }
 
-    /// The code step's answer: which page to open (the kind a pasted link names wins over the step's own), or the
-    /// server's words for a code or link that can't be one, without asking it.
+    /// The code step's answer: which page to open (the kind a pasted link names wins over the step's own), or, for a
+    /// code or link that can't be one, the web's words for a code that isn't whole and the server's for the rest,
+    /// without asking it.
     static func entered(_ raw: String, on step: AccountLinkKind) -> Result<(AccountLinkKind, String), LinkShapeError> {
         let pasted = parse(raw)
         let kind = pasted.kind ?? step
-        guard plausible(pasted.token, as: kind) else { return .failure(LinkShapeError()) }
+        guard plausible(pasted.token, as: kind) else {
+            let code = pasted.token.uppercased().filter { $0 != "-" && !$0.isWhitespace }
+            let whole = code.wholeMatch(of: /[A-Z2-9]{8}/) != nil
+            return .failure(LinkShapeError(errorDescription: kind == .invite && !whole ? SignInWords.notWholeCode : invalid))
+        }
         return .success((kind, pasted.token))
     }
 
@@ -97,23 +102,9 @@ enum AccountLink {
         return "\(token.prefix(4))-\(token.suffix(4))"
     }
 
-    /// A new password shorter than the server takes, once something's typed (the hint turns red). Counted as the web
-    /// and the server count (`password.length`: UTF-16 units), so the phone never turns down what they take.
-    static func tooShort(_ password: String) -> Bool {
-        !password.isEmpty && password.utf16.count < minPassword
-    }
-
-    /// The confirmation, once typed, isn't the password.
-    static func mismatch(_ password: String, confirm: String) -> Bool {
-        !confirm.isEmpty && confirm != password
-    }
-
-    /// Create account or Set password can be pressed (AccountLinkPage's button): a password long enough, confirmed,
-    /// and for an invite an email. The phone also takes an email of spaces as none.
-    static func canSubmit(_ kind: AccountLinkKind, email: String, password: String, confirm: String) -> Bool {
-        password.utf16.count >= minPassword && password == confirm
-            && (kind == .reset || !email.trimmingCharacters(in: .whitespaces).isEmpty)
-    }
+    /// A new password shorter than the server takes. Counted as the web and the server count (`password.length`:
+    /// UTF-16 units), so the phone never turns down what they take.
+    static func tooShort(_ password: String) -> Bool { password.utf16.count < minPassword }
 
     /// The email a reset link's new session is kept under (a reset link carries none): the one /auth/me now says is
     /// signed in, or, when it can't say, the one kept already. Never "": the email kept says whose an older build's
@@ -131,7 +122,7 @@ enum AccountLink {
 
 /// A code or link that can't be one: never sent, so it never counts toward the lockout.
 struct LinkShapeError: LocalizedError, Equatable {
-    var errorDescription: String? { AccountLink.invalid }
+    let errorDescription: String?
 }
 
 /// POST /api/auth/link: what a code or link is for, and the email an invite is locked to (nil when it isn't).
@@ -159,6 +150,8 @@ enum LinkCheckResult: Equatable {
     case ok(email: String?)
     /// The server's words, or the web's for a link of the other kind.
     case bad(String)
+    /// No connection: nothing is known about the link.
+    case offline
     /// A server older than the check, asked while signed out (its session gate answers 401 for a route it doesn't
     /// have): on to the form unchecked, as the iPhone did before.
     case unchecked
@@ -172,6 +165,8 @@ extension AccountLink {
             return link.kind == kind ? .ok(email: link.email) : .bad(wrongKind)
         } catch APIError.signInRequired {
             return .unchecked
+        } catch is URLError {
+            return .offline
         } catch {
             return .bad(error.localizedDescription)
         }

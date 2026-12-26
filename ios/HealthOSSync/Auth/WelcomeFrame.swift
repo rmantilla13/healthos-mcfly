@@ -225,7 +225,3 @@ struct WelcomeFoot<Start: View, Main: View>: View {
         }
     }
 }
-
-extension WelcomeFoot where Start == EmptyView {
-    init(@ViewBuilder main: () -> Main) { self.init(start: { EmptyView() }, main: main) }
-}
