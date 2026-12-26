@@ -474,7 +474,7 @@ export function portraitsRouter(db: Db, _hosted: boolean, aiFetch: AiFetch = fet
       const id = idOf(req);
       const gone = await db.query('DELETE FROM portraits WHERE user_id = $1 AND id = $2 RETURNING id', [userId, id]);
       if (!gone.length) throw new HttpError(404, 'That photo is already gone.');
-      // The profile photo made from it stays (Profile → Use a photo as is removes that); it's just no longer "in use".
+      // The profile photo made from it stays (Profile's photo removes that); it's just no longer "in use".
       if ((await getUserSetting(db, userId, 'portrait_chosen')) === id) {
         await db.tx(async (q) => {
           await setUserSetting(q, userId, 'portrait_chosen', null);

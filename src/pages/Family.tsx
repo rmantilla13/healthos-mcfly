@@ -1,56 +1,91 @@
-import { type ReactNode, useEffect, useState } from 'react';
-import type { FamilyBoard, FamilyCyclePhase, FamilyMember, FamilyReason, FamilyStatus, Point, Status } from '../../shared/types.ts';
-import { BarChart, ChartCard, TrendChart } from '../charts/Charts.tsx';
-import { MiniBars, MiniLine } from '../charts/Mini.tsx';
+// The Family board: everyone who shares, each against their own usual and never against each other. A line per person,
+// and at #/family?member=<id> their last 30 days. Everything here is what the server sends for a person who shares
+// (server/family.ts); whether you share is set in Profile, under Sharing.
+import { useEffect, useState } from 'react';
+import type { FamilyBoard, FamilyCyclePhase, FamilyMember, FamilyReason, Point } from '../../shared/types.ts';
+import { NO_USUAL } from '../../shared/usual.ts';
+import { BarChart, ChartPanel, type TickFormat, TrendChart } from '../charts/Charts.tsx';
+import { type Cursor, stepDigits, useCursor } from '../charts/core.tsx';
 import { hourLabel } from '../charts/day.ts';
-import { Icon, type IconName } from '../components/Icon.tsx';
-import { PageIntro } from '../components/PageIntro.tsx';
-import { compact, daysBetween, fmt, fmtDate, hoursMinutes, href, notifyDataChanged, sendJson, useApi } from '../lib.ts';
+import { Icon } from '../components/Icon.tsx';
+import { initialOf } from '../components/shell/Avatar.tsx';
+import { compact, fmt, fmtDate, hoursMinutes, href, notifyDataChanged, relativeDay, sendJson, shiftDate, useApi } from '../lib.ts';
+import { signalOf, written } from '../signals.ts';
+import '../styles/family.css';
+import { Loading, PageTools, Panel, Problem, Tabs, useAction } from '../ui/ui.tsx';
 
 /** Other people's changes don't move your data version, so the board re-reads itself while it's open. */
 const REFRESH_MS = 5 * 60_000;
 
-/** Everyone who shares, at a glance: each against their own usual, never against each other. */
 export function Family({ isAdmin, refreshStatus, params }: { isAdmin: boolean; refreshStatus: () => void; params: URLSearchParams }) {
   const { data, error, reload } = useApi<FamilyBoard>('/family');
   useFamilyRefresh(reload);
   const person = params.get('member');
-  // A person's page (or the board again) starts at its top, not where the last one was scrolled to.
+  const ready = Boolean(data);
+  // A person's page (or the board again) starts at its top, not where the last one was scrolled to, with their tab in sight.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [person]);
+    document.querySelector('.tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [person, ready]);
 
-  if (error && !data) return <div className="page-message">Couldn't load the family board: {error.message}</div>;
-  if (!data) return <div className="page-message">Loading…</div>;
+  if (!data) return <Loading error={error} what="the Family board" />;
   if (!data.sharing) return <SharingOff onOn={() => (reload(), refreshStatus())} />;
-  // One person, bigger: #/family?member=<id>. Someone who stopped sharing is simply not found.
-  const open = person ? data.members.find((m) => m.id === person) : undefined;
-  if (person) return open ? <MemberPage m={open} boardToday={data.today} /> : <NotSharing />;
+  const { members, today } = data;
+  const stale = <Problem>{error && `Couldn't check for changes. ${error.message}`}</Problem>;
 
-  const others = data.members.filter((m) => !m.isYou);
+  if (person) {
+    const m = members.find((x) => x.id === person);
+    return (
+      <>
+        <PageTools
+          tabs={
+            <Tabs
+              label="People"
+              current={person}
+              hrefOf={(id) => (id ? memberHref(id) : href('family'))}
+              tabs={[{ id: '', label: 'Everyone' }, ...members.map((x) => ({ id: x.id, label: x.isYou ? 'You' : x.name }))]}
+            />
+          }
+        />
+        {stale}
+        {m ? <Person key={m.id} m={m} today={today} /> : <Panel title="This person isn't on the Family board right now." />}
+      </>
+    );
+  }
+
   return (
-    <div className="page family">
-      <PageIntro title="Your family, today." sub={groupLine(data.members) || 'Each person against their own last 30 days.'} />
-      <div className="family-grid">
-        {data.members.map((m) => (
-          <Tile key={m.id} m={m} boardToday={data.today} />
-        ))}
-        {others.length === 0 && (
-          <div className="card family-empty">
-            <p>No one else is sharing yet.</p>
-            {isAdmin && (
-              <a className="btn" href={href('admin')}>
-                Invite someone
+    <>
+      {stale}
+      <Panel className="family">
+        <ul className="rows">
+          {members.map((m) => (
+            <li key={m.id}>
+              <a className="row" href={memberHref(m.id)}>
+                <Who m={m} today={today} />
+                <Now readings={readingsOf(m).slice(0, 4)} />
+                <Icon name="chevron-right" size={16} />
               </a>
-            )}
-          </div>
-        )}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {members.length === 1 && (
+        <Panel title="No one else is sharing yet">
+          <p className="quiet">Other people with an account here show up once they share.</p>
+          {isAdmin && (
+            <a className="btn" href={href('admin')}>
+              Invite someone
+            </a>
+          )}
+        </Panel>
+      )}
+      <div className="small quiet">
+        <p>Each person is compared only with their own last 30 days. A reading outside someone's usual can be a reason to check in with them.</p>
+        <p>
+          Everyone chooses what they share. <a href="#/profile?tab=sharing">Change what you share</a>
+        </p>
       </div>
-      <p className="muted small family-foot">
-        Statuses compare each person with their own last 30 days. They're a nudge to check in, not medical advice. Change what you share in{' '}
-        <a href={href('profile')}>your Profile</a>.
-      </p>
-    </div>
+    </>
   );
 }
 
@@ -73,374 +108,263 @@ function useFamilyRefresh(reload: () => void) {
   }, [reload]);
 }
 
-const STATUS_ORDER: FamilyStatus[] = ['check', 'off', 'good'];
-const GROUP: Partial<Record<FamilyStatus, string>> = { check: 'Check in', off: 'Off their usual', good: 'All good' };
+const memberHref = (id: string) => `${href('family')}?member=${encodeURIComponent(id)}`;
 
-/** "Check in: Leo · Off their usual: Ana · All good: Maria, you" (only the three statuses that say something). */
-function groupLine(members: FamilyMember[]) {
-  return STATUS_ORDER.map((s) => {
-    const names = members.filter((m) => m.status === s).map((m) => (m.isYou ? 'you' : m.name));
-    return names.length ? `${GROUP[s]}: ${names.join(', ')}` : '';
-  })
-    .filter(Boolean)
-    .join(' · ');
+// ---------- who they are, and how they're doing ----------
+
+const DEVICE: Record<FamilyMember['devices'][number], string> = { whoop: 'WHOOP', watch: 'Apple Watch', iphone: 'iPhone' };
+const PHASE: Record<FamilyCyclePhase, string> = { period: 'Period', follicular: 'Follicular phase', luteal: 'Luteal phase' };
+const SIGNAL: Record<FamilyReason, string> = { recovery: 'recovery', hrv: 'hrv', resting_hr: 'resting_hr', sleep: 'sleep_hours' };
+
+const capital = (s: string) => (s.startsWith('iPhone') ? s : s.slice(0, 1).toUpperCase() + s.slice(1));
+/** "yesterday", "3 days ago", "Dec 12": relativeDay in the middle of a sentence. */
+const when = (date: string, today: string) => relativeDay(date, today).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase());
+/** Nothing new from any device, rather than only from the watch or WHOOP. */
+const allQuiet = (m: FamilyMember) => m.status === 'quiet' && (m.latestDataDate === null || m.latestDataDate === m.quietSince);
+
+/** The server's status and its reasons as one line. */
+function standing(m: FamilyMember) {
+  const usual = `${m.isYou ? 'your' : 'their'} usual`;
+  // Only a phone measures them, so there's nothing to compare.
+  if (m.status === null) return 'Heart readings need a watch or WHOOP';
+  if (m.status === 'learning') return NO_USUAL;
+  if (m.status === 'good') return `Within ${usual}`;
+  if (m.status === 'quiet') return m.quietSince ? `Last ${allQuiet(m) ? '' : 'watch or WHOOP '}data was ${when(m.quietSince, m.today)}` : 'No data yet';
+  const names = (rs: FamilyReason[]) => rs.map((r) => signalOf(SIGNAL[r])!.inline).join(' and ');
+  const above = names(m.reasons.filter((r) => r === 'resting_hr'));
+  const below = names(m.reasons.filter((r) => r !== 'resting_hr'));
+  return capital(`${[below && `${below} below`, above && `${above} above`].filter(Boolean).join(' and ')} ${usual}`);
 }
 
-function Tile({ m, boardToday }: { m: FamilyMember; boardToday: string }) {
-  const quiet = m.status === 'quiet';
-  const body = (
+/** Their picture, name and how they're doing; under it, what measures them and how fresh that is. */
+function Who({ m, today }: { m: FamilyMember; today: string }) {
+  const fresh = [m.devices.map((d) => DEVICE[d]).join(' and '), m.latestDataDate && !allQuiet(m) && `last data ${when(m.latestDataDate, m.today)}`].filter(Boolean).join(', ');
+  const there = m.today !== today && `It's ${fmtDate(m.today, { weekday: 'long' })} there`;
+  return (
     <>
-      <div className="family-head">
-        <Avatar m={m} />
-        <div className="family-who">
-          <div className="family-name">
-            <h2>{m.isYou ? `${m.name} (you)` : m.name}</h2>
-            {m.cyclePhase && <span className="chip tone-pink">{PHASE[m.cyclePhase]}</span>}
-            {m.demo && <span className="pill pill-demo">Demo data</span>}
-          </div>
-          <p className="muted small">
-            {[m.devices.map((d) => DEVICE[d]).join(' + '), m.today !== boardToday ? `their ${fmtDate(m.today, { weekday: 'short' })}` : '']
-              .filter(Boolean)
-              .join(' · ') || 'No devices yet'}
-          </p>
-        </div>
-        <StatusPill m={m} />
-      </div>
-      {m.reasons.length > 0 && <p className="family-reasons">{m.reasons.map((r) => REASON[r]).join(' · ')}</p>}
-      <div className="family-slots">
-        <Slot icon="sleep" label="Sleep" value={m.sleep ? hoursMinutes(m.sleep.hours) : null} note={sleepNote(m)}>
-          <Spark kind="bars" points={week(m.history.sleep.points, m.today)} format={hoursMinutes} label={`${m.name}'s sleep, last 7 nights`} />
-        </Slot>
-        <Slot icon="heart" label={readinessLabel(m)} value={readinessValue(m)} note={readinessNote(m)}>
-          <Spark kind="line" points={week(m.history.readiness?.points ?? [], m.today)} format={(v) => readinessFormat(m, v)} label={`${m.name}'s ${readinessLabel(m)}, last 7 days`} />
-        </Slot>
-        <Slot icon="steps" label="Steps" value={m.steps ? fmt(m.steps.value) : null} note={stepsNote(m)}>
-          <Spark kind="bars" points={week(m.history.steps, m.today)} format={(v) => fmt(v)} label={`${m.name}'s steps, last 7 days`} />
-        </Slot>
-        <Slot icon="vitals" label="Resting HR" value={m.restingHr ? `${m.restingHr.value}` : lastValue(m.history.restingHr)} note={restingNote(m)}>
-          <Spark kind="line" points={week(m.history.restingHr, m.today)} format={(v) => `${fmt(v)} bpm`} label={`${m.name}'s resting heart rate, last 7 days`} />
-        </Slot>
+      <Face m={m} />
+      <div className="row-text">
+        <h2>
+          <span>
+            {m.name}
+            {m.isYou && <span className="quiet"> (you)</span>}
+          </span>{' '}
+          {m.cyclePhase && <span className="chip">{PHASE[m.cyclePhase]}</span>}{' '}
+          {m.demo && (
+            <span className="chip" data-tone="quiet">
+              Demo data
+            </span>
+          )}
+        </h2>
+        <p className={m.reasons.length ? 'is-watch' : undefined}>{standing(m)}</p>
+        <small>{capital([fresh, there].filter(Boolean).join('. '))}</small>
       </div>
     </>
-  );
-  // Every tile opens that person's page.
-  return (
-    <a className={`card family-tile ${quiet ? 'is-quiet' : ''}`} href={memberHref(m.id)} title={`${m.name}: the last 30 days`}>
-      {body}
-    </a>
-  );
-}
-
-const memberHref = (id: string) => `${href('family')}?member=${encodeURIComponent(id)}`;
-/** The last 7 days of a 30-day history. */
-const week = (points: Point[], today: string) => points.filter((p) => daysBetween(p.date, today) < 7);
-const lastValue = (points: Point[]) => (points.length ? `${fmt(points.at(-1)!.value)}` : null);
-const readinessLabel = (m: FamilyMember) =>
-  m.readiness ? (m.readiness.kind === 'hrv' ? 'HRV' : 'Recovery') : m.history.readiness ? (m.history.readiness.kind === 'recovery' ? 'Recovery' : 'HRV') : m.devices.includes('whoop') ? 'Recovery' : 'HRV';
-const readinessFormat = (m: FamilyMember, v: number) => (readinessLabel(m) === 'Recovery' ? `${fmt(v)}%` : `${fmt(v)} ms`);
-
-function restingNote(m: FamilyMember) {
-  const r = m.restingHr;
-  if (!r) {
-    // A reading without a verdict: either too new to have a usual, or not recent (then say when it was).
-    const last = m.history.restingHr.at(-1);
-    if (!last) return 'None lately';
-    return daysBetween(last.date, m.today) <= 2 ? 'bpm · no usual yet' : `bpm · ${since(last.date, m.today)}`;
-  }
-  if (r.usual === null) return 'bpm';
-  return `bpm · ${r.status === 'normal' ? 'about usual' : `${r.status === 'high' ? 'above' : 'below'} usual ${r.usual}`}`;
-}
-
-/**
- * A small 7-day chart under a tile's number; nothing when there are fewer than two days. Just a picture: the
- * tile is one link to the person's page, where the full charts have values on hover and a table.
- */
-function Spark({ kind, points, format, label }: { kind: 'bars' | 'line'; points: Point[]; format: (v: number) => string; label: string }) {
-  if (points.length < 2) return null;
-  return (
-    <div className="family-spark" inert aria-hidden="true">
-      {kind === 'bars' ? <MiniBars points={points} format={format} height={34} label={label} /> : <MiniLine points={points} format={format} height={34} label={label} />}
-    </div>
   );
 }
 
 /** Their photo, or their initial when there's none (or it can't be loaded any more). */
-function Avatar({ m }: { m: FamilyMember }) {
+function Face({ m }: { m: FamilyMember }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className="avatar family-avatar">
-      {m.avatar && !failed ? <img src={`/api/family/${encodeURIComponent(m.id)}/avatar.png?v=${m.avatar}`} alt="" onError={() => setFailed(true)} /> : initial(m.name)}
+    <span className="avatar" aria-hidden="true">
+      {m.avatar && !failed ? <img src={`/api/family/${encodeURIComponent(m.id)}/avatar.png?v=${m.avatar}`} alt="" onError={() => setFailed(true)} /> : initialOf(m.name)}
     </span>
   );
 }
 
-function StatusPill({ m }: { m: FamilyMember }) {
-  if (m.status === null) return null;
-  const their = m.isYou ? 'your' : 'their';
-  let text: string;
-  if (m.status === 'quiet') {
-    const allQuiet = m.latestDataDate === null || m.latestDataDate === m.quietSince;
-    text = m.quietSince ? `No ${allQuiet ? 'new data' : 'watch or WHOOP data'} since ${since(m.quietSince, m.today)}` : 'No data yet';
-  } else if (m.status === 'learning') text = `Getting to know ${their} usual`;
-  else text = m.status === 'good' ? 'All good' : m.status === 'off' ? `Off ${their} usual` : 'Check in';
-  return (
-    <span className={`family-status is-${m.status}`}>
-      {m.status !== 'quiet' && m.status !== 'learning' && <i aria-hidden="true" />}
-      {text}
-    </span>
-  );
-}
+// ---------- their readings ----------
 
-function Slot({ icon, label, value, note, children }: { icon: IconName; label: string; value: string | null; note: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="family-slot">
-      <span className="family-slot-label">
-        <Icon name={icon} size={14} /> {label}
-      </span>
-      <b>{value ?? '—'}</b>
-      <span className="muted small">{note}</span>
-      {children}
-    </div>
-  );
-}
-
-// ---------- one person, bigger ----------
-
-/** A person's last 30 days: each chart against their own usual (the dashed median line). */
-function MemberPage({ m, boardToday }: { m: FamilyMember; boardToday: string }) {
-  const h = m.history;
-  const rows = (points: Point[], format: (v: number) => string) => points.map((p) => [fmtDate(p.date, { weekday: 'short', month: 'short', day: 'numeric' }), format(p.value)]);
-  const readiness = readinessLabel(m);
-  return (
-    <div className="page family family-person">
-      <a className="family-back" href={href('family')}>
-        <Icon name="chevron-left" size={16} /> Family
-      </a>
-      <header className="card family-person-head">
-        <Avatar m={m} />
-        <div className="family-who">
-          <div className="family-name">
-            <h2>{m.isYou ? `${m.name} (you)` : m.name}</h2>
-            {m.cyclePhase && <span className="chip tone-pink">{PHASE[m.cyclePhase]}</span>}
-            {m.demo && <span className="pill pill-demo">Demo data</span>}
-          </div>
-          <p className="muted small">
-            {[m.devices.map((d) => DEVICE[d]).join(' + '), m.today !== boardToday ? `their ${fmtDate(m.today, { weekday: 'short' })}` : '', 'last 30 days']
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {m.reasons.length > 0 && <p className="family-reasons">{m.reasons.map((r) => REASON[r]).join(' · ')}</p>}
-        </div>
-        <StatusPill m={m} />
-      </header>
-      <div className="grid-2">
-        <ChartCard
-          title={h.sleep.inBed ? 'Time in bed' : 'Sleep'}
-          value={m.sleep ? hoursMinutes(m.sleep.hours) : '—'}
-          note={
-            m.sleep?.inBed && !h.sleep.inBed
-              ? `${m.sleep.date === m.today ? 'last night' : 'the night before'} in bed (phone), not in the chart`
-              : m.sleep?.usual != null && !m.sleep.inBed
-                ? `usual ${hoursMinutes(m.sleep.usual)}`
-                : h.sleep.inBed
-                  ? 'from the iPhone'
-                  : undefined
-          }
-          table={{ columns: ['Night', 'Hours'], rows: rows(h.sleep.points, hoursMinutes) }}
-        >
-          <BarChart points={h.sleep.points} format={hoursMinutes} tickFormat={(v) => `${fmt(v)}h`} label={`${m.name}'s sleep per night`} />
-        </ChartCard>
-        <ChartCard
-          title={readiness === 'Recovery' ? 'WHOOP recovery' : 'Heart rate variability'}
-          value={readinessValue(m) ?? '—'}
-          note={m.readiness?.usual != null ? `usual ${readinessFormat(m, m.readiness.usual)}` : undefined}
-          table={{ columns: ['Day', readiness], rows: rows(h.readiness?.points ?? [], (v) => readinessFormat(m, v)) }}
-        >
-          <TrendChart
-            points={h.readiness?.points ?? []}
-            format={(v) => readinessFormat(m, v)}
-            tickFormat={(v) => fmt(v, Number.isInteger(v) ? 0 : 1)}
-            color="var(--series-3)"
-            refLines={m.readiness?.usual != null ? [{ value: m.readiness.usual, label: 'usual' }] : []}
-            median={false}
-            label={`${m.name}'s ${readiness} per day`}
-          />
-        </ChartCard>
-        <ChartCard
-          title="Steps"
-          value={m.steps ? fmt(m.steps.value) : '—'}
-          note={m.steps ? 'today so far' : undefined}
-          table={{ columns: ['Day', 'Steps'], rows: rows(h.steps, (v) => fmt(v)) }}
-        >
-          <BarChart points={h.steps} format={(v) => `${fmt(v)} steps`} tickFormat={compact} label={`${m.name}'s steps per day`} />
-        </ChartCard>
-        <ChartCard
-          title="Resting heart rate"
-          value={m.restingHr ? `${m.restingHr.value} bpm` : lastValue(h.restingHr) ? `${lastValue(h.restingHr)} bpm` : '—'}
-          note={m.restingHr?.usual != null ? `usual ${m.restingHr.usual} bpm` : undefined}
-          table={{ columns: ['Day', 'bpm'], rows: rows(h.restingHr, (v) => fmt(v)) }}
-        >
-          <TrendChart
-            points={h.restingHr}
-            format={(v) => `${fmt(v)} bpm`}
-            tickFormat={(v) => fmt(v, Number.isInteger(v) ? 0 : 1)}
-            color="var(--series-2)"
-            refLines={m.restingHr?.usual != null ? [{ value: m.restingHr.usual, label: 'usual' }] : []}
-            median={false}
-            label={`${m.name}'s resting heart rate per day`}
-          />
-        </ChartCard>
-        {h.load && (
-          <ChartCard
-            title={h.load.kind === 'strain' ? 'Day strain' : 'Active energy'}
-            value={h.load.points.length ? (h.load.kind === 'strain' ? fmt(h.load.points.at(-1)!.value, 1) : `${fmt(h.load.points.at(-1)!.value)} kcal`) : '—'}
-            note={h.load.kind === 'strain' ? 'WHOOP, 0–21' : 'Apple Watch or iPhone'}
-            table={{ columns: ['Day', h.load.kind === 'strain' ? 'Strain' : 'kcal'], rows: rows(h.load.points, (v) => (h.load!.kind === 'strain' ? fmt(v, 1) : fmt(v))) }}
-          >
-            <BarChart points={h.load.points} format={(v) => (h.load!.kind === 'strain' ? fmt(v, 1) : `${fmt(v)} kcal`)} tickFormat={compact} label={`${m.name}'s training load per day`} />
-          </ChartCard>
-        )}
-      </div>
-      <p className="muted small family-foot">
-        Dashed lines are the median of these 30 days; "usual" lines are {m.isYou ? 'your' : 'their'} average of the 30 days before the latest reading.{' '}
-        {m.isYou ? <a href={href('home')}>Open your full dashboard</a> : 'Only what they share is here.'}
-      </p>
-    </div>
-  );
-}
-
-function NotSharing() {
-  return (
-    <div className="page family">
-      <a className="family-back" href={href('family')}>
-        <Icon name="chevron-left" size={16} /> Family
-      </a>
-      <section className="card family-empty">
-        <p>This person isn't on the Family board right now.</p>
-      </section>
-    </div>
-  );
-}
-
-function sleepNote(m: FamilyMember) {
-  const s = m.sleep;
-  if (!s) return 'No sleep data for last night';
-  // Sleep is dated by the morning you woke: yesterday's means last night's hasn't synced yet.
-  const parts = [s.date === m.today ? '' : 'the night before', s.inBed ? 'in bed' : ''];
-  if (!s.inBed && s.usual !== null) {
-    const diff = Math.round((s.hours - s.usual) * 60);
-    parts.push(Math.abs(diff) < 10 ? 'about usual' : `${diff > 0 ? '+' : '−'}${hoursMinutes(Math.abs(diff) / 60)} vs usual`);
-  }
-  return parts.filter(Boolean).join(' · ') || 'last night';
-}
-
-function readinessValue(m: FamilyMember) {
-  const r = m.readiness;
-  if (!r) return null;
-  return r.kind === 'recovery' ? `${r.value}%` : `${r.value} ms`;
-}
-
-function readinessNote(m: FamilyMember) {
-  const r = m.readiness;
-  if (!r) return m.devices.some((d) => d !== 'iphone') ? 'None in the last few days' : m.devices.length ? 'Needs a watch or WHOOP' : '';
-  if (r.usual === null) return r.kind === 'hrv' ? (r.metric === 'hrv_sdnn' ? 'SDNN' : 'RMSSD') : 'learning their usual';
-  if (r.kind === 'recovery') return `usual ${r.usual}%`;
-  const pct = Math.round(((r.value - r.usual) / r.usual) * 100);
-  return `${Math.abs(pct) < 3 ? 'about usual' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs usual`} · ${r.metric === 'hrv_sdnn' ? 'SDNN' : 'RMSSD'}`;
-}
-
-function stepsNote(m: FamilyMember) {
-  const s = m.steps;
-  if (!s) return 'None yet today';
-  if (s.source === 'whoop') return 'WHOOP, since waking';
-  if (s.asOfHour === null) return 'today';
-  return `by ${hourLabel(s.asOfHour + 1)}${s.usualByNow !== null ? ` · usually ~${compact(Math.round(s.usualByNow / 100) * 100)}` : ''}`;
-}
-
-function SharingOff({ onOn }: { onOn: () => void }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="page family">
-      <section className="card family-empty">
-        <p>Family is off: you don't see anyone, and nobody sees you.</p>
-        <button
-          className="btn btn-primary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await sendJson('PUT', '/settings', { familySharing: true });
-              notifyDataChanged();
-              onOn();
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Turn on sharing
-        </button>
-      </section>
-    </div>
-  );
-}
-
-/** "yesterday", a weekday within the week ("Tue"), else a date ("Oct 12"). */
-function since(date: string, today: string) {
-  const d = daysBetween(date, today);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 7 ? fmtDate(date, { weekday: 'short' }) : fmtDate(date);
-}
-
-const initial = (name: string) => (name || '·').slice(0, 1).toUpperCase();
-const DEVICE: Record<FamilyMember['devices'][number], string> = { whoop: 'WHOOP', watch: 'Apple Watch', iphone: 'iPhone' };
-const PHASE: Record<FamilyCyclePhase, string> = { period: 'Period', follicular: 'Follicular phase', luteal: 'Luteal phase' };
-const REASON: Record<FamilyReason, string> = {
-  recovery: 'Recovery lower than usual',
-  hrv: 'HRV lower than usual',
-  resting_hr: 'Resting heart rate above usual',
-  sleep: 'Short night',
+type Reading = {
+  name: string;
+  write: (v: number) => string;
+  tick: TickFormat;
+  /** The latest, and what there is to say about it: when it's from if that isn't today, and their usual. */
+  value: number | null;
+  note: string;
+  /** The server gave this one as a reason: it's clearly outside their own usual. */
+  outside?: boolean;
+  /** The last 30 days. */
+  points: Point[];
+  /** An amount that grows through the day: bars, and today's is only so far. */
+  total?: true;
 };
 
-/** Settings: Share with family. Mutual, so the text says both halves. */
-export function FamilySettings({ status, refresh }: { status: Status; refresh: () => void }) {
-  const on = status.settings.familySharing;
-  const { data, reload } = useApi<FamilyBoard>(on ? '/family' : null);
-  useFamilyRefresh(reload);
-  const [busy, setBusy] = useState(false);
-  const others = data?.sharing ? data.members.filter((m) => !m.isYou).map((m) => m.name) : [];
+const tick = (suffix = ''): TickFormat => (v, step) => `${(step ?? 0) >= 1000 ? compact(v) : fmt(v, stepDigits(step))}${suffix}`;
+/** A reading's one name and way of being written, from src/signals.ts. None of these differ between metric and imperial. */
+const as = (id: string) => {
+  const s = signalOf(id)!;
+  return { name: s.name, write: (v: number) => written(s, v, 'metric') };
+};
+
+/** The board shows the first four; a person's page charts every one that has data. */
+function readingsOf(m: FamilyMember): Reading[] {
+  const { sleep, steps, history: h } = m;
+  const say = (...parts: (string | false | undefined)[]) => capital(parts.filter(Boolean).join(', '));
+  const older = (at: { date: string }) => at.date !== m.today && when(at.date, m.today);
+  /** Now, else the last one in the 30 days, with its day. */
+  const level = (id: string, now: { value: number; date: string; usual: number | null } | null, points: Point[], reason: FamilyReason): Reading => {
+    const at = now ?? points.at(-1);
+    const { name, write } = as(id);
+    return {
+      name,
+      write,
+      tick: tick(id === 'recovery' ? '%' : ''),
+      value: at?.value ?? null,
+      note: say(at && older(at), now?.usual != null && `usual ${write(now.usual)}`),
+      outside: m.reasons.includes(reason),
+      points,
+    };
+  };
+  const recovery = m.readiness ? m.readiness.kind === 'recovery' : h.readiness ? h.readiness.kind === 'recovery' : m.devices.includes('whoop');
+  const load = h.load?.points.at(-1);
+  return [
+    {
+      ...as('sleep_hours'),
+      // A phone only knows the time in bed. The nights it filled in for a watch are left out of the 30 days.
+      name: h.sleep.inBed ? 'Time in bed' : 'Sleep',
+      tick: tick('h'),
+      value: sleep?.hours ?? null,
+      note: sleep
+        ? // Sleep is dated by the morning you woke: yesterday's means last night's hasn't synced yet.
+          say(sleep.date !== m.today && 'the night before last', sleep.inBed ? `${h.sleep.inBed ? '' : 'in bed, '}from the iPhone` : sleep.usual !== null && `usual ${hoursMinutes(sleep.usual)}`)
+        : 'None for last night',
+      outside: m.reasons.includes('sleep'),
+      points: h.sleep.points,
+    },
+    level(recovery ? 'recovery' : 'hrv', m.readiness, h.readiness?.points ?? [], recovery ? 'recovery' : 'hrv'),
+    level('resting_hr', m.restingHr, h.restingHr, 'resting_hr'),
+    {
+      ...as('steps'),
+      tick: tick(),
+      value: steps?.value ?? null,
+      note: !steps ? 'None yet today' : steps.source === 'whoop' ? 'So far today, since waking' : steps.asOfHour === null ? 'So far today' : `So far, by ${hourLabel(steps.asOfHour + 1)}${steps.usualByNow === null ? '' : `, usually about ${fmt(Math.round(steps.usualByNow / 100) * 100)}`}`,
+      points: h.steps,
+      total: true,
+    },
+    ...(h.load && load
+      ? [
+          {
+            ...(h.load.kind === 'strain' ? as('strain') : { name: 'Active energy', write: (v: number) => `${fmt(v)} kcal` }),
+            tick: tick(),
+            value: load.value,
+            note: load.date === m.today ? 'So far today' : capital(when(load.date, m.today)),
+            points: h.load.points,
+            total: true as const,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** The board's four, each in its own column. One with nothing in the 30 days keeps its place, and says nothing. */
+function Now({ readings }: { readings: Reading[] }) {
+  const known = (r: Reading) => r.value !== null || r.points.length > 0;
+  if (!readings.some(known)) return null;
   return (
-    <section className="card settings">
-      <div>
-        <h2>Family</h2>
-        <p className="muted small">Your Family board tile: last night's sleep, recovery or HRV, today's steps, resting heart rate and training load, the last 30 days of each, and how they compare with your own usual.</p>
-      </div>
-      <div className="settings-row cycle-switch-row">
-        <div>
-          <span>Share with family</span>
-          <p className="muted small">
-            Members who share see your tile and its last 30 days. Turn it off and you see no one, and no one sees you.
-            {on && others.length > 0 && ` Sharing with: ${others.join(', ')}.`}
-          </p>
+    <dl>
+      {readings.map((r) => (
+        <div key={r.name}>
+          {known(r) && (
+            <>
+              <dt className="small quiet">{r.name}</dt>
+              <dd className={`strong nums${r.outside ? ' is-watch' : ''}`}>{r.value === null ? '—' : r.write(r.value)}</dd>
+              <dd className="small quiet">{r.note}</dd>
+            </>
+          )}
         </div>
-        <button
-          className={`switch ${on ? 'is-on' : ''}`}
-          role="switch"
-          aria-checked={on}
-          aria-label="Share with family"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await sendJson('PUT', '/settings', { familySharing: !on });
-              refresh();
-              notifyDataChanged();
-            } finally {
-              setBusy(false);
-            }
+      ))}
+    </dl>
+  );
+}
+
+// ---------- one person ----------
+
+function Person({ m, today }: { m: FamilyMember; today: string }) {
+  const cursor = useCursor();
+  const lanes = readingsOf(m).filter((r) => r.points.length);
+  const days = [...new Set(lanes.flatMap((r) => r.points.map((p) => p.date)))].sort();
+  const lastLine = lanes.findLast((r) => !r.total);
+  return (
+    <>
+      <div className="family">
+        <div className="row">
+          <Who m={m} today={today} />
+        </div>
+      </div>
+      {lanes.length ? (
+        <ChartPanel
+          title="Last 30 days"
+          table={{
+            columns: ['Day', ...lanes.map((r) => r.name)],
+            rows: days.map((d) => [
+              fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }),
+              ...lanes.map((r) => {
+                const p = r.points.find((x) => x.date === d);
+                return p && `${r.write(p.value)}${r.total && d === m.today ? ' so far' : ''}`;
+              }),
+            ]),
           }}
         >
-          <span />
-        </button>
+          {lanes.map((r) => (
+            <Lane key={r.name} r={r} today={m.today} cursor={cursor} xLabels={r === lastLine} />
+          ))}
+        </ChartPanel>
+      ) : (
+        <Panel title="Nothing recorded in the last 30 days" />
+      )}
+      <p className="small quiet">
+        {m.isYou ? 'This is what the others on the board can see. ' : `Only what ${m.name} shares is here. `}
+        {[m.sleep, m.readiness, m.restingHr].some((r) => r && r.usual !== null) && `Usual is ${m.isYou ? 'your' : 'their'} own average over the 30 days before. `}
+        {m.isYou && <a href={href('home')}>Open your full dashboard</a>}
+      </p>
+    </>
+  );
+}
+
+/** One reading over the 30 days, its words beside its chart. Pointing at a day in any of them reads that day in all. */
+function Lane({ r, today, cursor, xLabels }: { r: Reading; today: string; cursor: Cursor; xLabels: boolean }) {
+  const day = cursor.date;
+  const value = day ? (r.points.find((p) => p.date === day)?.value ?? null) : r.value;
+  const chart = { points: r.points, format: r.write, tickFormat: r.tick, label: `${r.name}, last 30 days`, from: shiftDate(today, -29), to: today, cursor };
+  return (
+    <section className="family-lane">
+      <div>
+        <h3>{r.name}</h3>
+        <p className={`stat${r.outside && !day ? ' is-watch' : ''}`}>{value === null ? '—' : r.write(value)}</p>
+        <p className="small quiet">{!day ? r.note : r.total && day === today ? 'So far today' : fmtDate(day, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
       </div>
+      {r.total ? <BarChart {...chart} height={120} partial={today} /> : <TrendChart {...chart} height={xLabels ? 112 : 98} xLabels={xLabels} />}
     </section>
+  );
+}
+
+// ---------- sharing ----------
+
+/** Turned off somewhere else (another tab, the iPhone app) while this page was open. */
+function SharingOff({ onOn }: { onOn: () => void }) {
+  const save = useAction();
+  return (
+    <Panel title="Family is off">
+      <p className="quiet">You don't see anyone, and nobody sees you.</p>
+      <p className="quiet">
+        Everyone who shares sees each other's sleep last night, recovery or heart rate variability, steps today, resting heart rate and training load, the last 30 days of each, and how they compare with their usual.
+      </p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={save.busy}
+        onClick={() =>
+          save.run(async () => {
+            await sendJson('PUT', '/settings', { familySharing: true });
+            notifyDataChanged();
+            onOn();
+          })
+        }
+      >
+        Turn on sharing
+      </button>
+      <Problem>{save.error}</Problem>
+    </Panel>
   );
 }

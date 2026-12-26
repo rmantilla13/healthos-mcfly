@@ -11,7 +11,7 @@ import { addDays } from './dates.ts';
 import { type Db, getUserSetting } from './db.ts';
 import { typicalRunning } from './day.ts';
 import { photoAsset } from './photo.ts';
-import { latest, latestDataDate, loadDaily, requestContext, series, valueOn } from './query.ts';
+import { CLEAR_BAND, latest, latestDataDate, loadDaily, requestContext, series, valueOn } from './query.ts';
 
 /** People who share, in order of id. Without sign-in (one local person) that's only the viewer, if they share. */
 export async function sharerIds(db: Db, viewerId: string): Promise<string[]> {
@@ -53,8 +53,6 @@ const WINDOW_DAYS = 45;
 const METRICS = ['steps', 'sleep_hours', 'sleep_in_bed', 'recovery', 'hrv_rmssd', 'hrv_sdnn', 'resting_hr', 'strain', 'active_energy'];
 /** How far back the board's charts reach. */
 export const HISTORY_DAYS = 30;
-/** Stricter than Home's ranges: the board flags only clear departures from someone's usual. */
-const BAND = 1.5;
 const MIN_HISTORY = 7;
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -68,7 +66,7 @@ const usualOf = (history: Point[]) => (history.length >= MIN_HISTORY ? mean(hist
 function against(history: Point[], value: number, minSpread: number): RangeStatus | null {
   const m = usualOf(history);
   if (m === null) return null;
-  const band = BAND * Math.max(sd(history.map((p) => p.value)) ?? 0, minSpread);
+  const band = CLEAR_BAND * Math.max(sd(history.map((p) => p.value)) ?? 0, minSpread);
   return value > m + band ? 'high' : value < m - band ? 'low' : 'normal';
 }
 

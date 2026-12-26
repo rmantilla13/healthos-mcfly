@@ -117,7 +117,7 @@ export function aiRouter(db: Db, { client, aiFetch = fetch }: { hosted: boolean;
       const b = (req.body ?? {}) as { key?: unknown; model?: unknown };
       const key = typeof b.key === 'string' ? b.key.trim() : '';
       const stored = (await keyInfos(db, userId)).find((k) => k.provider === provider);
-      // No key: just the model for the one already stored (Profile → Chatbot). Left out, a new key keeps the model.
+      // No key: just the model for the one already stored (in Profile). Left out, a new key keeps the model.
       const model = b.model === undefined ? (stored?.model ?? null) : modelFrom(provider, b.model);
       if (!key && stored) {
         await setKeyModel(db, userId, provider, model);

@@ -1,6 +1,7 @@
 // API shapes shared by the server and the dashboard.
 
-export type Point = { date: string; value: number };
+/** `low` and `high`: the person's usual range for that day, from the 30 days before it (GET /api/trends?usual=1). Absent until a week of readings. */
+export type Point = { date: string; value: number; low?: number; high?: number };
 export type Latest = { date: string; value: number; source: string };
 export type RangeStatus = 'low' | 'normal' | 'high';
 
@@ -154,7 +155,7 @@ export type Settings = {
   hiddenCards: string[];
   /** Optional cards (defaultHidden in shared/cards.ts) this person turned on. Layout only. Missing from older servers. */
   shownCards?: string[];
-  // The rest come from onboarding ("Make this space yours") and Profile → Your profile & perspective. All are
+  // The rest come from onboarding and Profile. All are
   // missing from servers older than onboarding, so readers treat absent as the default.
   /** How Home and Body show you: your portrait, a digital human, or the numbers alone. Default 'portrait'. */
   perspective?: Perspective;

@@ -1,14 +1,15 @@
 // Journal (#/journal): your private health journal. A check-in is a few words and, if you like, a mood, kept for you
 // alone (server/journal.ts): never on the Family board, in peer comparisons, with Ask McFly or on the admin screens.
 // What you're writing stays in this tab (sessionStorage, per person) until it's saved, so a failed save never loses it.
+// Mood is drawn here and nowhere else.
 import '../styles/journal.css';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { JOURNAL_MAX_CHARS, MOODS, type JournalData, type JournalEntry, type Mood } from '../../shared/journal.ts';
 import type { Status } from '../../shared/types.ts';
-import { Icon } from '../components/Icon.tsx';
-import { JournalOrb } from '../components/JournalOrb.tsx';
-import { PageIntro } from '../components/PageIntro.tsx';
-import { daysBetween, fmtDate, sendJson, useApi, useRoute } from '../lib.ts';
+import { ChartPanel, M, XAxis, YAxis, useDayAxis } from '../charts/Charts.tsx';
+import { Tooltip, TooltipRow, useScrub, useWidth } from '../charts/core.tsx';
+import { clockTime, daysBetween, href, longDate, notifyDataChanged, sendJson, shiftDate, useApi, useRoute } from '../lib.ts';
+import { Confirm, Loading, Notice, Panel, Problem, Row, SAVING, Segmented, Sheet, goOn, useAction } from '../ui/ui.tsx';
 
 /** Past this many characters, the box says how many are left. */
 const COUNT_FROM = 3500;
@@ -19,6 +20,7 @@ const ALL_DAYS = 3650;
 type Draft = { text: string; mood: Mood | null };
 const EMPTY: Draft = { text: '', mood: null };
 const isMood = (v: unknown): v is Mood => typeof v === 'number' && MOODS.some((m) => m.value === v);
+const moodLabel = (m: number) => MOODS.find((x) => x.value === m)?.label ?? '';
 
 // Kept per person, so someone else signing in on this tab never sees another's words. Storage can be unavailable
 // (a private window, blocked site data): the composer then just works without it.
@@ -41,374 +43,276 @@ function writeDraft(userId: string, d: Draft) {
   }
 }
 
-const moodLabel = (m: Mood) => MOODS.find((x) => x.value === m)?.label ?? '';
-/** Softer colours for the harder days, the app's sage for the good ones; the word always says which. */
-const MOOD_BADGE: Record<Mood, string> = { 1: 'badge-peach', 2: 'badge-peach', 3: 'badge-muted', 4: 'badge-sage', 5: 'badge-sage' };
-
-/** A stored HH:MM as this device writes times ("9:41 PM", or "21:41"). */
-const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-const clockOf = (hhmm: string) => clockFormat.format(new Date(`1970-01-01T${hhmm}:00Z`));
-
 /** Today, Yesterday, or "Mon, Oct 19" (with the year when it isn't this year). */
 function dayLabel(date: string, today: string) {
   const d = daysBetween(date, today);
   if (d === 0) return 'Today';
   if (d === 1) return 'Yesterday';
-  return fmtDate(date, { weekday: 'short', month: 'short', day: 'numeric', ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
+  return longDate(date);
 }
-
-/** "Friday 9:41 PM" in the person's own time zone, kept current. */
-function useNowLine(timeZone: string | null) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
-  const format = (zone?: string) =>
-    `${new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: zone }).format(now)} ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(now)}`;
-  try {
-    return format(timeZone ?? undefined);
-  } catch {
-    // A time zone this browser doesn't know: its own.
-    return format();
-  }
-}
+/** A check-in inside a sentence: "today at 21:05", "Mon, Oct 19 at 21:05". */
+const whenOf = (e: JournalEntry, today: string) => `${dayLabel(e.date, today).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())} at ${clockTime(e.time)}`;
 
 export function Journal({ status }: { status: Status }) {
-  const { params } = useRoute();
-  const userId = status.user.id;
   const [days, setDays] = useState(RECENT_DAYS);
   const { data, error, loading, current, reload } = useApi<JournalData>(`/journal?days=${days}`);
-  const [draft, setDraft] = useState<Draft>(() => readDraft(userId));
-  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<JournalEntry | null>(null);
+  const [clearing, setClearing] = useState(false);
+  if (!data) return <Loading error={error} what="your journal" />;
+
+  // The rest was asked for and isn't here yet: the 90 days stay on screen meanwhile, and the button until they arrive.
+  const awaiting = days === ALL_DAYS && !current && Boolean(data.older);
+  const loadingMore = awaiting && loading;
+  const byDay = new Map<string, JournalEntry[]>();
+  for (const e of data.entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
+  return (
+    <>
+      <div className="split journal">
+        <NewCheckIn userId={status.user.id} onSaved={notifyDataChanged} />
+        <Moods entries={data.entries} today={data.today} />
+        <Panel title="Earlier check-ins" className={loading ? 'is-refreshing' : ''}>
+          {byDay.size === 0 && <p className="quiet">{data.older ? `No check-ins in the last ${RECENT_DAYS} days.` : 'Your journal is empty. Write your first check-in above.'}</p>}
+          {[...byDay].map(([date, entries]) => (
+            <div key={date} className="journal-day">
+              <h3>{dayLabel(date, data.today)}</h3>
+              <div className="rows">
+                {entries.map((e) => {
+                  const when = whenOf(e, data.today);
+                  return (
+                    <Row key={e.id} title={<span className="journal-text">{e.text}</span>} note={`${clockTime(e.time)}${e.mood ? `, ${moodLabel(e.mood)}` : ''}`}>
+                      <button type="button" className="btn btn-small btn-plain" aria-label={`Edit the check-in from ${when}`} onClick={() => setEditing(e)}>
+                        Edit
+                      </button>
+                    </Row>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <Problem>{awaiting && error && "Couldn't load your earlier check-ins. Try again."}</Problem>
+          {data.older && (days < ALL_DAYS || awaiting) && (
+            // aria-disabled, not disabled, while they load: a disabled button would drop the focus of whoever pressed it.
+            <button ref={goOn} type="button" className="btn" aria-disabled={loadingMore || undefined} onClick={() => !loadingMore && (days < ALL_DAYS ? setDays(ALL_DAYS) : reload())}>
+              {loadingMore ? 'Loading…' : 'Show earlier check-ins'}
+            </button>
+          )}
+        </Panel>
+      </div>
+
+      <Notice
+        icon="shield"
+        action={
+          (byDay.size > 0 || data.older) && (
+            <button ref={goOn} type="button" className="btn btn-danger" onClick={() => setClearing(true)}>
+              Delete all check-ins
+            </button>
+          )
+        }
+      >
+        Your journal is private. It isn't shared on the Family board, in peer comparisons, or with Ask McFly.
+      </Notice>
+
+      {editing && <EditCheckIn entry={editing} when={whenOf(editing, data.today)} onChanged={notifyDataChanged} onClose={() => setEditing((now) => (now === editing ? null : now))} />}
+      {clearing && (
+        <Confirm title="Delete every check-in in your journal?" action="Delete all check-ins" run={() => sendJson('POST', '/journal/delete').then(notifyDataChanged)} onClose={() => setClearing(false)}>
+          This can't be undone.
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+/** Apart from the page, so typing doesn't draw every earlier check-in again. */
+function NewCheckIn({ userId, onSaved }: { userId: string; onSaved: () => void }) {
+  const { params } = useRoute();
+  const [draft, setDraft] = useState(() => readDraft(userId));
   const [saved, setSaved] = useState(false);
-  const [err, setErr] = useState('');
+  const saving = useAction();
   const box = useRef<HTMLTextAreaElement>(null);
-  const historyHeading = useRef<HTMLHeadingElement>(null);
-  const nowLine = useNowLine(status.settings.timeZone);
 
   useEffect(() => writeDraft(userId, draft), [userId, draft]);
 
-  // #/journal?new=1 (Home's "Write a check-in"): straight to the words, once the composer is on screen.
-  const wantsNew = params.get('new') === '1';
-  const ready = data !== undefined;
+  // #/journal?new=1 (Home's "Write a check-in"): straight to the words.
   useEffect(() => {
-    if (wantsNew && ready) box.current?.focus();
-  }, [wantsNew, ready]);
+    if (params.get('new') !== '1') return;
+    box.current?.focus();
+    history.replaceState(null, '', href('journal'));
+  }, [params]);
 
-  const groups = useMemo(() => {
-    const out: { date: string; entries: JournalEntry[] }[] = [];
-    for (const e of data?.entries ?? []) {
-      const last = out.at(-1);
-      if (last?.date === e.date) last.entries.push(e);
-      else out.push({ date: e.date, entries: [e] });
-    }
-    return out;
-  }, [data]);
-
-  const change = (next: Partial<Draft>) => {
-    setSaved(false);
-    setDraft((d) => ({ ...d, ...next }));
-  };
-
-  async function save() {
+  const save = async () => {
     const text = draft.text.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setErr('');
+    if (!text || saving.busy) return;
     setSaved(false);
-    try {
-      await sendJson<{ entry: JournalEntry }>('POST', '/journal', { text, mood: draft.mood });
-      setDraft(EMPTY);
-      setSaved(true);
-      reload();
-      box.current?.focus();
-    } catch (e) {
-      setErr(`${(e as Error).message} Your check-in is still here.`);
-    } finally {
-      setBusy(false);
-    }
-  }
-  // ⌘↩ or Ctrl+Enter saves, as in a message box; Enter alone is a new line.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      save();
-    }
+    if (!(await saving.run(() => sendJson('POST', '/journal', { text, mood: draft.mood })))) return;
+    // Words added while it was saving stay.
+    setDraft((now) => (now === draft ? EMPTY : now));
+    setSaved(true);
+    onSaved();
+    box.current?.focus();
   };
-
-  async function deleteAll() {
-    if (!confirm('Delete every check-in in your journal? This can’t be undone.')) return;
-    setErr('');
-    try {
-      await sendJson('POST', '/journal/delete');
-      reload();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }
-
-  if (!data) {
-    return (
-      <div className="page page-wide journal-page">
-        {error ? (
-          <p className="note-bad" role="alert">
-            <Icon name="alert" size={15} /> Couldn't open your journal. Try Refresh.
-          </p>
-        ) : (
-          <p className="page-loading" role="status">
-            Opening your private journal…
-          </p>
-        )}
+  return (
+    <Panel title="How are you feeling today?">
+      <p className="quiet">A few words, and a mood if you like. Only you can see your journal.</p>
+      <CheckIn
+        draft={draft}
+        onChange={(next) => {
+          setSaved(false);
+          setDraft(next);
+        }}
+        onSave={save}
+        box={box}
+        mood="How you feel, if you'd like to say"
+        words="Your check-in"
+      />
+      <div className="line">
+        <button type="button" className="btn btn-primary" disabled={saving.busy || !draft.text.trim()} onClick={save}>
+          {saving.busy ? 'Saving…' : 'Save check-in'}
+        </button>
+        {/* Always there, so the words are read out when they arrive. */}
+        <span role="status" className="quiet">
+          {saved && 'Saved. Only you can see this.'}
+        </span>
       </div>
+      <Problem>{saving.error && `${saving.error} Your check-in is still here.`}</Problem>
+    </Panel>
+  );
+}
+
+/** A mood, if they like, and the words: for a new check-in and for changing one. `mood` and `words` name the two for a screen reader. */
+function CheckIn({ draft, onChange, onSave, box, mood, words }: { draft: Draft; onChange: (d: Draft) => void; onSave: () => void; box?: Ref<HTMLTextAreaElement>; mood: string; words: string }) {
+  const left = JOURNAL_MAX_CHARS - draft.text.length;
+  return (
+    <>
+      <div>
+        {/* Pressing the chosen one again takes it back. */}
+        <Segmented<number> label={mood} value={draft.mood ?? 0} onChange={(m) => onChange({ ...draft, mood: isMood(m) && m !== draft.mood ? m : null })} options={MOODS} />
+      </div>
+      <textarea
+        ref={box}
+        className="input"
+        rows={5}
+        maxLength={JOURNAL_MAX_CHARS}
+        aria-label={words}
+        placeholder="A thought, a feeling, a little context."
+        value={draft.text}
+        onChange={(e) => onChange({ ...draft, text: e.target.value })}
+        onKeyDown={(e: KeyboardEvent) => {
+          // Enter alone is a new line.
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+          e.preventDefault();
+          onSave();
+        }}
+      />
+      {draft.text.length >= COUNT_FROM && (
+        <p className="hint" aria-live="polite">
+          {left.toLocaleString()} {left === 1 ? 'character' : 'characters'} left
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The moods noted in the last 90 days, each a mark on its day. No line joins them: it would speak for the days without one. */
+function Moods({ entries, today }: { entries: JournalEntry[]; today: string }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const from = shiftDate(today, 1 - RECENT_DAYS);
+  const noted = entries.flatMap((e) => (e.mood && e.date >= from ? [{ ...e, mood: e.mood }] : [])).reverse();
+  const axis = useDayAxis([], width, from, today, 4);
+  const xAt = (i: number) => axis.xOf(axis.at(noted[i].date));
+  const { index, here, handlers } = useScrub(noted.length, xAt);
+
+  const title = `Your mood, last ${RECENT_DAYS} days`;
+  if (!noted.length) {
+    return (
+      <Panel title={title}>
+        <p className="quiet">Choose a mood when you write, and it shows here day by day.</p>
+      </Panel>
     );
   }
-
-  const left = JOURNAL_MAX_CHARS - draft.text.length;
-  // Earlier check-ins asked for and not here yet: useApi keeps the 90 days on screen meanwhile, and if they fail to load.
-  // The button stays (with focus on it) until they arrive, and a failure says so under the list.
-  const awaiting = days === ALL_DAYS && !current && Boolean(data.older);
-  const moreFailed = awaiting && Boolean(error);
-  const busyMore = awaiting && loading;
+  const counts = MOODS.map((m) => noted.filter((e) => e.mood === m.value).length);
+  const most = Math.max(...counts);
+  const top = MOODS.filter((_, i) => counts[i] === most).map((m) => m.label);
+  const height = 190;
+  const yOf = (mood: number) => M.top + 10 + (5 - mood) * ((height - M.top - M.bottom - 20) / 4);
+  // Everything said on the day pointed at.
+  const on = index === null ? [] : noted.filter((e) => e.date === noted[index].date);
   return (
-    <div className="page page-wide journal-page">
-      <PageIntro title="How are you feeling today?" sub="A few words, and a mood if you like. Only you can see your journal." />
-
-      <section className="card journal-compose" aria-label="New check-in">
-        <div className="journal-compose-body">
-          <p className="eyebrow">Today, {nowLine}</p>
-          <MoodChips mood={draft.mood} onChange={(mood) => change({ mood })} label="How you feel, if you'd like to say" />
-          <label className="sr-only" htmlFor="journal-text">
-            Your check-in
-          </label>
-          <textarea
-            id="journal-text"
-            ref={box}
-            className="journal-box"
-            rows={4}
-            maxLength={JOURNAL_MAX_CHARS}
-            placeholder="A thought, a feeling, a little context."
-            value={draft.text}
-            onChange={(e) => change({ text: e.target.value })}
-            onKeyDown={onKey}
-            aria-describedby={left <= JOURNAL_MAX_CHARS - COUNT_FROM ? 'journal-count' : undefined}
-          />
-          {left <= JOURNAL_MAX_CHARS - COUNT_FROM && (
-            <p id="journal-count" className="journal-count" aria-live="polite">
-              {left.toLocaleString()} {left === 1 ? 'character' : 'characters'} left
-            </p>
-          )}
-          <div className="journal-compose-foot">
-            <button className="btn btn-primary" disabled={busy || !draft.text.trim()} onClick={save}>
-              {busy ? 'Saving…' : 'Save check-in'}
-            </button>
-            <p className="journal-saved" role="status">
-              {saved && (
-                <>
-                  <Icon name="check" size={15} /> Saved. Only you can see this.
-                </>
-              )}
-            </p>
-          </div>
-          {err && (
-            <p className="note-bad" role="alert">
-              <Icon name="alert" size={15} /> {err}
-            </p>
-          )}
-        </div>
-        <JournalOrb />
-      </section>
-
-      <section className="card journal-history" aria-labelledby="journal-history-title">
-        <h2 id="journal-history-title" tabIndex={-1} ref={historyHeading}>
-          Earlier check-ins
-        </h2>
-        {groups.length === 0 ? (
-          <p className="journal-empty">{data.older ? `No check-ins in the last ${RECENT_DAYS} days.` : 'Your journal is empty. Write your first check-in above.'}</p>
-        ) : (
-          groups.map((g) => (
-            <div className="journal-day" key={g.date}>
-              <h3 className="journal-day-title">{dayLabel(g.date, data.today)}</h3>
-              <ul className="journal-entries">
-                {g.entries.map((e) => (
-                  <Entry key={e.id} entry={e} day={dayLabel(e.date, data.today)} onChanged={reload} onDeleted={() => historyHeading.current?.focus()} />
-                ))}
-              </ul>
-            </div>
-          ))
+    <ChartPanel title={title} table={{ columns: ['Day', 'Mood'], rows: noted.map((e) => [`${dayLabel(e.date, today)}, ${clockTime(e.time)}`, moodLabel(e.mood)]) }}>
+      {/* "Rough" is a little wider than the space the axis keeps for numbers. */}
+      <div className="chart" ref={ref} style={{ height, marginLeft: 4 }}>
+        {width > 0 && (
+          <svg width={width} height={height} {...handlers} role="img" aria-label={title}>
+            <YAxis ticks={MOODS.map((m) => m.value)} yOf={yOf} width={width} format={moodLabel} />
+            <XAxis from={axis.start} span={axis.span} xOf={axis.xOf} width={width} height={height} />
+            <path d={noted.map((e, i) => `M${xAt(i)},${yOf(e.mood) - 7}v14`).join('')} className="data-line" />
+            {on.map((e) => (
+              <circle key={e.id} cx={xAt(index!)} cy={yOf(e.mood)} r={5} className="data-dot" />
+            ))}
+            <rect width={width} height={height} fill="transparent" />
+          </svg>
         )}
-        {moreFailed && (
-          <p className="note-bad" role="alert">
-            <Icon name="alert" size={15} /> Couldn't load your earlier check-ins. Try again.
-          </p>
-        )}
-        {data.older && (days < ALL_DAYS || awaiting) && (
-          // aria-disabled, not disabled, while they load: a disabled button would drop the focus of whoever pressed it.
-          <button className="btn journal-more" aria-disabled={busyMore || undefined} onClick={() => !busyMore && (days < ALL_DAYS ? setDays(ALL_DAYS) : reload())}>
-            {busyMore ? 'Loading…' : 'Show earlier check-ins'}
-          </button>
-        )}
-      </section>
-
-      <div className="journal-privacy">
-        <p>
-          <Icon name="shield" size={15} /> Your journal is private. It isn't shared on the Family board, in peer comparisons, or with Ask McFly.
-        </p>
-        {(groups.length > 0 || data.older) && (
-          <button className="btn btn-quiet btn-danger" onClick={deleteAll}>
-            Delete all check-ins
-          </button>
+        {here && on.length > 0 && (
+          <Tooltip x={xAt(index!)} y={Math.min(...on.map((e) => yOf(e.mood)))} width={width}>
+            <TooltipRow value={on.map((e) => moodLabel(e.mood)).join(', ')} label={dayLabel(on[0].date, today)} />
+          </Tooltip>
         )}
       </div>
-    </div>
+      <p className="hint">
+        Each mark is one check-in{most > 1 && top.length < 3 && `, most often ${top.join(' and ')}`}.
+      </p>
+    </ChartPanel>
   );
 }
 
-/** Five optional moods, one at a time: choosing the chosen one again clears it. */
-function MoodChips({ mood, onChange, label }: { mood: Mood | null; onChange: (m: Mood | null) => void; label: string }) {
-  return (
-    <div className="journal-moods" role="group" aria-label={label}>
-      {MOODS.map((m) => (
-        <button key={m.value} type="button" className="journal-mood" aria-pressed={mood === m.value} onClick={() => onChange(mood === m.value ? null : m.value)}>
-          {m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** One check-in: its time, mood and words, changed in place or deleted (after asking). */
-function Entry({ entry, day, onChanged, onDeleted }: { entry: JournalEntry; day: string; onChanged: () => void; onDeleted: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(entry.text);
-  const [mood, setMood] = useState<Mood | null>(entry.mood);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  // What was just saved, shown until the reloaded check-in arrives with it.
-  const [justSaved, setJustSaved] = useState<{ text: string; mood: Mood | null } | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const when = `${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day} at ${clockOf(entry.time)}`;
-  const shown = justSaved ?? entry;
-
-  const refocus = useRef(false);
-  // Opening the editor puts the cursor after the last word, ready to add to it; closing it goes back to Edit.
-  useEffect(() => {
-    const el = box.current;
-    if (editing && el) {
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    } else if (!editing && refocus.current) {
-      refocus.current = false;
-      editButton.current?.focus();
-    }
-  }, [editing]);
-  useEffect(() => setJustSaved(null), [entry.updatedAt]);
-
-  // The check-in as it is now (it may have changed on another device since this one loaded).
-  const start = () => {
-    setText(entry.text);
-    setMood(entry.mood);
-    setErr('');
-    setEditing(true);
+/** One check-in, to change or delete. */
+function EditCheckIn({ entry, when, onChanged, onClose }: { entry: JournalEntry; when: string; onChanged: () => void; onClose: () => void }) {
+  const [draft, setDraft] = useState<Draft>({ text: entry.text, mood: entry.mood });
+  const [deleting, setDeleting] = useState(false);
+  const saving = useAction();
+  const url = `/journal/${encodeURIComponent(entry.id)}`;
+  const changed = draft.text !== entry.text || draft.mood !== entry.mood;
+  const save = async () => {
+    if (saving.busy || !changed) return;
+    const done = await saving.run(async () => {
+      if (!draft.text.trim()) throw new Error('Write a few words, or delete the check-in instead.');
+      return sendJson('PATCH', url, { text: draft.text.trim(), mood: draft.mood });
+    });
+    if (!done) return;
+    onChanged();
+    onClose();
   };
-  const stop = () => {
-    refocus.current = true;
-    setEditing(false);
-    setErr('');
-  };
-
-  async function save() {
-    if (!text.trim()) return setErr('Write a few words, or delete the check-in instead.');
-    setBusy(true);
-    setErr('');
-    try {
-      await sendJson('PATCH', `/journal/${encodeURIComponent(entry.id)}`, { text: text.trim(), mood });
-      setJustSaved({ text: text.trim(), mood });
-      stop();
-      onChanged();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    if (!confirm(`Delete the check-in from ${when}? It can’t be undone.`)) return;
-    setErr('');
-    try {
-      await sendJson('DELETE', `/journal/${encodeURIComponent(entry.id)}`);
-      onDeleted();
-      onChanged();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }
-
   return (
-    <li className="journal-entry">
-      <div className="journal-entry-head">
-        <time className="journal-time" dateTime={`${entry.date}T${entry.time}`}>
-          {clockOf(entry.time)}
-        </time>
-        {shown.mood !== null && !editing && <span className={`badge ${MOOD_BADGE[shown.mood]}`}>{moodLabel(shown.mood)}</span>}
-        {!editing && (
-          <div className="journal-entry-actions">
-            <button ref={editButton} className="btn btn-quiet" onClick={start} aria-label={`Edit the check-in from ${when}`}>
-              Edit
-            </button>
-            <button className="btn btn-quiet btn-danger" onClick={remove} aria-label={`Delete the check-in from ${when}`}>
-              Delete
-            </button>
-          </div>
-        )}
-      </div>
-      {editing ? (
-        <form
-          className="journal-edit"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
+    <Sheet
+      title={`Check-in from ${when}`}
+      unsaved={saving.busy ? SAVING : changed}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-danger" onClick={() => setDeleting(true)}>
+            Delete check-in
+          </button>
+          <button type="button" className="btn btn-primary" disabled={saving.busy || !changed} onClick={save}>
+            {saving.busy ? 'Saving…' : 'Save changes'}
+          </button>
+        </>
+      }
+    >
+      <CheckIn draft={draft} onChange={setDraft} onSave={save} mood={`Mood for the check-in from ${when}`} words={`The check-in from ${when}`} />
+      <Problem>{saving.error}</Problem>
+      {deleting && (
+        <Confirm
+          title={`Delete the check-in from ${when}?`}
+          action="Delete check-in"
+          run={async () => {
+            await sendJson('DELETE', url);
+            onChanged();
+            onClose();
           }}
-          onKeyDown={(e) => e.key === 'Escape' && !busy && stop()}
+          onClose={() => setDeleting(false)}
         >
-          <MoodChips mood={mood} onChange={setMood} label={`Mood for the check-in from ${when}`} />
-          <label className="sr-only" htmlFor={`journal-edit-${entry.id}`}>
-            The check-in from {when}
-          </label>
-          <textarea
-            id={`journal-edit-${entry.id}`}
-            ref={box}
-            className="journal-box"
-            rows={4}
-            maxLength={JOURNAL_MAX_CHARS}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                save();
-              }
-            }}
-          />
-          <div className="btn-row">
-            <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>
-              {busy ? 'Saving…' : 'Save changes'}
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={stop} disabled={busy}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : (
-        <p className="journal-text">{shown.text}</p>
+          It can't be undone.
+        </Confirm>
       )}
-      {err && (
-        <p className="note-bad" role="alert">
-          <Icon name="alert" size={15} /> {err}
-        </p>
-      )}
-    </li>
+    </Sheet>
   );
 }

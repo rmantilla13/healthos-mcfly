@@ -30,20 +30,6 @@ export function num(v: unknown): number | null {
 /** "HH:MM" as recorded, from the ISO string itself (never the browser's time zone). */
 export const wallClock = (iso: string) => iso.slice(11, 16);
 
-/**
- * The most recent workout that has finished by `now`, from a list already limited to the page's date. Today's list
- * can hold one that hasn't happened yet (the demo adds an evening walk so the timeline has something upcoming).
- */
-export function latestWorkout<W extends WorkoutLike>(list: W[], now: number): W | null {
-  let best: W | null = null;
-  for (const w of list) {
-    const end = Date.parse(w.end);
-    if (Number.isFinite(end) && end > now) continue;
-    if (!best || Date.parse(w.start) > Date.parse(best.start)) best = w;
-  }
-  return best;
-}
-
 /** The same sport's sessions up to and including `w`, oldest first: at most `n` of them. */
 export function recentSessions<W extends WorkoutLike>(list: W[], w: W, n = 6): W[] {
   const sport = w.sport.trim().toLowerCase();

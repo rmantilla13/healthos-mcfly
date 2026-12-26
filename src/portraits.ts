@@ -1,9 +1,9 @@
-// Portraits on the device (shared/portraits.ts). A reference photo is shrunk to a JPEG here before it's uploaded, by
-// onboarding's step 1 and Profile's portrait studio alike; and a generated portrait becomes the profile photo through
-// the same on-device cut-out as "Use a photo as is" (src/photo/process.ts), so Home, Body, the Family board and the
-// iPhone app show it like any photo.
+// Photos on the device (shared/portraits.ts). A reference for a portrait is shrunk to a JPEG here before it's uploaded.
+// The profile photo is cut out here too (src/photo/process.ts), whether it's a photo or a portrait made from one: it's
+// the picture in the menu and on the Family board, and the figure in the iPhone app.
 import { MAX_REFERENCE_BASE64, MAX_REFERENCE_EDGE, type Portrait, type PortraitCreated, type PortraitReferenceInput } from '../shared/portraits.ts';
 import { sendJson } from './lib.ts';
+import type { ProcessedPhoto } from './photo/process.ts';
 
 /** The image, served to its owner only. */
 export const portraitImage = (p: Pick<Portrait, 'id'>) => `/api/portraits/${encodeURIComponent(p.id)}/image`;
@@ -44,39 +44,36 @@ const base64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.onerror = () => reject(new Error("Couldn't read the processed portrait."));
+    reader.onerror = () => reject(new Error("Couldn't read the new photo. Try again."));
     reader.readAsDataURL(blob);
   });
 
-/**
- * Makes a ready portrait the profile photo: cut out and measured on this device, saved (replacing the photo there was),
- * marked as the portrait in use, and the perspective set to "Your own portrait". onStep gets each step's words.
- */
+/** Not sendJson: the Mac takes the file itself, and the host may turn a big photo away without a word. */
+async function postPhoto(path: string, type: string, body: BodyInit) {
+  const res = await fetch(`/api/profile/photo${path}`, { method: 'POST', headers: { 'X-HealthOS': '1', 'Content-Type': type }, body }).catch(() => {
+    throw new Error("Couldn't reach healthOS. Check your connection and try again.");
+  });
+  if (res.ok) return;
+  const said = ((await res.json().catch(() => null)) as { error?: string } | null)?.error;
+  throw new Error(said ?? (res.status === 413 ? 'That photo came out too large to save. Try another one.' : "Couldn't save the photo. Try again in a moment."));
+}
+/** The profile photo, in place of the one there was: a file for the Mac to cut out, or one already cut out here. */
+export const savePhotoFile = (file: File) => postPhoto('', 'application/octet-stream', file);
+export const saveCutout = async ({ cutout, avatar, meta }: ProcessedPhoto) =>
+  postPhoto('/upload', 'application/json', JSON.stringify({ cutout: await base64(cutout), avatar: await base64(avatar), meta }));
+
+/** Makes a ready portrait the profile photo: cut out on this device, saved and marked as the one in use. onStep gets each step's words. */
 export async function makeProfilePhoto(p: Portrait, onStep: (step: string) => void) {
   onStep('Loading your portrait…');
   const res = await fetch(portraitImage(p)).catch(() => null);
   if (!res?.ok) throw new Error("Couldn't load this portrait. Check your connection and try again.");
   const blob = await res.blob();
-  const file = new File([blob], 'portrait', { type: blob.type || p.mime });
   const { processPhoto } = await import('./photo/process.ts');
-  let done: Awaited<ReturnType<typeof processPhoto>>;
-  try {
-    done = await processPhoto(file, onStep);
-  } catch (e) {
-    // The cut-out places your vitals from the face; a portrait where it can't find one can't be used.
-    if (/No face found/.test((e as Error).message)) throw new Error("healthOS couldn't find a face in this portrait, so it can't place your vitals on it. Try making another.");
-    throw e;
-  }
+  const done = await processPhoto(new File([blob], 'portrait', { type: blob.type || p.mime }), onStep).catch((e: Error) => {
+    throw /No face found/.test(e.message) ? new Error("healthOS couldn't find a face in this portrait, so it can't be your photo. Try making another.") : e;
+  });
   onStep('Saving…');
-  const saved = await fetch('/api/profile/photo/upload', {
-    method: 'POST',
-    headers: { 'X-HealthOS': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cutout: await base64(done.cutout), avatar: await base64(done.avatar), meta: done.meta }),
-  }).catch(() => null);
-  if (!saved) throw new Error("Couldn't reach healthOS. Check your connection and try again.");
-  if (saved.status === 413) throw new Error('This portrait came out too large to save. Try making another.');
-  if (!saved.ok) throw new Error(((await saved.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't save your portrait as your photo.");
+  await saveCutout(done);
   // Marked only once it really is the profile photo.
   await sendJson('POST', `/portraits/${encodeURIComponent(p.id)}/choose`);
-  await sendJson('PUT', '/settings', { perspective: 'portrait' });
 }

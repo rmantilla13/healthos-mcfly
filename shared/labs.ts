@@ -720,6 +720,12 @@ export function parseResultValue(text: string, decimalComma = false): { value: n
   return { value: num, qualifier };
 }
 
+/** How many decimals a result was printed with: "5.0 H" has one, "1,250" none. `value` is the number it was read as. */
+export function decimalsOf(text: string, value: number): number {
+  const m = /(\d[\d.,]*)?[.,](\d+)/.exec(text);
+  return m && Number(`${(m[1] ?? '').replace(/\D/g, '')}.${m[2]}`) === Math.abs(value) ? m[2].length : 0;
+}
+
 export type Bounds = { low: number | null; high: number | null; lowOpen: boolean; highOpen: boolean };
 
 /** Each range in normalised text: "a-b" pairs and one-sided "<b", ">=a". A pair printed the wrong way round is null. */

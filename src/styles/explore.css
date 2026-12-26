@@ -1,0 +1,56 @@
+/* Body's map of measurements (pages/Body.tsx): the body between its labels, and the explanation beside it. Layout only. */
+.explore { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18.75rem, 29vw, 25rem); gap: var(--gap); align-items: start; }
+/* A new explanation for each point, so it's plain that it changed. Its title comes into view with its first lines. */
+.explore > .panel { animation: appear 0.3s; }
+.explore > .panel h2 { scroll-margin-block: 16px 4rem; }
+/* It stays while a long explanation scrolls past it. */
+.explore-map { container-type: inline-size; position: sticky; top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.explore-map > .line { gap: 8px 24px; }
+
+/* As tall as the window allows, but no taller than the body can fill at this width: its picture is about half as wide as it's tall. */
+.plate { position: relative; --labels: clamp(7.25rem, 11vw, 9.875rem); display: grid; grid-template: repeat(6, minmax(0, 1fr)) / var(--labels) minmax(0, 1fr) var(--labels); grid-auto-flow: dense; height: clamp(460px, calc(100dvh - 240px), min(820px, 1.96 * (100cqw - 2 * var(--labels)))); }
+.plate > .body-map { grid-area: 1 / 2 / 7 / 3; min-height: 0; }
+.plate > ul { display: contents; }
+.plate li { z-index: 2; align-self: center; }
+.plate li[data-side='left'] { grid-column: 1; text-align: right; }
+.plate li[data-side='right'] { grid-column: 3; }
+.plate li[data-id='body_composition'] { grid-row: 6; }
+.plate-lines { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.plate-lines polyline { fill: none; stroke: var(--mark); opacity: 0; transition: opacity 0.25s; }
+.plate-lines [data-lit] { stroke: var(--ink); stroke-width: 1.5; }
+/* The labels beside the body say each point's name already. */
+.plate .body-point > span { display: none; }
+
+.place { display: inline-block; padding: 4px 0; text-align: inherit; }
+.place > * { display: block; }
+.place > span:first-child { font-weight: 500; }
+.place > small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.place > .chip { display: inline-block; margin-top: 2px; }
+.place:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mark); }
+.place[aria-pressed='true'] > span:first-child { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+
+@media (max-width: 67.5em) {
+  .explore { grid-template-columns: minmax(0, 1fr); }
+  .explore-map { position: static; }
+}
+/* No room beside the body, on a phone or with large text: the labels become one row to swipe through, under it. */
+@container (max-width: 28rem) {
+  .plate { display: block; height: auto; }
+  /* Short enough that the explanation's title shows under it. */
+  .plate > .body-map { height: min(46dvh, 460px); min-height: 320px; }
+  .plate-lines { display: none; }
+  .plate .body-point > span { display: block; }
+  .plate > ul { position: relative; display: flex; gap: 8px; margin-inline: -16px; padding: 4px 16px 8px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+  .plate li { flex: none; text-align: left !important; }
+  .place { min-height: 60px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); }
+  .place[aria-pressed='true'] { border-color: var(--ink); }
+  .explore-map > .line { gap: 8px; }
+  .explore-map > .line > .small { width: 100%; }
+}
+/* For someone who chose just the numbers: the labels alone, side by side. */
+.plate[data-plain] { display: block; height: auto; }
+.plate[data-plain] .plate-lines { display: none; }
+.plate[data-plain] > ul { display: grid; gap: 12px 24px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 0; padding: 0; }
+.plate[data-plain] li { grid-area: auto !important; align-self: start; text-align: left !important; }
+.plate[data-plain] .place { width: 100%; }
+@media (max-width: 51.25em) { .plate[data-plain] > ul { gap: 8px; } }

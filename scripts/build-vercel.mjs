@@ -49,12 +49,15 @@ fs.writeFileSync(
       version: 3,
       routes: [
         { src: '/(.*)', headers: securityHeaders, continue: true },
-        { src: '^/assets/(.*)$', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
         { src: '^/api(/.*)?$', dest: '/api' },
         { handle: 'filesystem' },
         // Public, data-free pages (the WHOOP developer app needs a privacy policy URL).
         { src: '^/privacy/?$', dest: '/privacy.html' },
+        // A file only another version has is missing, never the page below: a browser would keep that in its place.
+        { src: '^/assets/(.*)$', status: 404 },
         { src: '/(.*)', dest: '/index.html' },
+        { handle: 'hit' },
+        { src: '^/assets/(.*)$', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
       ],
       // WHOOP sync every hour (also keeps the rotating refresh token fresh). More often than daily needs
       // Vercel Pro: Hobby projects can't deploy a cron that runs more than once a day.

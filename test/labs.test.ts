@@ -8,6 +8,7 @@ import {
   type LabDraft,
   type LabResult,
   convert,
+  decimalsOf,
   draftGroups,
   markerKey,
   markerName,
@@ -159,6 +160,12 @@ test('urine and stool results never become a blood marker', () => {
   assert.equal(markerKey('Glucose'), 'glucose');
   assert.equal(markerName('other:urine-glucose', 'Glucose'), 'Glucose (urine)', 'told apart from blood glucose');
   assert.equal(markerName('other:urine-glucose', 'Glucose, Urine'), 'Glucose, Urine');
+});
+
+test('the decimals a result was printed with', () => {
+  const printed = ['5.2 L', '5.0', '1,250', '1,250.5', '0,45', '.5', '-2.0', '130 H'];
+  assert.deepEqual(printed.map((t) => decimalsOf(t, parseResultValue(t).value!)), [1, 1, 0, 1, 2, 1, 1, 0]);
+  assert.equal(decimalsOf('2,350', parseResultValue('2,350', true).value!), 3, 'a decimal comma, as its range has');
 });
 
 const result = (o: Partial<LabResult>): LabResult => ({
@@ -486,6 +493,15 @@ test("a result can be corrected, and its status follows", async () => {
   assert.deepEqual([range.json.result.range.low, range.json.result.status], [50, 'below']);
   assert.equal((await bob.call('PATCH', `/api/labs/${vd.id}`, { collected: addDays(today, 2) })).status, 400);
   assert.equal((await bob.call('PATCH', '/api/labs/nope', { valueText: '1' })).status, 404);
+
+  // The edit form sends every field: the ones that are as they were don't undo a marker picked by hand, or a range's numbers.
+  const odd = { collected: ago(9), name: 'VITD25 TOT LC', valueText: '22', unit: 'ng/mL', refText: '30-100', panel: '' };
+  const noted = { collected: ago(9), name: 'Ferritin', valueText: '500', unit: 'ng/mL', refText: 'See note', panel: '' };
+  const { ids } = (await bob.add([{ ...odd, biomarker: 'vitamin_d' }, { ...noted, refLow: 30, refHigh: 400 }])).json;
+  const [d, ferritin] = await Promise.all([odd, noted].map((sent, i) => bob.call('PATCH', `/api/labs/${ids[i]}`, { ...sent, lab: 'Labcorp' })));
+  assert.deepEqual([d.json.result.biomarker, d.json.result.lab, d.json.result.status], ['vitamin_d', 'Labcorp', 'below']);
+  assert.deepEqual([ferritin.json.result.range.high, ferritin.json.result.status], [400, 'above']);
+  for (const id of ids) await bob.call('DELETE', `/api/labs/${id}`);
 });
 
 test("another person can't read, change or delete them", async () => {

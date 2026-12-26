@@ -1,63 +1,61 @@
-// The dashboard cards a person can hide (Home → Edit widgets, or Profile → Cards; an admin can set it for anyone).
+// The dashboard cards a person can hide (from Home, or in Profile under What shows; an admin can set it for anyone).
 // Only layout: hiding a card changes what a page shows, never what's stored or what the Family board, McFly or the
 // iPhone app see. A defaultHidden card is optional: off until the person turns it on (shown_cards), and the other
-// cards are on until hidden (hidden_cards). Never remove an id: a stored list naming it would then be refused.
+// cards are on until hidden (hidden_cards). Never remove or rename an id, even one that no longer matches its label: a
+// stored list naming it would then be refused.
 
 export type CardPage = 'home' | 'sleep' | 'body' | 'nutrition';
 
 export const CARD_PAGES: { page: CardPage; label: string }[] = [
   { page: 'home', label: 'Home' },
-  { page: 'sleep', label: 'Sleep · Overview' },
-  { page: 'body', label: 'Body · Overview' },
-  { page: 'nutrition', label: 'Nutrition · Overview' },
+  { page: 'sleep', label: 'Sleep' },
+  { page: 'body', label: 'Body and Vitals' },
+  { page: 'nutrition', label: 'Nutrition' },
 ];
 
 /** nutrition: offered only to people with Nutrition on (and never in the admin screens, which don't know who has it on). */
 export const CARDS: { id: string; page: CardPage; label: string; nutrition?: true; defaultHidden?: true }[] = [
   { id: 'home.rhr', page: 'home', label: 'Resting heart rate' },
   { id: 'home.spo2', page: 'home', label: 'Blood oxygen' },
-  { id: 'home.hrv', page: 'home', label: 'HRV' },
+  { id: 'home.hrv', page: 'home', label: 'Heart rate variability' },
   { id: 'home.sleep', page: 'home', label: 'Sleep' },
-  // The id predates the card's new name; kept so lists that hid it still apply.
   { id: 'home.readiness', page: 'home', label: 'Recovery' },
-  { id: 'home.resp', page: 'home', label: 'Respiratory rate' },
-  { id: 'home.nutrition', page: 'home', label: "Today's nutrition" },
-  { id: 'home.journal', page: 'home', label: 'Your health journal' },
-  { id: 'home.week', page: 'home', label: 'Week so far', defaultHidden: true },
-  { id: 'home.timeline', page: 'home', label: "Today's timeline", defaultHidden: true },
-  { id: 'home.insights', page: 'home', label: 'Recent insights', defaultHidden: true },
+  { id: 'home.resp', page: 'home', label: 'Breathing rate' },
+  { id: 'home.nutrition', page: 'home', label: 'Nutrition' },
+  { id: 'home.journal', page: 'home', label: 'Journal' },
+  { id: 'home.week', page: 'home', label: 'This week', defaultHidden: true },
+  { id: 'home.timeline', page: 'home', label: 'Timeline', defaultHidden: true },
+  { id: 'home.insights', page: 'home', label: 'What changed lately', defaultHidden: true },
   { id: 'home.load', page: 'home', label: 'Strain or active energy', defaultHidden: true },
-  { id: 'home.activity', page: 'home', label: 'Activity', defaultHidden: true },
+  { id: 'home.activity', page: 'home', label: 'Steps', defaultHidden: true },
   { id: 'home.food', page: 'home', label: 'Food totals', nutrition: true, defaultHidden: true },
-  { id: 'sleep.total', page: 'sleep', label: 'Sleep' },
-  // Was "Sleep score" (WHOOP performance or Apple efficiency); efficiency now has its own card.
+  { id: 'sleep.total', page: 'sleep', label: 'How long you slept, and naps' },
   { id: 'sleep.score', page: 'sleep', label: 'Sleep performance' },
   { id: 'sleep.efficiency', page: 'sleep', label: 'Sleep efficiency' },
-  { id: 'sleep.rhr', page: 'sleep', label: 'Resting heart rate' },
-  { id: 'sleep.stages', page: 'sleep', label: 'Sleep stages' },
-  { id: 'sleep.insights', page: 'sleep', label: 'Sleep insights' },
-  { id: 'sleep.timeline', page: 'sleep', label: 'Sleep timeline' },
-  { id: 'body.figure', page: 'body', label: 'Your figure' },
-  // One switch for the Weight, Body fat and Lean body mass cards (the id predates them).
+  { id: 'sleep.rhr', page: 'sleep', label: 'Heart rate through the night' },
+  { id: 'sleep.stages', page: 'sleep', label: 'Time in each stage' },
+  { id: 'sleep.insights', page: 'sleep', label: 'Time to fall asleep' },
+  { id: 'sleep.timeline', page: 'sleep', label: 'The night as a chart' },
+  { id: 'body.figure', page: 'body', label: 'The 3D body' },
   { id: 'body.composition', page: 'body', label: 'Weight, body fat and lean mass' },
   { id: 'body.story', page: 'body', label: 'A picture of your progress' },
   { id: 'body.rhr', page: 'body', label: 'Resting heart rate' },
-  { id: 'body.hrv', page: 'body', label: 'HRV' },
+  { id: 'body.hrv', page: 'body', label: 'Heart rate variability' },
   { id: 'body.strain', page: 'body', label: 'Strain' },
   { id: 'body.recovery', page: 'body', label: 'Recovery' },
-  { id: 'body.heart', page: 'body', label: 'Heart rate today' },
+  { id: 'body.heart', page: 'body', label: 'Heart rate through the day' },
   { id: 'body.metrics', page: 'body', label: 'Body metrics' },
-  { id: 'body.energy', page: 'body', label: 'Energy burned' },
-  { id: 'body.steps', page: 'body', label: 'Activity level' },
-  { id: 'body.workout', page: 'body', label: 'Latest workout' },
+  { id: 'body.energy', page: 'body', label: 'Active energy' },
+  { id: 'body.steps', page: 'body', label: 'Steps' },
+  { id: 'body.workout', page: 'body', label: 'Workouts' },
   { id: 'body.glucose', page: 'body', label: 'Glucose' },
-  { id: 'body.biomarkers', page: 'body', label: 'Key biomarkers' },
-  { id: 'nutrition.energy', page: 'nutrition', label: 'Energy', nutrition: true },
+  { id: 'body.biomarkers', page: 'body', label: 'Blood tests' },
+  { id: 'nutrition.energy', page: 'nutrition', label: 'Calories', nutrition: true },
   { id: 'nutrition.protein', page: 'nutrition', label: 'Protein', nutrition: true },
   { id: 'nutrition.water', page: 'nutrition', label: 'Water', nutrition: true },
   { id: 'nutrition.logged', page: 'nutrition', label: 'Days logged', nutrition: true },
-  { id: 'nutrition.macros', page: 'nutrition', label: 'Macro balance', nutrition: true },
-  { id: 'nutrition.insights', page: 'nutrition', label: 'Food insights', nutrition: true },
+  { id: 'nutrition.macros', page: 'nutrition', label: 'Protein, carbs and fat', nutrition: true },
+  { id: 'nutrition.insights', page: 'nutrition', label: 'What tends to go together', nutrition: true },
 ];
 
 const KNOWN = new Set(CARDS.map((c) => c.id));
@@ -142,13 +140,4 @@ export function withCardToggled(lists: { hidden: string[]; shown: string[] }, ch
   }
   const next = withCardShown(lists.hidden, change);
   return next && { hidden: next, shown: lists.shown };
-}
-
-/**
- * How many columns `n` cards take in a row of at most `max`: as few rows as fit, and as even as they go, so 4 cards
- * in a 3-up row are 2 × 2 rather than 3 + 1. A short last row stretches to fill (styles.css, .fill-row).
- */
-export function fillColumns(n: number, max: number) {
-  if (n <= 1 || max <= 1) return 1;
-  return Math.ceil(n / Math.ceil(n / max));
 }

@@ -838,7 +838,7 @@ export function failureWords(route: AiRoute, err: unknown) {
   const who = route.source === 'own' ? PROVIDER_LABEL[route.provider] : null;
   if (kind === 'auth')
     return who
-      ? `Your ${who} key isn't working. Check it in your Profile → Chatbot.`
+      ? `Your ${who} key isn't working. Check it in your Profile.`
       : sharedClaudeAuth() === 'federation'
         ? "McFly can't sign in to Claude. The admin needs to check the federation rule in the Claude Console."
         : "McFly's API key isn't working. The admin needs to check ANTHROPIC_API_KEY.";

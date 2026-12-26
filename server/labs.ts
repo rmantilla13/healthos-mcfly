@@ -570,7 +570,7 @@ export function labsRouter(db: Db, { hosted, client = defaultClient, aiFetch }: 
     if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return void res.status(400).json({ error: 'expected an object' });
     const p = patch as Record<string, unknown>;
     // A new printed range brings its own numbers, and new numbers replace the printed text they came from.
-    const newText = 'refText' in p;
+    const newText = 'refText' in p && p.refText !== row.ref_text;
     const newNumbers = 'refLow' in p || 'refHigh' in p;
     const merged = {
       collected: row.collected,
@@ -582,7 +582,7 @@ export function labsRouter(db: Db, { hosted, client = defaultClient, aiFetch }: 
       lab: row.lab,
       panel: row.panel,
       // A new name or panel is matched again, unless a marker was picked with it; a urine or stool result never keeps a catalog key.
-      ...('name' in p || 'panel' in p ? {} : { biomarker: isOther(row.biomarker) || specimenOf(row.name, row.panel) ? undefined : row.biomarker }),
+      ...(('name' in p && p.name !== row.name) || ('panel' in p && p.panel !== row.panel) ? {} : { biomarker: isOther(row.biomarker) || specimenOf(row.name, row.panel) ? undefined : row.biomarker }),
       ...p,
     };
     const { today, settings } = await requestContext(scope, hosted);
