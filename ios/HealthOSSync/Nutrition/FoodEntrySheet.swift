@@ -21,7 +21,7 @@ struct FoodEntrySheet: View {
     @State private var error: String?
     @State private var deleting = false
     @FocusState private var focus: String?
-    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 180
+    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 160
 
     init(what: FoodDayModel.Sheet, mode: NutritionMode, units: Units, when: @escaping () -> FoodMoment, added: @escaping () -> Void = {}) {
         (self.what, self.mode, self.units, self.when, self.added) = (what, mode, units, when, added)
@@ -140,9 +140,10 @@ struct FoodTimeField: View {
     @Binding var time: String
 
     var body: some View {
-        DatePicker(selection: Binding(get: { FoodBody.date(forTime: time) }, set: { time = FoodBody.time($0) }), displayedComponents: .hourAndMinute) {
-            Text("Time").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+        ProfileField("Time") {
+            DatePicker("Time", selection: Binding(get: { FoodBody.date(forTime: time) }, set: { time = FoodBody.time($0) }), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .frame(minHeight: 44)
         }
-        .frame(minHeight: 44)
     }
 }

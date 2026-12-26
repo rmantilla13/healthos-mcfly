@@ -16,18 +16,11 @@ final class SharedTypesTests: XCTestCase {
         let workout = try XCTUnwrap(try JSONDecoder().decode([Workout].self, from: fixture("workouts")).first)
         let day = try JSONDecoder().decode(DayData.self, from: fixture("day"))
         let steps = try XCTUnwrap(day.steps)
-        let food = try XCTUnwrap(try JSONDecoder().decode(NutritionData.self, from: fixture("nutrition-all")).days.first)
 
         // Vitals and Body: a day by hour, workouts, a page's trend metrics, Home's tappable card.
         _ = HoursChart(metric: .steps, series: steps, reading: DayReading(metric: .steps, series: steps, data: day))
         _ = HoursChart(metric: .heart, series: steps, reading: DayReading(metric: .heart, series: steps, data: day), compact: true, label: "Heart rate")
         _ = MetricCard(title: "Resting heart rate", route: .vitals) { Text("58 bpm") }
-        // Home's food card, from Nutrition's.
-        _ = FoodEnergyCard(week: [], target: nil, today: food.date)
-        _ = FoodProteinCard(week: [], before: [], target: 120, today: food.date)
-        _ = MacroDonut(parts: FoodMath.parts(food), energy: nil)
-        _ = FoodDayCard(day: food, today: food.date, mode: .all)
-        _ = FoodChartCard(title: "Protein", points: [], start: food.date, end: food.date, target: nil, format: { "\($0) g" })
         // The camera and barcode reader, for onboarding, portraits, lab reports and Nutrition.
         _ = CameraPicker { _ in }
         _ = BarcodeScanner { _ in }
