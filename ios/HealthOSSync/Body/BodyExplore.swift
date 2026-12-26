@@ -150,7 +150,7 @@ struct BodyExplorePage: View {
             }
             if !several.isEmpty {
                 Text("Worked out from several of these").font(.app(.small)).foregroundStyle(Palette.muted)
-                WrapLayout(spacing: 8) { ForEach(several) { label($0) } }
+                HStack(alignment: .top, spacing: 8) { ForEach(several) { label($0) } }.fixedSize(horizontal: false, vertical: true)
             }
         }
     }

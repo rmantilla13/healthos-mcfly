@@ -202,7 +202,8 @@ private struct DayByDay: View {
                 if date != to { Text(Fmt.day(date)).font(.app(.small)).foregroundStyle(Palette.muted) }
                 if let on { UsualChip(at: Against(on, format: lane.writing.format)) }
             }
-            .frame(minHeight: 24)
+            .frame(minHeight: 28)
+            .padding(.bottom, 6)
             // The last has the days along its bottom, and as much more height.
             TrendChart(points: lane.points, format: lane.writing.format, tick: lane.writing.ticks, label: "\(lane.signal.name), day by day", height: last ? 106 : 92, from: from, to: to, cursor: $day, xLabels: last)
         }
@@ -269,14 +270,24 @@ private struct Together: View {
     private func pick(_ word: String, _ label: String, _ mine: VitalsLane, other: VitalsLane, set: @escaping (String) -> Void, setOther: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
             Text(word).font(.app(.text)).foregroundStyle(Palette.ink).accessibilityHidden(true)
-            Picker(label, selection: Binding(get: { mine.id }, set: { new in
-                // Choosing the one that's already on the other side swaps them.
-                if new == other.id { setOther(mine.id) }
-                set(new)
-            })) { ForEach(signals) { Text($0.id).tag($0.id) } }
-                .pickerStyle(.menu)
-                .labelsHidden()
+            Menu {
+                Picker(label, selection: Binding(get: { mine.id }, set: { new in
+                    // Choosing the one that's already on the other side swaps them.
+                    if new == other.id { setOther(mine.id) }
+                    set(new)
+                })) { ForEach(signals) { Text($0.id).tag($0.id) } }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(mine.id).multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                }
+                .font(.app(.text, weight: .medium))
+                .foregroundStyle(Palette.ink)
                 .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(label)
+            .accessibilityValue(mine.id)
         }
     }
 }

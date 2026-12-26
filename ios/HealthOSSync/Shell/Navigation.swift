@@ -53,9 +53,9 @@ extension Dashboard {
         webPage = WebPage(url: url)
     }
 
-    /// Admins see Admin in the account menu (the web's isAdmin: only with sign-in on; the server checks either way).
+    /// Admins see Admin under More (the web's isAdmin: only with sign-in on; the server checks either way).
     var isAdmin: Bool { signOutOffered && (status?.user?.role ?? account?.role) == "admin" }
-    /// The account menu offers Sign out: sign-in is on and someone is signed in.
+    /// More offers Sign out: sign-in is on and someone is signed in.
     var signOutOffered: Bool { authMode == "required" && phase == .ready }
     /// The pages under More for this person, as the web's navigation lists them (App.tsx): Family while signed in on a
     /// server with accounts with sharing on, Cycle while tracking is on. Neither while signed out, so the last person's
