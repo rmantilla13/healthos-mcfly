@@ -273,6 +273,8 @@ struct HomeEnd: View {
     let choose: () -> Void
     @Environment(Dashboard.self) private var dashboard
     @Environment(AppModel.self) private var sync
+    /// Beside the fold the button keeps its own edge: lined up with the words, it would reach onto it.
+    @Environment(\.duoInPane) private var inPane
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -293,7 +295,7 @@ struct HomeEnd: View {
             }
             // Where the server can hide cards (its status names the list).
             if dashboard.status != nil, dashboard.cardsAvailable {
-                Button("Choose what Home shows", action: choose).buttonStyle(.btnPlain).padding(.leading, -16).accessibilityIdentifier("editWidgets")
+                Button("Choose what Home shows", action: choose).buttonStyle(.btnPlain).padding(.leading, inPane ? 0 : -16).accessibilityIdentifier("editWidgets")
             }
             PageFooter()
         }

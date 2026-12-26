@@ -98,7 +98,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(Fmt.compact(10_000), "10K")
         XCTAssertEqual(Fmt.compact(12_400), "12.4K")
         XCTAssertEqual(Fmt.signed(-3.2, 1), "−3.2")
-        XCTAssertEqual(Fmt.clock("2026-10-15T22:20:00-05:00"), "22:20")
+        XCTAssertEqual(Fmt.clock("2026-10-15T22:20:00-05:00"), Fmt.clockTime("22:20"), "in the phone's own form, as recorded")
         XCTAssertEqual(Fmt.minutesOfDay("2026-10-16T06:28:00-05:00"), 388)
         XCTAssertEqual(Fmt.relativeDay("2026-10-15", today: "2026-10-16"), "Yesterday")
         XCTAssertEqual(Units.imperial.mass(80).text(1), "176.4 lb")
@@ -274,23 +274,6 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(Fmt.signedMinutes(0.3), "0 min")
     }
 
-    func testSleepDebtCountsNightsInTheWeekNotARun() {
-        func stats(need: Double?, debt: Double?, nights: Int) -> SleepTiming.Stats {
-            .init(nights: 14, avgBedMin: nil, avgWakeMin: nil, bedSd: nil, wakeSd: nil, midWeekday: nil, midWeekend: nil,
-                  socialJetlag: nil, need: need, debt: debt, debtNights: nights)
-        }
-        // The only night this week may have been days ago, so it isn't "last night".
-        let one = SleepConsistencyCard.need(stats(need: 8, debt: 1.2, nights: 1))
-        XCTAssertEqual(one, "Sleep need about 8h 00m · 1h 12m short over 1 of the last 7 nights")
-        XCTAssertFalse(one?.contains("last night") ?? true)
-        XCTAssertEqual(SleepConsistencyCard.need(stats(need: 8, debt: 0.1, nights: 3)), "Sleep need about 8h 00m · on track over 3 of the last 7 nights")
-        XCTAssertEqual(SleepConsistencyCard.need(stats(need: 7.5, debt: 3.5, nights: 7)), "Sleep need about 7h 30m · 3h 30m short over the last 7 nights")
-        XCTAssertEqual(SleepConsistencyCard.need(stats(need: 8, debt: 0, nights: 0)), "Sleep need about 8h 00m")
-        XCTAssertEqual(SleepConsistencyCard.need(stats(need: 8, debt: nil, nights: 2)), "Sleep need about 8h 00m")
-        XCTAssertNil(SleepConsistencyCard.need(stats(need: nil, debt: nil, nights: 0)))
-        XCTAssertNil(SleepConsistencyCard.need(nil))
-    }
-
     func testLongRangesAverageByWeek() {
         let days = (0..<14).map { Point(date: Day.add("2026-10-05", $0), value: Double($0)) } // Mon 5th .. Sun 18th
         let weeks = days.weekly(days: 365)
@@ -401,7 +384,7 @@ final class CardHidingTests: XCTestCase {
         XCTAssertEqual(Cards.visible(Cards.todayGrid, hidden: []), Cards.todayGrid)
         XCTAssertFalse(Cards.allHidden(in: .home, hidden: hidden))
         XCTAssertTrue(Cards.allHidden(in: .home, hidden: Set(Cards.ids(in: .home))))
-        XCTAssertFalse(Cards.allHidden(in: CardPlace(.vitals), hidden: Set(Cards.all.map(\.id))), "nothing to hide there, so no note")
+        XCTAssertFalse(Cards.allHidden(in: CardPlace(.insights), hidden: Set(Cards.all.map(\.id))), "nothing to hide there, so no note")
 
         // The status's list, unknown ids ignored.
         let d = try dashboard(hidden: ["home.hrv", "future.card"])

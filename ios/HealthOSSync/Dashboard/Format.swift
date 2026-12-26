@@ -99,7 +99,7 @@ enum Fmt {
     }()
 
     static func minutesOfDay(_ iso: String) -> Int {
-        let c = clock(iso).split(separator: ":").compactMap { Int($0) }
+        let c = iso.dropFirst(11).prefix(5).split(separator: ":").compactMap { Int($0) }
         return c.count == 2 ? c[0] * 60 + c[1] : 0
     }
 

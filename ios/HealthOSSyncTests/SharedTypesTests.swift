@@ -12,7 +12,6 @@ final class SharedTypesTests: XCTestCase {
         return try XCTUnwrap(try? Data(contentsOf: url), "missing fixture \(name).json")
     }
 
-#if PORT_TODO // checks a screen as it was before the redesign
     func testEachCanBeMadeFromAnotherFile() throws {
         let workout = try XCTUnwrap(try JSONDecoder().decode([Workout].self, from: fixture("workouts")).first)
         let day = try JSONDecoder().decode(DayData.self, from: fixture("day"))
@@ -22,9 +21,6 @@ final class SharedTypesTests: XCTestCase {
         // Vitals and Body: a day by hour, workouts, a page's trend metrics, Home's tappable card.
         _ = HoursChart(metric: .steps, series: steps, reading: DayReading(metric: .steps, series: steps, data: day))
         _ = HoursChart(metric: .heart, series: steps, reading: DayReading(metric: .heart, series: steps, data: day), compact: true, label: "Heart rate")
-        _ = WorkoutsCard(days: 30)
-        _ = WorkoutListRow(workout: workout, units: .metric)
-        _ = TrendsLoader(metrics: ["resting_hr"], days: 30) { _ in EmptyView() }
         _ = MetricCard(title: "Resting heart rate", route: .vitals) { Text("58 bpm") }
         // Home's food card, from Nutrition's.
         _ = FoodEnergyCard(week: [], target: nil, today: food.date)
@@ -41,8 +37,6 @@ final class SharedTypesTests: XCTestCase {
         _ = preview
         _ = PeersSection()
         _ = PortraitPhotosSection()
-        // Signal cards compact on Vitals and Sleep, opening their metric's sheet.
-        _ = MetricCard(title: "HRV", route: .vitals, tint: .lavender, variant: .compact, metric: .hrv, section: "Your signals") { Text("62 ms") }
         // What the shell shows over the app, for slices to fill.
         _ = MetricSheetView(request: MetricRequest(key: .hrv, section: "Your signals", page: .vitals))
         _ = OnboardingView(mode: .new)
@@ -55,16 +49,5 @@ final class SharedTypesTests: XCTestCase {
         _ = RangeFilters(days: .constant(30), ranges: ChartRange.withDay)
         _ = PageTabs(tabs: [PageTab(id: "overview", label: "Overview")], selection: .constant("overview"), label: "Sleep sections")
         _ = DayNav(today: "2026-10-26", date: .constant(nil))
-        // Body's biomarkers card, from Blood records.
-        _ = LabRangeBar(result: LabResult(valueText: "5.4", value: 5.4, range: LabRange(low: 4, high: 6, text: "4–6"), status: .within), compact: true)
-    }
-#endif
-
-    func testWorkoutSourcesInTheWebsWords() {
-        XCTAssertEqual(WorkoutListRow.sourceName("apple"), "Apple Health")
-        XCTAssertEqual(WorkoutListRow.sourceName("whoop"), "WHOOP")
-        XCTAssertEqual(WorkoutListRow.sourceName("apple+whoop"), "Apple Health and WHOOP")
-        XCTAssertEqual(WorkoutListRow.sourceName("fitbit"), "Fitbit", "not the id")
-        XCTAssertEqual(WorkoutListRow.sourceName("garmin"), "garmin", "one this app doesn't know shows as sent")
     }
 }
