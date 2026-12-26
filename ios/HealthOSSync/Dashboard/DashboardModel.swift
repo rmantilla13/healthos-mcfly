@@ -101,8 +101,6 @@ final class Dashboard {
     var requestCount = 0
     /// A page of the server's website showing over the app, until it's closed.
     var webPage: WebPage?
-    /// The account menu ("Your workspace") is up, from any page's avatar (Shell/AccountMenu.swift).
-    var accountMenuOpen = false
     /// Search is up (Search/SearchScreen.swift), from the toolbar's Search item, which shows only once Search is built
     /// (`SearchScreen.ready`).
     var searchOpen = false

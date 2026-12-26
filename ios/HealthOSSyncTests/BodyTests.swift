@@ -2,11 +2,10 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// Body's models on their own (shared/body.ts, AddEntrySheet.tsx, MeasurementCard.tsx, Body.tsx): the entry form's
-/// numbers and the body it sends, the cards' change line, what the server's answers decode to, the words for a refusal,
-/// the tabs' specs and ranges, and the model's reads (a late answer dropped, another person's data gone).
+/// Body's rules on their own: the entry form's numbers and what it sends, the measurements' words, the parts of the body
+/// shown and in what order, links to its tabs, and workouts' sources, against the web's Body.tsx and Measurements.tsx.
 @MainActor
-final class BodyTests: XCTestCase {
+final class BodyTests: MadeUpCase {
     private func point(_ date: String, _ value: Double) -> Point { Point(date: date, value: value) }
 
     // MARK: The entry form
@@ -23,8 +22,6 @@ final class BodyTests: XCTestCase {
         XCTAssertEqual(BodyMetric.weight.range(unit: "kg").low, 20)
         XCTAssertEqual(BodyMetric.weight.range(unit: "lb").low, 45, "20 kg is 44.09 lb, up to whole pounds")
         XCTAssertEqual(BodyMetric.weight.range(unit: "lb").high, 881, "400 kg is 881.8 lb, down")
-        XCTAssertEqual(BodyMetric.weight.hint(unit: "kg"), "In kg, between 20 and 400.")
-        XCTAssertEqual(BodyMetric.bodyFat.hint(unit: "%"), "As a percentage, between 2 and 75.")
         XCTAssertEqual(BodyMetric.bodyFat.unit(.imperial), "%")
         XCTAssertEqual(BodyMetric.leanMass.unit(.imperial), "lb")
         XCTAssertEqual(BodyMetric.weight.unit(.metric), "kg")
@@ -45,196 +42,94 @@ final class BodyTests: XCTestCase {
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: full))
     }
 
-    func testTheServersWordsAreShownAndA500OrOfflineNeverSaysNotSetUp() {
-        XCTAssertEqual(BodyMath.message(APIError.server(400, "Enter a weight between 20 and 400 kg.")), "Enter a weight between 20 and 400 kg.")
-        XCTAssertEqual(BodyMath.message(APIError.server(409, "Turn off demo data to add your own entries.")),
-                       "Turn off demo data to add your own entries.")
-        XCTAssertEqual(BodyMath.message(APIError.server(404, "No such entry")), "No such entry")
-        for error: Error in [APIError.server(500, ""), APIError.network("The Internet connection appears to be offline.")] {
-            let words = BodyMath.message(error)
-            XCTAssertFalse(words.isEmpty)
-            XCTAssertFalse(words.localizedCaseInsensitiveContains("set up"), words)
-            XCTAssertFalse((BodyModel.words(error) ?? "").localizedCaseInsensitiveContains("set up"))
-        }
-        XCTAssertNil(BodyModel.words(CancellationError()), "a cancelled read says nothing")
+    // MARK: Measurements
+
+    func testAMeasurementSaysWhatItIsNowAndHowItChanged() throws {
+        let kg = { (v: Double) in "\(Fmt.number(v, 1)) kg" }
+        let note = { (p: [Point], last: Point?) in BodyMeasurementsPage.note(p, last: last, format: kg) }
+        let start = point("2026-09-21", 80), end = point("2026-10-21", 79.2)
+        XCTAssertEqual(note([start, end], end), "79.2 kg on \(Fmt.day(end.date)), 0.8 lower than on \(Fmt.day(start.date))")
+        XCTAssertEqual(note([end, point("2026-10-22", 80)], nil), "80 kg on \(Fmt.day("2026-10-22")), 0.8 higher than on \(Fmt.day(end.date))")
+        XCTAssertEqual(note([start, point("2026-10-21", 80.02)], nil), "80 kg on \(Fmt.day(end.date)), about the same as on \(Fmt.day(start.date))")
+        XCTAssertEqual(note([end], end), "79.2 kg on \(Fmt.day(end.date))")
+        XCTAssertEqual(note([], start), "Last measured on \(Fmt.day(start.date)): 80 kg", "none in the range")
+        XCTAssertNil(note([], nil))
     }
 
-    // MARK: The cards
-
-    func testTheChangeLineIsAgainstAboutAMonthBefore() {
-        let pts = [point("2026-09-20", 80.0), point("2026-10-05", 79.6), point("2026-10-21", 79.2)]
-        XCTAssertEqual(BodyMath.aboutBefore(pts)?.date, "2026-09-20", "30 days before Oct 21 is Sep 21, within 9 days")
-        XCTAssertEqual(BodyMath.change(pts, unit: "kg"), "\(Fmt.signed(-0.8, 1)) kg since \(Fmt.day("2026-09-20"))")
-        XCTAssertEqual(BodyMath.change([point("2026-09-21", 18.0), point("2026-10-21", 18.4)], unit: "%"),
-                       "+0.4 points since \(Fmt.day("2026-09-21"))")
-        XCTAssertEqual(BodyMath.change([point("2026-09-21", 80.0), point("2026-10-21", 80.02)], unit: "kg"),
-                       "about the same as \(Fmt.day("2026-09-21"))")
-        XCTAssertNil(BodyMath.change([point("2026-10-10", 80.0), point("2026-10-21", 79.0)], unit: "kg"), "nothing about a month before")
-        XCTAssertNil(BodyMath.change([], unit: "kg"))
-    }
-
-    func testEntriesAndLatestDecodeEachOnTheirOwn() throws {
+    func testEntriesDecodeEachOnTheirOwn() throws {
         let entries = try JSONDecoder().decode(BodyEntries.self, from: Data("""
         {"entries":[{"id":"a","metric":"weight","value":80.1,"date":"2026-10-21"},
                     {"id":"b","metric":"weight","value":"bad","date":"2026-10-20"},
                     {"id":"c","metric":"body_fat","value":18,"date":"2026-10-19","time":"07:30","method":"scan","note":"gym"}]}
-        """.utf8))
-        XCTAssertEqual(entries.entries.map(\.id), ["a", "c"], "one entry the app can't read leaves out only itself")
-        XCTAssertEqual(entries.entries[0].method, "other")
-        XCTAssertNil(entries.entries[0].time)
-        XCTAssertEqual(BodyMath.detail(entries.entries[1], today: "2026-10-21"), "\(Fmt.day("2026-10-19", "MMMd")), 07:30 · Scan · gym")
-
-        let latest = try JSONDecoder().decode(BodyLatest.self, from: Data("""
-        {"weight":{"date":"2026-10-21","value":80,"source":"fitbit"},"body_fat":{"date":1},"lean_mass":null}
-        """.utf8))
-        XCTAssertEqual(latest[.weight]?.sourceName, "Fitbit")
-        XCTAssertNil(latest[.bodyFat])
-        XCTAssertNil(latest[.leanMass])
-        XCTAssertEqual(BodyLatestValue(date: "x", value: 1, source: "manual").sourceName, "Added by you")
-        XCTAssertNil(BodyLatestValue(date: "x", value: 1, source: "new").sourceName)
-        XCTAssertEqual(BodyLatestValue(date: "x", value: 1, source: "noop").sourceName, "NOOP")
+        """.utf8)).entries
+        XCTAssertEqual(entries.map(\.id), ["a", "c"], "one entry the app can't read leaves out only itself")
+        XCTAssertEqual(entries[0].method, "other")
+        XCTAssertEqual(BodyEntryList.note(entries[0]), Fmt.day("2026-10-21"))
+        XCTAssertEqual(BodyEntryList.note(entries[1]), "\(Fmt.day("2026-10-19")), \(Fmt.clockTime("07:30")), from a scan. gym")
     }
 
-    func testWorkoutsNameFitbit() {
-        XCTAssertEqual(WorkoutListRow.sourceName("fitbit"), "Fitbit")
-        XCTAssertEqual(WorkoutListRow.sourceName("apple+whoop"), "Apple Health and WHOOP")
+    func testTheWordsAreTheWebs() throws {
+        let web = try webFile("src/pages/Measurements.tsx"), app = try webFile("ios/HealthOSSync/Body/BodyMeasurements.swift")
+        for words in ["Add a measurement", "Added by you", "Delete this measurement?", "Delete measurement", "about the same as", "Last measured on", "a scale", "a scan", "your records"] {
+            XCTAssertTrue(web.contains(words), words)
+            XCTAssertTrue(app.contains(words), words)
+        }
     }
 
-    /// A WHOOP strap read by NOOP, alone or matched with an Apple Health workout (server/query.ts mergeWorkouts),
-    /// in WorkoutCard.tsx's words.
-    func testWorkoutsNameNoop() throws {
-        XCTAssertEqual(WorkoutListRow.sourceName("noop"), "NOOP")
-        XCTAssertEqual(WorkoutListRow.sourceName("apple+noop"), "Apple Health and NOOP")
+    // MARK: The parts of the body
+
+    /// The web's places in its order, each hidden by the same choice.
+    func testThePlacesAreTheWebs() throws {
+        let body = try webFile("src/pages/Body.tsx")
+        let rows = body[(body.range(of: "= [\n  { id: 'sleep_hours'")!.lowerBound)...].prefix(1200).components(separatedBy: "\n").filter { $0.hasPrefix("  { id: '") }
+        XCTAssertEqual(rows.count, BodyPart.places.count)
+        for (row, place) in zip(rows, BodyPart.places) {
+            XCTAssertTrue(row.contains("id: '\(place.id)'"), row)
+            XCTAssertEqual(row.contains("card: "), place.card != nil, row)
+            if let card = place.card { XCTAssertTrue(row.contains("card: '\(card)'"), row) }
+        }
+    }
+
+    func testAPartSaysItsReadingOrWhyThereIsNone() throws {
+        let trends = try JSONDecoder().decode(Trends.self, from: MadeUp.trends(["metrics": Reading.metrics(Signal.all).joined(separator: ","), "days": "90", "usual": "1"]))
+        let parts = { (labs: Loaded<LabsData>, hidden: String?) in BodyPart.all(trends, labs: labs, shown: { $0 != hidden }, today: MadeUp.today, units: .metric) }
+        let none = parts(Loaded(), nil)
+        XCTAssertEqual(none.map(\.id), BodyPart.places.map(\.id))
+        XCTAssertEqual(none.first { $0.id == "blood_tests" }?.value, "Loading…")
+        XCTAssertEqual(none.filter { !$0.outside.isEmpty }.map(\.id), ["hrv"], "marked only outside the usual")
+        XCTAssertFalse(parts(Loaded(), "body.hrv").contains { $0.id == "hrv" })
+    }
+
+    // MARK: Tabs
+
+    func testLinksToItsTabs() {
+        XCTAssertEqual(BodyTab.of([:]), .explore)
+        XCTAssertEqual(BodyTab.of(["tab": "nope"]), .explore)
+        XCTAssertEqual(BodyTab.of(["tab": "metabolism"]), .metabolism)
+        XCTAssertEqual(BodyTab.of(["tab": "strain"]), .activity)
+        for moved in ["recovery", "cardiovascular", "temperature"] { XCTAssertNil(BodyTab.of(["tab": moved]), "on Vitals now") }
+    }
+
+    func testTheTabsAreTheWebs() throws {
+        let body = try webFile("src/pages/Body.tsx")
+        for tab in BodyTab.allCases { XCTAssertTrue(body.contains("{ id: '\(tab.rawValue)', label: '\(tab.label)' }"), tab.label) }
+    }
+
+    /// Past a week the bars are whole weeks, so the first isn't cut short.
+    func testTheBarsStartOnAWholeWeek() {
+        XCTAssertEqual(BodyActivity.since(7, today: "2026-10-16"), "2026-10-10")
+        XCTAssertEqual(BodyActivity.since(30, today: "2026-10-16"), "2026-09-14", "a Monday")
+    }
+
+    // MARK: Workouts
+
+    /// Each source in WorkoutCard.tsx's words.
+    func testWorkoutsNameTheirSource() throws {
         XCTAssertEqual(BodyWorkoutMath.from("noop"), "From NOOP")
         XCTAssertEqual(BodyWorkoutMath.from("apple+noop"), "From Apple Health and NOOP")
-        let card = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("src/components/body/WorkoutCard.tsx"), encoding: .utf8)
+        XCTAssertEqual(BodyWorkoutMath.from("fitbit"), "From Fitbit")
+        let card = try webFile("src/components/body/WorkoutCard.tsx")
         XCTAssertTrue(card.contains("noop: 'NOOP'"))
         XCTAssertTrue(card.contains("'apple+noop': 'Apple Health and NOOP'"))
-    }
-
-    // MARK: The tabs
-
-    func testTabsAndRanges() {
-        XCTAssertEqual(BodyTab.of(["tab": "metabolism"]), .metabolism)
-        XCTAssertEqual(BodyTab.of(["tab": "nope"]), .overview)
-        XCTAssertEqual(BodyTab.of([:]), .overview)
-        XCTAssertEqual(BodyRange.days(ChartRange.day.days), 30, "Day counts as 30 days on a tab without a Day view")
-        XCTAssertEqual(BodyRange.days(90), 90)
-        XCTAssertEqual(BodyActivityMode.of(rangeDays: 30, available: true, settled: true), .range)
-        XCTAssertEqual(BodyActivityMode.of(rangeDays: 1, available: true, settled: true), .day)
-        XCTAssertEqual(BodyActivityMode.of(rangeDays: 1, available: false, settled: false), .pending)
-        XCTAssertEqual(BodyActivityMode.of(rangeDays: 1, available: false, settled: true), .range)
-    }
-
-    func testATabShowsItsAlwaysChartsAndTheOnesWithReadings() {
-        let specs = BodyTrendSpec.specs(.cardiovascular)
-        XCTAssertEqual(specs.map(\.key), ["resting_hr", "hrv_rmssd", "hrv_sdnn", "spo2", "resp_rate", "vo2max"])
-        let shown = BodyTrendSpec.shown(specs, in: ["hrv_rmssd": [point("2026-10-21", 70)], "vo2max": []])
-        XCTAssertEqual(shown.map(\.key), ["resting_hr", "hrv_rmssd", "spo2", "resp_rate"], "always, or with a reading")
-        XCTAssertEqual(Array(BodyTrendSpec.specs(.metabolism).map(\.key).prefix(2)), ["weight", "body_fat"])
-        XCTAssertTrue(BodyTrendSpec.specs(.overview).isEmpty)
-    }
-
-    // MARK: The model's reads
-
-    private func reads(trends: @escaping @MainActor ([String], Int) async throws -> Trends,
-                       latest: @escaping @MainActor () async throws -> BodyLatest? = { nil }) -> BodyReads {
-        BodyReads(summary: { d, _ in try XCTUnwrap(d.summary) }, trends: { _, m, days, _ in try await trends(m, days) },
-                  latest: { _ in try await latest() }, entries: { _, _ in nil }, add: { _, _ in }, delete: { _, _ in },
-                  day: { _, _ in nil }, workouts: { _, _, _ in [] }, glucose: { _, _ in nil }, labs: { _ in throw APIError.server(500, "") })
-    }
-
-    private func signedIn() -> Dashboard {
-        let d = Dashboard()
-        d.authMode = "required"
-        d.signedIn()
-        return d
-    }
-
-    func testALateAnswerForAnOlderAskIsDropped() async {
-        let d = signedIn()
-        let model = BodyModel()
-        var calls = 0
-        let r = reads(trends: { _, _ in
-            calls += 1
-            if calls == 1 {
-                try await Task.sleep(for: .milliseconds(300))
-                return ["resting_hr": [Point(date: "2026-10-01", value: 99)]]
-            }
-            return ["resting_hr": [Point(date: "2026-10-21", value: 52)]]
-        })
-        let first = Task { await model.loadTab(.recovery, days: 30, d, reads: r) }
-        try? await Task.sleep(for: .milliseconds(50))
-        await model.loadTab(.recovery, days: 30, d, reads: r)
-        await first.value
-        XCTAssertEqual(calls, 2)
-        XCTAssertEqual(model.tabTrends(.recovery, days: 30).value?["resting_hr"]?.first?.value, 52, "the older ask's answer doesn't land")
-    }
-
-    func testAnotherPersonsAnswerNeverLandsAndTheirDataGoes() async {
-        let d = signedIn()
-        let model = BodyModel()
-        await model.loadTab(.recovery, days: 30, d, reads: reads(trends: { _, _ in ["resting_hr": [Point(date: "2026-10-21", value: 52)]] }))
-        XCTAssertNotNil(model.tabTrends(.recovery, days: 30).value)
-        // Someone else signs in while a read is out: its answer is dropped, and nothing of the last person's stays.
-        let late = reads(trends: { _, _ in
-            d.signedIn()
-            return ["resting_hr": [Point(date: "2026-10-21", value: 99)]]
-        })
-        await model.loadTab(.strain, days: 30, d, reads: late)
-        model.adopt(d.session)
-        XCTAssertNil(model.tabTrends(.recovery, days: 30).value, "the last person's tab is gone")
-        XCTAssertNil(model.tabTrends(.strain, days: 30).value, "the answer read for them never lands")
-    }
-
-    /// Today (the shared date nil), opened for the first time: the device rows' answers land, not only their reads.
-    func testTodaysDeviceReadingsLand() async throws {
-        let d = signedIn()
-        let f = try BodyDuoTests.fixture()
-        d.apply(status: f.status)
-        d.summary = f.summary
-        XCTAssertNil(d.date)
-        XCTAssertNotNil(f.summary.latestDataDate, "the fixture has a device's readings")
-        let model = BodyModel()
-        await model.loadOverview(d, reads: reads(trends: { _, _ in ["resting_hr": [Point(date: "2026-10-21", value: 52)]] }))
-        let devices = try XCTUnwrap(model.devices, "today's device record is made")
-        XCTAssertNil(devices.date)
-        XCTAssertNotNil(devices.trends.value, "the trends landed")
-        XCTAssertNotNil(devices.workouts.value, "the workouts landed")
-        XCTAssertNotNil(devices.labs.failure, "the labs' answer (a 500 here) landed, not left loading")
-    }
-
-    /// The next person never sees the last one's measurements or readings: nothing shows until their own reads start,
-    /// and the last person's go from memory as the session changes.
-    func testTheLastPersonsReadingsDontShowForTheNext() async throws {
-        let d = signedIn()
-        let f = try BodyDuoTests.fixture()
-        d.apply(status: f.status)
-        d.summary = f.summary
-        let model = BodyModel()
-        await model.loadOverview(d, reads: reads(trends: { _, _ in ["weight": [Point(date: "2026-10-21", value: 70)]] }))
-        XCTAssertNotNil(model.now(d))
-        XCTAssertNotNil(model.measured.value)
-        d.signedIn()
-        XCTAssertNil(model.now(d), "under someone else, the page shows its spinner, not the last person's cards")
-        model.adopt(d.session)
-        XCTAssertNil(model.measured.value, "the last person's measurements are gone")
-        XCTAssertNil(model.devices, "and their device readings")
-    }
-
-    func testAServerWithoutBodyRoutesCannotAdd() async throws {
-        let d = signedIn()
-        let f = try BodyDuoTests.fixture()
-        d.apply(status: f.status)
-        d.summary = f.summary
-        let model = BodyModel()
-        await model.loadOverview(d, reads: reads(trends: { _, _ in [:] }, latest: { nil }))
-        XCTAssertFalse(BodyRows(model: model, now: f.summary, tab: .overview, dashboard: d).canAdd, "an older server's 404: no Add entry")
-        // A 500 on the sources keeps adding: it isn't a missing route.
-        let other = BodyModel()
-        await other.loadOverview(d, reads: reads(trends: { _, _ in [:] }, latest: { throw APIError.server(500, "") }))
-        XCTAssertTrue(BodyRows(model: other, now: f.summary, tab: .overview, dashboard: d).canAdd)
-        XCTAssertNotNil(other.latest.failure)
     }
 }

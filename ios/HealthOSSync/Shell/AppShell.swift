@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// The app's frame, the web's phone layout (src/components/shell/MobileNav.tsx): the tab bar (Home, Vitals, Body,
-/// Nutrition, More), each tab with its own pages pushed over it, your avatar and its account menu at the top right of
-/// every page, Ask McFly over Home, and what shows over everything: the welcome, a metric's detail sheet, the account
-/// menu and the server's web pages.
+/// The app's frame, the web's phone layout (src/components/shell/Shell.tsx): the tab bar (Home, Vitals, Body, Nutrition,
+/// More), each tab with its own pages pushed over it, and what shows over everything: the welcome, a metric's detail
+/// sheet and the server's web pages.
 struct AppShell: View {
     @Environment(Dashboard.self) private var dashboard
     /// Where the system puts a vertical bar (iPhone Duo), read at the root (readsDuoBarEdge): More's symbol there.
     @Environment(\.duoBarEdge) private var barEdge
-    /// The account menu's choice, done once the menu has gone.
-    @State private var chosen: AccountMenuItem?
 
     var body: some View {
         // The welcome in place of the app, as the web shows it instead of the dashboard (App.tsx): a new account's until
@@ -37,6 +34,8 @@ struct AppShell: View {
         // (Availability): after every load, while signed in.
         .task(id: "\(dashboard.generation)|\(dashboard.phase == .ready)") {
             guard dashboard.phase == .ready else { return }
+            // A 401 from McFly's status brings up sign-in.
+            dashboard.mcfly.attach(to: dashboard)
             await dashboard.mcfly.refreshStatus()
             await dashboard.loadAI(force: true)
         }
@@ -58,15 +57,6 @@ struct AppShell: View {
         .duoVerticalBarControl()
         .sheet(item: $dashboard.metricSheet) { MetricSheetView(request: $0) }
         .sheet(item: $dashboard.webPage) { SafariView(url: $0.url).ignoresSafeArea() }
-        .sheet(isPresented: $dashboard.accountMenuOpen, onDismiss: {
-            chosen?.run(dashboard)
-            chosen = nil
-        }) {
-            AccountMenuSheet { item in
-                chosen = item
-                dashboard.accountMenuOpen = false
-            }
-        }
         // Search (slice S's), from the toolbar's Search item, which shows only once SearchScreen is ready.
         .sheet(isPresented: $dashboard.searchOpen) { SearchScreen() }
     }
@@ -95,10 +85,11 @@ private struct TabRoot: View {
     private var root: some View {
         switch tab {
         case .home:
-            // Ask McFly (slice E's, in McFly.swift), mounted in every phase: it decides whether it shows and what it opens.
-            // In the safe area, so it floats above the tab bar instead of under it, with room to breathe; the inset
-            // also pads Home's scrolling, so the last card scrolls clear of it. On Home only, not on a day pushed over it.
-            ShellPage(route: .home).safeAreaInset(edge: .bottom) { AskMcFlyEntry() }
+            ShellPage(route: .home)
+                #if targetEnvironment(simulator)
+                .modifier(AISheetLaunchHook())
+                .modifier(McFlyLaunchHook())
+                #endif
         case .vitals: ShellPage(route: .vitals)
         case .body: ShellPage(route: .body)
         case .nutrition: ShellPage(route: .nutrition)
@@ -106,23 +97,22 @@ private struct TabRoot: View {
             MoreScreen()
                 .navigationTitle("More")
                 .navigationBarTitleDisplayMode(.inline)
-                .accountMenu()
+                .pageBar()
         }
     }
 }
 
-/// A page with the shell's chrome: its title in the bar (the web's phone top bar) and the account menu.
+/// A page with the shell's chrome: its title in the bar, and what else the bar has.
 struct ShellPage: View {
     let route: AppRoute
 
     var body: some View {
         switch route.page {
-        // Home hides the bar: its header greets you and has the avatar.
+        // Home hides the bar: it opens with the day, and a sentence about it.
         case .home: TodayScreen()
-        // These title themselves: the day's date, the person's name.
-        case .day: DayScreen(date: route.query["date"]).accountMenu()
-        case .family where route.query["member"] != nil: FamilyPersonScreen(id: route.query["member"] ?? "").accountMenu()
-        default: page.navigationTitle(route.title).navigationBarTitleDisplayMode(.inline).accountMenu()
+        // Titles itself with the person's name.
+        case .family where route.query["member"] != nil: FamilyPersonScreen(id: route.query["member"] ?? "").pageBar()
+        default: page.navigationTitle(route.title).navigationBarTitleDisplayMode(.inline).pageBar()
         }
     }
 
@@ -146,7 +136,6 @@ struct ShellPage: View {
         // Never pushed: open(.welcome) shows it over the app.
         case .welcome: OnboardingView(mode: .edit)
         case .insights: InsightsScreen()
-        case .day: DayScreen(date: route.query["date"])
         }
     }
 }

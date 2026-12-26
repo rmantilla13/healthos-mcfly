@@ -4,44 +4,6 @@ import SwiftUI
 // Home's cards from src/pages/Home.tsx: the grid of signal cards (Home/SignalCards.swift) and the optional ones (strain or
 // active energy, activity, food totals), the card frame they share with Vitals and Sleep, and Recent insights.
 
-/// Home's cards that show (hidden ones left out), in a DuoGrid: one to a row, as the web's phone layout has them at
-/// every text size (styles.css: `.cards.fill-row { --cols: 1 }` at 560px and below), so on every iPhone; on the iPhone
-/// Duo's inner display upright, the web's count for the row (`medium`, a short last row spanning it); in the open Duo's
-/// cards pane, `paneColumns` to a row (decisions.md Q5).
-struct TodayGrid: View {
-    let summary: Summary
-    /// shared/cards.ts ids in order, hidden ones already removed.
-    let ids: [String]
-    let goal: Double
-    /// The food totals card's days, which Home reads (HomeReads); the card isn't drawn without them.
-    var food: NutritionData? = nil
-    /// The most cards to a row on the inner display upright (the web's at 561–1080), and in the open Duo's cards pane.
-    var medium = 2
-    var paneColumns = 2
-
-    var body: some View {
-        // Every card hidden: nothing at all, not an empty stack, which a parent stack would still space around.
-        if !ids.isEmpty {
-            DuoGrid(ids, id: \.self, medium: medium, paneColumns: paneColumns) { card($0) }
-                // Side by side, each card is as tall as its row.
-                .environment(\.cardFillsRow, true)
-        }
-    }
-
-    @ViewBuilder private func card(_ id: String) -> some View {
-        if let signal = HomeSignal.of(id, summary) {
-            SignalCard(signal: signal, date: summary.date)
-        } else {
-            switch id {
-            case "home.load": LoadCard(summary: summary)
-            case "home.activity": ActivityCard(summary: summary, goal: goal)
-            case "home.food": if let food { FoodTotalsCard(data: food) }
-            default: EmptyView()
-            }
-        }
-    }
-}
-
 /// The two sizes of the web's signal card (VitalCard.tsx `variant`): Home's tall one, and the short one on Vitals and
 /// Sleep.
 enum MetricCardVariant {
