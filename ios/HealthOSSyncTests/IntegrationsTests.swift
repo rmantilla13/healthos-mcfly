@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// Integrations (slice M, G54 and G55): the words against the web's own file, what each card shows from the status,
+/// Integrations (slice M, G54 and G55): the words against the web's own files, what each source shows from the status,
 /// the token made for this iPhone (kept as the signed-in account's, never after a sign-out), Remove Apple Health data
 /// resetting this iPhone's sync, and Revoke. Nothing here reaches a server, the Keychain token or the sync state of the
 /// app on this simulator: the page's requests and its reach into the phone are the tests' own.
@@ -46,37 +46,37 @@ final class IntegrationsTests: XCTestCase {
 
     private func person(_ id: String) -> AuthState.User { AuthState.User(id: id, email: "\(id)@example.test", name: nil, role: "member") }
 
+    private let now = ISO8601DateFormatter.lenient("2026-10-27T12:00:00Z")!
+
     // MARK: Words
 
     func testTheWordsAreTheWebsOwn() throws {
-        let page = try web("src/pages/Integrations.tsx")
+        let page = try web("src/pages/Integrations.tsx") + web("src/pages/ImportSheet.tsx")
+        typealias W = IntegrationsWords
         let words = [
-            IntegrationsWords.title, IntegrationsWords.sub, IntegrationsWords.whoopConnected, IntegrationsWords.whoopFailedMember,
-            IntegrationsWords.whoopFailed(""), IntegrationsWords.whoopNotConfiguredLocal, IntegrationsWords.whoopNotConfiguredAdmin,
-            IntegrationsWords.whoopNotConfiguredMember, IntegrationsWords.whoopBody, IntegrationsWords.whoopAway, IntegrationsWords.whoopAdminSetup,
-            IntegrationsWords.whoopMemberOff, IntegrationsWords.whoopDeveloperApp, IntegrationsWords.whoopStepSignIn, IntegrationsWords.whoopStepRedirect,
-            IntegrationsWords.whoopStepScopes, IntegrationsWords.whoopStepEnv, IntegrationsWords.whoopLastError(""), "developer.whoop.com",
-            IntegrationsWords.fitbitTitle, IntegrationsWords.fitbitBody, IntegrationsWords.fitbitFoot, IntegrationsWords.fitbitRemoveAsk,
-            IntegrationsWords.noopTitle, IntegrationsWords.noopBody, IntegrationsWords.noopFoot, IntegrationsWords.noopRemoveAsk,
-            IntegrationsWords.noopLink, "Import NOOP export", "Remove NOOP data", "'workout' : 'workouts'",
-            IntegrationsWords.appleTitle, IntegrationsWords.appleBody, IntegrationsWords.appleExportOnMac, IntegrationsWords.appleAdminImport,
-            IntegrationsWords.appleRemoveAsk, IntegrationsWords.appleUploading, IntegrationsWords.appleReading(""), IntegrationsWords.appleSynced(""),
-            IntegrationsWords.tokenSet, IntegrationsWords.noToken, IntegrationsWords.tokenScope, IntegrationsWords.tokenShownOnce,
-            IntegrationsWords.newTokenAsk, IntegrationsWords.revokeAsk, IntegrationsWords.noteTitle, IntegrationsWords.note,
-            IntegrationsWords.demoTitle, IntegrationsWords.demoAuto, "Showing synthetic data. ", "Showing your data. ",
-            // Chips, states and buttons.
-            "Needs attention", "Syncing…", "Connected", "Ready to connect", "Not available yet", "Needs a developer app",
-            "File import available", "Syncing from iPhone", "Importing…", "Imported ", "Syncing now…", "Synced ", "Not synced yet",
-            "· syncs every hour", " while healthOS is running", "Sync now", "Re-sync full year", "Disconnect", "Connect WHOOP",
-            "Import again", "Import Fitbit data", "Remove Fitbit data", "Remove Apple Health data", "Create a new token", "Revoke",
-            "Copy redirect URL", "Copy server address", "Copy token", "Server", "Token", "'day' : 'days'",
+            W.title, W.note, W.whoopConnected, W.whoopFailedMember, "WHOOP connection failed: ", "'no reason given'", ". Try connecting again.",
+            W.whoopNotConfiguredLocal, W.whoopNotConfiguredAdmin, W.whoopNotConfiguredMember, W.whoopBrings, W.whoopImports, W.whoopNeedsApp, W.whoopAdminSetup,
+            W.whoopMemberOff, W.whoopDeveloperApp, W.whoopStepSignIn, W.whoopStepRedirect, W.whoopStepScopes, W.whoopStepEnv, W.whoopLastError(""),
+            "developer.whoop.com", W.noopTitle, W.noopBrings, W.noopLink, W.noopHow, "In NOOP, sync your strap. Then open Settings, Backup &amp; restore, Export CSV.",
+            W.noopSends, W.noopRemoveAsk, W.noopRemoveSynced, W.fitbitTitle, W.fitbitBrings, W.fitbitHow, W.fitbitStepAsk, W.fitbitSends, W.fitbitRemoveAsk,
+            "Nothing else about the file leaves this device.", W.appleTitle, "glucose and cycle records, ", "through the healthOS iPhone app, which syncs on its own",
+            W.appleRemoveAsk, W.appleRemoveElsewhere, W.appleUploading, "Reading records… ", W.appleFailed(""), W.appleWaiting, W.appleSynced(""), W.appleExportOnMac,
+            W.appleOpenServer, W.phoneTitle, W.tokenSet, W.noToken, W.tokenScope, W.tokenShownOnce, W.newTokenAsk, W.revokeAsk,
+            W.demoTitle, W.demoAuto, "Showing made-up data. ", "Showing your data. ",
+            // States, rows and buttons.
+            "Needs attention", "'Connected'", "'Not connected'", "'Not set up'", "'Not available yet'", "'Not connected yet'", "'Importing'", "'Imported'",
+            "Syncing now…", "Synced ", "Not synced yet", ". Syncs every hour", " while healthOS is running", "Manage", "Connect<", "Set up ", "'Set up'", "'Import'",
+            "Get the latest readings", "Sync now", "Get the last year again", "If days are missing or look wrong", "Re-sync full year",
+            "Stop reading from WHOOP", "Measurements already imported stay in your records", "Disconnect", "Remove NOOP data", "Remove Fitbit data",
+            "Remove Apple Health data", "Imported ${ago(", "'record')} across ${count(", ", with ${count(workouts, 'workout')}", "Create a new token", "Create token", "Revoke the token",
+            "Copy redirect URL", "Copy server address", "Copy token",
         ]
-        for w in words { XCTAssertTrue(page.contains(w), "Integrations.tsx says \"\(w)\"") }
-        for (value, title) in IntegrationsWords.demoModes {
-            XCTAssertTrue(page.contains("'\(value)' ? '\(title)'") || page.contains(": '\(title)'"), title)
-        }
-        XCTAssertTrue(page.contains("tile=\"W\"") && page.contains("tile=\"N\"") && page.contains("tile=\"G\"") && page.contains("tile=\"⌘\""),
-                      "the tiles' letters")
+        for w in words { XCTAssertTrue(page.contains(w), "the web says \"\(w)\"") }
+        for mode in W.demoModes { XCTAssertTrue(page.contains("value: '\(mode.value)', label: '\(mode.label)'"), mode.label) }
+        // The web's names in its order.
+        let at = ["<Whoop ", "<Apple ", "from=\"noop\"", "from=\"fitbit\""].compactMap { page.range(of: $0)?.lowerBound }
+        XCTAssertEqual(at.count, 4)
+        XCTAssertEqual(at, at.sorted())
     }
 
     // MARK: Times and dates
@@ -87,41 +87,45 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertEqual(IntegrationsWords.ago("2026-10-27T11:48:00Z", now: now), "12 min ago")
         XCTAssertEqual(IntegrationsWords.ago("2026-10-27T07:00:00Z", now: now), "5 h ago")
         XCTAssertEqual(IntegrationsWords.ago("2026-10-25T13:00:00Z", now: now), "47 h ago")
-        let day = IntegrationsWords.ago("2026-10-20T09:00:00Z", now: now)
-        XCTAssertTrue(day?.contains("2026") == true && day?.contains("20") == true, day ?? "nil")
+        XCTAssertEqual(IntegrationsWords.ago("2026-10-24T12:00:00Z", now: now), "3 days ago")
+        XCTAssertEqual(IntegrationsWords.ago("2026-10-20T12:00:00Z", now: now), Fmt.longDate("2026-10-20"))
         XCTAssertNil(IntegrationsWords.ago("not a time", now: now))
     }
 
-    func testSpansAndDays() {
-        XCTAssertEqual(IntegrationsWords.days(1), "1 day")
-        XCTAssertEqual(IntegrationsWords.days(1204), "\(1204.formatted()) days")
-        let span = IntegrationsWords.span("2021-03-02", "2026-10-20")
-        XCTAssertTrue(span?.contains("2021") == true && span?.contains("2026") == true && span?.contains(" – ") == true, span ?? "nil")
-        XCTAssertNil(IntegrationsWords.span("2021-03-02", nil))
+    func testSpansAndCounts() {
+        XCTAssertEqual(IntegrationsWords.count(1, "day"), "1 day")
+        XCTAssertEqual(IntegrationsWords.count(1204, "record"), "\(1204.formatted()) records")
+        XCTAssertEqual(IntegrationsWords.span("2021-03-02", "2026-10-20"), ", \(Fmt.day("2021-03-02", "MMMy")) to \(Fmt.day("2026-10-20", "MMMy"))")
+        XCTAssertEqual(IntegrationsWords.span("2026-10-02", "2026-10-20"), ", \(Fmt.day("2026-10-02", "MMMy"))", "one month said once")
+        XCTAssertEqual(IntegrationsWords.span("2021-03-02", nil), "")
     }
 
     // MARK: WHOOP
 
-    func testWhoopChipFollowsTheStatus() throws {
-        func chip(_ json: String, hosted: Bool = true, admin: Bool = false) throws -> String {
-            IntegrationsRules.whoopChip(try whoop(json), hosted: hosted, admin: admin).text
+    func testWhoopFollowsTheStatus() throws {
+        func row(_ json: String, hosted: Bool = true, admin: Bool = false) throws -> IntegrationsRules.Row {
+            IntegrationsRules.whoop(try whoop(json), hosted: hosted, admin: admin, now: now)
         }
-        XCTAssertEqual(try chip(#"{"configured":true,"connected":true,"lastError":"WHOOP said no"}"#), "Needs attention")
-        XCTAssertEqual(try chip(#"{"configured":true,"connected":true,"syncing":true}"#), "Syncing…")
-        XCTAssertEqual(try chip(#"{"configured":true,"connected":true,"syncing":false}"#), "Connected")
-        XCTAssertEqual(try chip(#"{"configured":true,"connected":false}"#), "Ready to connect")
-        XCTAssertEqual(try chip(#"{"configured":false,"connected":false}"#), "Not available yet", "a member on the hosted server")
-        XCTAssertEqual(try chip(#"{"configured":false,"connected":false}"#, admin: true), "Needs a developer app")
-        XCTAssertEqual(try chip(#"{"configured":false,"connected":false}"#, hosted: false), "Needs a developer app")
+        let failed = try row(#"{"configured":true,"connected":true,"lastError":"WHOOP said no"}"#)
+        XCTAssertEqual(failed.problem, "Last sync failed: WHOOP said no")
+        XCTAssertEqual(failed.button, "Manage")
+        XCTAssertNil(try row(#"{"configured":true,"connected":true,"lastError":""}"#).problem)
+        let away = try row(#"{"configured":true,"connected":false}"#)
+        XCTAssertEqual([away.state, away.button], ["Not connected", "Connect"])
+        XCTAssertTrue(away.brings.hasSuffix(IntegrationsWords.whoopImports))
+        let member = try row(#"{"configured":false,"connected":false}"#)
+        XCTAssertEqual([member.state, member.when, member.button], ["Not available yet", IntegrationsWords.whoopMemberOff, nil], "a member on the hosted server")
+        let admin = try row(#"{"configured":false,"connected":false}"#, admin: true)
+        XCTAssertEqual([admin.state, admin.when, admin.button], ["Not set up", IntegrationsWords.whoopAdminSetup, nil])
+        let local = try row(#"{"configured":false,"connected":false}"#, hosted: false)
+        XCTAssertEqual([local.state, local.when, local.button], ["Not set up", "Needs a WHOOP developer app.", "Set up"])
     }
 
-    func testWhoopState() throws {
-        let now = ISO8601DateFormatter.lenient("2026-10-27T12:00:00Z")!
-        XCTAssertNil(IntegrationsRules.whoopState(try whoop(#"{"connected":false}"#), hosted: true, now: now))
-        XCTAssertEqual(IntegrationsRules.whoopState(try whoop(#"{"connected":true,"syncing":true}"#), hosted: true, now: now), "Syncing now… · syncs every hour")
-        XCTAssertEqual(IntegrationsRules.whoopState(try whoop(#"{"connected":true,"lastSync":"2026-10-27T11:48:00Z"}"#), hosted: false, now: now),
-                       "Synced 12 min ago · syncs every hour while healthOS is running")
-        XCTAssertEqual(IntegrationsRules.whoopState(try whoop(#"{"connected":true}"#), hosted: true, now: now), "Not synced yet · syncs every hour")
+    func testWhoopSaysWhenItSynced() throws {
+        func when(_ json: String, hosted: Bool = true) throws -> String { IntegrationsRules.whoopSynced(try whoop(json), hosted: hosted, now: now) }
+        XCTAssertEqual(try when(#"{"connected":true,"syncing":true}"#), "Syncing now…")
+        XCTAssertEqual(try when(#"{"connected":true,"lastSync":"2026-10-27T11:48:00Z"}"#, hosted: false), "Synced 12 min ago. Syncs every hour while healthOS is running.")
+        XCTAssertEqual(try when(#"{"connected":true}"#), "Not synced yet. Syncs every hour.")
     }
 
     /// Connect WHOOP opens the web's Integrations page in Safari: /api/whoop/connect needs the web's session cookie,
@@ -137,7 +141,9 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertEqual(IntegrationsRules.banner(query: ["whoop": "error", "message": "bad code"], hosted: true, admin: false)?.text,
                        IntegrationsWords.whoopFailedMember, "WHOOP's own words only for admins")
         XCTAssertEqual(IntegrationsRules.banner(query: ["whoop": "error", "message": "bad code"], hosted: true, admin: true)?.text,
-                       "WHOOP connection failed: bad code")
+                       "WHOOP connection failed: bad code. Try connecting again.")
+        XCTAssertEqual(IntegrationsWords.whoopFailed("It said no."), "WHOOP connection failed: It said no. Try connecting again.", "one full stop")
+        XCTAssertEqual(IntegrationsWords.whoopFailed(nil), "WHOOP connection failed: no reason given. Try connecting again.")
         XCTAssertEqual(IntegrationsRules.banner(query: ["whoop": "not-configured"], hosted: false, admin: false)?.text, IntegrationsWords.whoopNotConfiguredLocal)
         XCTAssertNil(IntegrationsRules.banner(query: [:], hosted: true, admin: false))
         XCTAssertNil(IntegrationsRules.banner(query: ["whoop": "something new"], hosted: true, admin: false))
@@ -147,39 +153,32 @@ final class IntegrationsTests: XCTestCase {
 
     func testFitbitShowsWhatWasImported() throws {
         let none = try XCTUnwrap(try Self.status(#"{"fitbit":{"lastImport":null}}"#).fitbit)
-        XCTAssertEqual(IntegrationsRules.fitbitChip(none).text, "File import available")
-        XCTAssertNil(IntegrationsRules.fitbitState(none))
-        let some = try XCTUnwrap(try Self.status(#"{"fitbit":{"lastImport":{"days":1,"firstDate":"2026-10-01","lastDate":"2026-10-01","metrics":[],"importedAt":"2026-10-23T10:00:00Z"}}}"#).fitbit)
-        XCTAssertTrue(IntegrationsRules.fitbitChip(some).text.hasPrefix("Imported "))
-        XCTAssertTrue(IntegrationsRules.fitbitState(some)?.hasPrefix("1 day · ") == true)
-        XCTAssertNil(try Self.status(#"{"hosted":true}"#).fitbit, "an older server's status has no fitbit, so the card doesn't show")
+        XCTAssertEqual([IntegrationsRules.fitbit(none).state, IntegrationsRules.fitbit(none).when, IntegrationsRules.fitbit(none).button], ["Not connected", nil, "Import"])
+        XCTAssertNil(IntegrationsRules.fitbitHeld(none))
+        let some = try XCTUnwrap(try Self.status(#"{"fitbit":{"lastImport":{"days":1,"firstDate":"2026-10-01","lastDate":"2026-10-01","metrics":[],"importedAt":"2026-10-27T10:00:00Z"}}}"#).fitbit)
+        let row = IntegrationsRules.fitbit(some, now: now)
+        XCTAssertEqual([row.state, row.when, row.button], ["Imported", "2 h ago", "Manage"])
+        XCTAssertEqual(IntegrationsRules.fitbitHeld(some, now: now), .init(title: "Imported 2 h ago", note: "1 day, \(Fmt.day("2026-10-01", "MMMy"))"))
+        XCTAssertNil(try Self.status(#"{"hosted":true}"#).fitbit, "an older server's status has no fitbit, so its row doesn't show")
     }
 
-    /// A WHOOP strap read by NOOP (Integrations.tsx NoopCard), with made-up figures: its chip, its line with the
-    /// workouts when there are some, and its card only where the status names it, after WHOOP's as on the web.
-    func testNoopShowsWhatWasImported() throws {
-        let none = try XCTUnwrap(try Self.status(#"{"noop":{"lastImport":null,"lastSync":null}}"#).noop)
-        XCTAssertEqual(IntegrationsRules.noopChip(none).text, "File import available")
-        XCTAssertNil(IntegrationsRules.noopState(none))
-        func noop(_ importJSON: String) throws -> ServerStatus.Noop {
-            try XCTUnwrap(try Self.status(#"{"noop":{"lastImport":\#(importJSON)}}"#).noop)
-        }
-        let span = try XCTUnwrap(IntegrationsWords.span("2026-09-01", "2026-10-20"))
-        let some = try noop(#"{"days":50,"firstDate":"2026-09-01","lastDate":"2026-10-20","metrics":["recovery"],"nights":47,"workouts":6,"importedAt":"2026-10-23T10:00:00Z"}"#)
-        XCTAssertTrue(IntegrationsRules.noopChip(some).text.hasPrefix("Imported "))
-        XCTAssertEqual(IntegrationsRules.noopState(some), "50 days · \(span) · 6 workouts")
-        let one = try noop(#"{"days":1,"firstDate":"2026-10-20","lastDate":"2026-10-20","metrics":[],"nights":1,"workouts":1,"importedAt":"2026-10-23T10:00:00Z"}"#)
-        XCTAssertTrue(IntegrationsRules.noopState(one)?.hasSuffix(" · 1 workout") == true)
-        let noWorkouts = try noop(#"{"days":3,"firstDate":null,"lastDate":null,"metrics":[],"nights":3,"workouts":0,"importedAt":"2026-10-23T10:00:00Z"}"#)
-        XCTAssertEqual(IntegrationsRules.noopState(noWorkouts), "3 days")
-
-        let both = try Self.status(#"{"whoop":{"configured":true},"noop":{"lastImport":null},"fitbit":{"lastImport":null}}"#)
-        XCTAssertEqual(IntegrationsCell.cells(both), [.whoop, .noop, .fitbit, .apple, .note])
-        XCTAssertEqual(IntegrationsCell.trailing(both), [.whoop, .noop, .fitbit, .note])
-        XCTAssertFalse(IntegrationsCell.cells(try Self.status(#"{"whoop":{"configured":true}}"#)).contains(.noop),
-                       "an older server's status has no noop, so the card doesn't show")
-        // Import goes to the website's Integrations, where Safari picks NOOP's .zip from Files.
-        XCTAssertTrue(IntegrationsWords.noopInSafari.contains("Safari") && IntegrationsWords.noopInSafari.contains("Files"))
+    /// A WHOOP strap read by NOOP, with made-up figures: an export's days and workouts, or what this app read itself.
+    func testNoopShowsWhatWasImportedOrSynced() throws {
+        func noop(_ json: String) throws -> ServerStatus.Noop { try XCTUnwrap(try Self.status(#"{"noop":\#(json)}"#).noop) }
+        let none = try noop(#"{"lastImport":null,"lastSync":null}"#)
+        XCTAssertEqual([IntegrationsRules.noop(none).state, IntegrationsRules.noop(none).button], ["Not connected", "Import"])
+        XCTAssertNil(IntegrationsRules.noopHeld(none))
+        func note(_ json: String) throws -> String? { IntegrationsRules.noopHeld(try noop(#"{"lastImport":\#(json)}"#), now: now)?.note }
+        XCTAssertEqual(try note(#"{"days":50,"firstDate":"2026-09-01","lastDate":"2026-10-20","metrics":["recovery"],"nights":47,"workouts":6,"importedAt":"2026-10-23T10:00:00Z"}"#),
+                       "50 days\(IntegrationsWords.span("2026-09-01", "2026-10-20")), with 6 workouts")
+        XCTAssertEqual(try note(#"{"days":1,"firstDate":null,"lastDate":null,"metrics":[],"nights":1,"workouts":1,"importedAt":"2026-10-23T10:00:00Z"}"#), "1 day, with 1 workout")
+        XCTAssertEqual(try note(#"{"days":3,"firstDate":null,"lastDate":null,"metrics":[],"nights":3,"workouts":0,"importedAt":"2026-10-23T10:00:00Z"}"#), "3 days")
+        let synced = try noop(#"{"lastImport":null,"lastSync":{"syncedAt":"2026-10-27T10:00:00Z","from":null,"to":null,"days":3,"nights":3,"workouts":0}}"#)
+        XCTAssertEqual(IntegrationsRules.noop(synced, now: now).state, "Connected")
+        XCTAssertEqual(IntegrationsRules.noop(synced, now: now).when, "Synced from iPhone 2 h ago")
+        XCTAssertEqual(IntegrationsRules.noopHeld(synced, now: now), .init(title: "Synced from iPhone 2 h ago"))
+        // Importing goes to the website's Integrations, where Safari picks NOOP's .zip from Files.
+        XCTAssertTrue(IntegrationsWords.noopStepSave.contains("Safari") && IntegrationsWords.noopStepSave.contains("Files"))
     }
 
     /// Remove NOOP data: POST /api/noop/clear, then the status again; a refusal shows the server's words on the card.
@@ -201,16 +200,25 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertNil(m.noopError, "another session sees none of it")
     }
 
-    func testAppleChipAndWhenRemoveShows() throws {
-        let phone = try apple(#"{"lastSync":{"syncedAt":"2026-10-27T10:00:00Z"},"job":{"state":"idle"}}"#)
-        XCTAssertEqual(IntegrationsRules.appleChip(phone).text, "Syncing from iPhone")
-        XCTAssertEqual(IntegrationsRules.appleChip(try apple(#"{"iphoneToken":true}"#)).text, "Syncing from iPhone")
-        XCTAssertEqual(IntegrationsRules.appleChip(try apple(#"{"job":{"state":"parsing"}}"#)).text, "Importing…")
-        XCTAssertEqual(IntegrationsRules.appleChip(try apple(#"{"job":{"state":"idle"}}"#)).text, "Ready to connect")
-        // The iPhone's: no "File import available" on a local server either, since the card has no import (the Mac's).
-        XCTAssertEqual(IntegrationsRules.appleChip(try apple(#"{"job":{"state":"idle"},"lastSync":null}"#)).text, "Ready to connect")
+    func testAppleSaysHowItStandsAndWhenRemoveShows() throws {
+        func row(_ json: String, accounts: Bool = true, here: Bool = false) throws -> IntegrationsRules.Row {
+            IntegrationsRules.apple(try apple(json), accounts: accounts, here: here, now: now)
+        }
+        let phone = #"{"lastSync":{"syncedAt":"2026-10-27T10:00:00Z"},"iphoneToken":true,"job":{"state":"idle"}}"#
+        XCTAssertEqual([try row(phone).state, try row(phone).when, try row(phone).button], ["Connected", "Synced from iPhone 2 h ago.", "Manage"])
+        // A token, but nothing sent yet: the iPhone that has it says what to do here, another the web's words.
+        XCTAssertEqual([try row(#"{"iphoneToken":true}"#).state, try row(#"{"iphoneToken":true}"#).when], ["Not connected yet", IntegrationsWords.appleWaiting])
+        XCTAssertEqual(try row(#"{"iphoneToken":true}"#, here: true).when, IntegrationsWords.appleWaitingHere)
+        // Its token revoked, it has stopped, whatever it sent before.
+        let stopped = try row(#"{"lastSync":{"syncedAt":"2026-10-20T10:00:00Z"},"iphoneToken":false}"#)
+        XCTAssertEqual([stopped.state, stopped.button], ["Not connected", "Manage"])
+        XCTAssertEqual(try row(#"{"lastSync":{"syncedAt":"2026-10-27T10:00:00Z"}}"#, accounts: false).state, "Connected", "no accounts, no token of its own")
+        let running = try row(#"{"job":{"state":"parsing","records":12000}}"#)
+        XCTAssertEqual([running.state, running.when], ["Importing", "Reading records… \(12_000.formatted())"])
+        XCTAssertEqual(try row(#"{"job":{"state":"error","error":"Not a Health export"}}"#).problem, "The last import failed: Not a Health export")
+        XCTAssertEqual([try row("{}").state, try row("{}").when, try row("{}").button], ["Not connected", nil, "Set up"])
         // Remove shows while the server holds Apple Health data: the iPhone's sync counts, not only an export's import.
-        XCTAssertTrue(IntegrationsRules.showsRemoveApple(phone))
+        XCTAssertTrue(IntegrationsRules.showsRemoveApple(try apple(phone)))
         XCTAssertTrue(IntegrationsRules.showsRemoveApple(try apple(#"{"lastImport":{"importedAt":"2026-10-01T10:00:00Z"}}"#)))
         XCTAssertFalse(IntegrationsRules.showsRemoveApple(try apple(#"{"lastImport":{"importedAt":"2026-10-01T10:00:00Z"},"job":{"state":"uploading"}}"#)),
                        "not while an export import runs (the server answers 409)")
@@ -218,29 +226,23 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertFalse(IntegrationsRules.showsRemoveApple(nil), "no status part: nothing said")
     }
 
-    /// The web's line: "Imported {ago} · {N} records · {Mon YYYY – Mon YYYY}".
     func testAppleImportSaysItsRecordsAndSpan() throws {
-        let now = ISO8601DateFormatter.lenient("2026-10-27T12:00:00Z")!
-        let full = try apple(#"{"lastImport":{"records":12345,"days":40,"workouts":3,"firstDate":"2021-03-02","lastDate":"2026-10-20","importedAt":"2026-10-27T10:00:00Z"}}"#)
-        let span = try XCTUnwrap(IntegrationsWords.span("2021-03-02", "2026-10-20"))
-        XCTAssertEqual(IntegrationsRules.appleImportState(full, now: now), "Imported 2 h ago · \(12345.formatted()) records · \(span)")
-        let noDays = try apple(#"{"lastImport":{"records":1,"firstDate":null,"lastDate":null,"importedAt":"2026-10-27T11:55:00Z"}}"#)
-        XCTAssertEqual(IntegrationsRules.appleImportState(noDays, now: now), "Imported 5 min ago · 1 records")
-        let older = try apple(#"{"lastImport":{"importedAt":"2026-10-27T11:59:50Z"}}"#)
-        XCTAssertEqual(IntegrationsRules.appleImportState(older, now: now), "Imported just now", "an older server's import says what it sent")
-        XCTAssertNil(IntegrationsRules.appleImportState(try apple(#"{"lastImport":null}"#), now: now))
-        let page = try web("src/pages/Integrations.tsx")
-        XCTAssertTrue(page.contains("Imported {ago(a.lastImport.importedAt)} · {fmt(a.lastImport.records)} records"), "the web's line")
+        func held(_ json: String) throws -> IntegrationsRules.Held? { IntegrationsRules.appleHeld(try apple(json), now: now) }
+        XCTAssertEqual(try held(#"{"lastImport":{"records":12345,"days":40,"workouts":3,"firstDate":"2021-03-02","lastDate":"2026-10-20","importedAt":"2026-10-27T10:00:00Z"}}"#),
+                       .init(title: "Imported 2 h ago", note: "\(12345.formatted()) records across 40 days\(IntegrationsWords.span("2021-03-02", "2026-10-20"))"))
+        XCTAssertEqual(try held(#"{"lastImport":{"importedAt":"2026-10-27T11:59:50Z"}}"#), .init(title: "Imported just now"), "an older server's import says what it sent")
+        XCTAssertEqual(try held(#"{"lastSync":{"syncedAt":"2026-10-27T11:55:00Z"}}"#), .init(title: "Synced from iPhone 5 min ago"))
+        XCTAssertNil(try held(#"{"lastImport":null}"#))
     }
 
-    func testAppleStaleOnlyOnTheHostedServer() throws {
-        let now = ISO8601DateFormatter.lenient("2026-10-27T12:00:00Z")!
-        let old = try apple(#"{"lastSync":{"syncedAt":"2026-10-25T10:00:00Z"}}"#)
-        XCTAssertTrue(IntegrationsRules.appleStale(old, hosted: true, now: now))
-        XCTAssertFalse(IntegrationsRules.appleStale(old, hosted: false, now: now))
-        XCTAssertFalse(IntegrationsRules.appleStale(try apple(#"{"lastSync":{"syncedAt":"2026-10-27T10:00:00Z"}}"#), hosted: true, now: now))
-        XCTAssertTrue(IntegrationsRules.appleStale(try apple(#"{"iphoneToken":true}"#), hosted: true, now: now), "a token and nothing ever sent")
-        XCTAssertFalse(IntegrationsRules.appleStale(try apple(#"{}"#), hosted: true, now: now), "no iPhone")
+    func testAppleWaitsAfterADayWithNothing() throws {
+        func waits(_ json: String, accounts: Bool = true) throws -> Bool { IntegrationsRules.appleWaits(try apple(json), accounts: accounts, now: now) }
+        let old = #"{"iphoneToken":true,"lastSync":{"syncedAt":"2026-10-25T10:00:00Z"}}"#
+        XCTAssertTrue(try waits(old))
+        XCTAssertFalse(try waits(old, accounts: false))
+        XCTAssertFalse(try waits(#"{"iphoneToken":true,"lastSync":{"syncedAt":"2026-10-27T10:00:00Z"}}"#))
+        XCTAssertTrue(try waits(#"{"iphoneToken":true}"#), "a token and nothing ever sent")
+        XCTAssertFalse(try waits("{}"), "no iPhone")
     }
 
     func testTheSyncResetsOnlyForThisAccountsToken() {
@@ -314,7 +316,6 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertEqual(store.token, "made-up-token")
         XCTAssertEqual(d.ingestOwner.account?.id, "u-sam", "the token is Sam's")
         XCTAssertEqual(m.shown, IntegrationsModel.ShownToken(server: base.absoluteString, token: "made-up-token"))
-        XCTAssertTrue(m.phoneSetupOpen)
         XCTAssertEqual(d.status?.apple?.iphoneToken, true, "the status read again")
 
         // Sign out: the sync waits, and nothing of the token stays on the page.
@@ -482,6 +483,7 @@ final class IntegrationsTests: XCTestCase {
         let m = IntegrationsModel(query: ["whoop": "connected"])
         m.follow(d.session)
         m.show(IntegrationsModel.ShownToken(server: "s", token: "t"))
+        m.open(.apple)
         m.appleError = "x"
         m.follow(d.session)
         XCTAssertNotNil(m.shown, "the same session keeps it")
@@ -491,7 +493,7 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertNil(m.shown)
         XCTAssertNil(m.appleError)
         XCTAssertEqual(m.query, [:])
-        XCTAssertFalse(m.phoneSetupOpen)
+        XCTAssertNil(m.sheet)
     }
 }
 
@@ -500,11 +502,10 @@ final class IntegrationsCounter { var n = 0 }
 
 // MARK: - Drawn on the iPhone Duo (duo/design.md §8.2)
 
-/// The page drawn in the Duo's states, light and dark, default text and AX3, with nothing tappable on the fold, and its
-/// state (the token shown once, the open disclosure) kept across a fold that swaps its panes. PNGs go to
-/// TEST_RUNNER_DUO_SHOTS as d-*.png (a member syncing from this iPhone, WHOOP connected, Fitbit imported, "Set up this
-/// iPhone" open), d-owner-*.png (a local server's owner, as the web's references) and d-token-*.png (a made-up token
-/// shown once).
+/// The page and its Apple Health sheet drawn in the Duo's states, light and dark, default text and AX3, with nothing
+/// tappable on the fold, and what it holds (the token shown once) kept across a fold. PNGs go to TEST_RUNNER_DUO_SHOTS:
+/// d-*.png (a member syncing from this iPhone, WHOOP connected, NOOP and Fitbit imported), d-owner-*.png (a local
+/// server's owner) and d-token-*.png (the Apple Health sheet with a made-up token shown once).
 @MainActor
 final class IntegrationsDuoTests: XCTestCase {
     private var savedServer: String?
@@ -531,23 +532,32 @@ final class IntegrationsDuoTests: XCTestCase {
 
     private let reads = IntegrationsCounter()
 
-    private func page(_ json: String, setupOpen: Bool = false, token: Bool = false, authMode: String = "required",
-                      model: IntegrationsModel? = nil) throws -> some View {
+    private func dashboard(_ json: String, authMode: String = "required") throws -> Dashboard {
         let status = try IntegrationsTests.status(json)
         let d = Dashboard()
         d.authMode = authMode
         d.account = status.user
         d.phase = .ready
         d.apply(status: status)
+        return d
+    }
+
+    private func page(_ json: String, authMode: String = "required", model: IntegrationsModel? = nil) throws -> some View {
+        let d = try dashboard(json, authMode: authMode)
+        let status = try XCTUnwrap(d.status)
         let m = model ?? IntegrationsModel()
         let reads = reads
         m.requests = IntegrationsRequests(status: { _ in
             reads.n += 1
             return status
         })
-        m.phoneSetupOpen = setupOpen
-        if token { m.show(IntegrationsModel.ShownToken(server: "https://health.example.test", token: Self.madeUpToken)) }
         return IntegrationsScreen(model: m).environment(d)
+    }
+
+    private func appleSheet(_ json: String, token: Bool = true, authMode: String = "required", model: IntegrationsModel? = nil) throws -> some View {
+        let m = model ?? IntegrationsModel()
+        if token { m.show(IntegrationsModel.ShownToken(server: "https://health.example.test", token: Self.madeUpToken)) }
+        return SourceSheet(source: .apple, model: m).environment(try dashboard(json, authMode: authMode))
     }
 
     /// Every state: outer, upright, landscape with the bar on either side, both split views, and the fold active.
@@ -557,14 +567,14 @@ final class IntegrationsDuoTests: XCTestCase {
         for state in Self.states {
             for dark in [false, true] {
                 for size: DynamicTypeSize in [.large, .accessibility3] {
-                    try await DuoSnapshot.draw(try page(Self.memberStatus, setupOpen: true), as: state, dark: dark, typeSize: size, name: "d")
+                    try await DuoSnapshot.draw(try page(Self.memberStatus), as: state, dark: dark, typeSize: size, name: "d")
                     try await DuoSnapshot.draw(try page(Self.ownerStatus), as: state, dark: dark, typeSize: size, name: "d-owner")
                 }
             }
         }
         for state: DuoState in [.outer, .innerLandscape(), .innerLandscape(bar: .leading)] {
             for dark in [false, true] {
-                try await DuoSnapshot.draw(try page(Self.memberStatus, setupOpen: true, token: true), as: state, dark: dark, name: "d-token")
+                try await DuoSnapshot.draw(try appleSheet(Self.memberStatus), as: state, dark: dark, name: "d-token")
             }
         }
     }
@@ -572,119 +582,85 @@ final class IntegrationsDuoTests: XCTestCase {
     func testNothingTappableOnTheFold() async throws {
         for state in DuoState.folded {
             for size: DynamicTypeSize in [.large, .accessibility3] {
-                try await DuoFoldAssertions.assertNothingTappableOnTheFold(try page(Self.memberStatus, setupOpen: true, token: true), state: state, typeSize: size)
+                try await DuoFoldAssertions.assertNothingTappableOnTheFold(try page(Self.memberStatus), state: state, typeSize: size)
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(try page(Self.ownerStatus), state: state, typeSize: size)
             }
         }
     }
 
-    /// A fold swaps the panes for one column and back; the model is above the page (P4), so the token shown once and
-    /// the open disclosure stay, a question being asked may close but is never answered (P10), and the page doesn't
-    /// read the status again.
+    /// The model is above the page (P4), so the token shown once stays through a fold, a question being asked may close
+    /// but is never answered (P10), and the page doesn't read the status again.
     func testStateSurvivesAFold() async throws {
+        let host = try await DuoHost(try page(Self.memberStatus), as: .outer)
+        defer { host.close() }
+        XCTAssertEqual(reads.n, 1, "read once as it opens")
         let model = IntegrationsModel()
         model.asking = .removeApple
-        let host = try await DuoHost(try page(Self.memberStatus, setupOpen: true, token: true, model: model), as: .outer)
-        defer { host.close() }
-        let readsBefore = reads.n
-        XCTAssertEqual(readsBefore, 1, "read once as it opens")
+        let sheet = try await DuoHost(try appleSheet(Self.memberStatus, model: model), as: .outer)
+        defer { sheet.close() }
         for state: DuoState in [.innerLandscape(), .outer, .innerLandscape(bar: .leading), .innerPortrait(), .innerLandscape(foldActive: true)] {
             try await host.set(state)
-            let labels = try await host.elements().compactMap(\.accessibilityLabel)
+            try await sheet.set(state)
+            let labels = try await sheet.elements().compactMap(\.accessibilityLabel)
             XCTAssertTrue(labels.contains("Token, shown only now"), "the token shown once, in \(state)")
             XCTAssertTrue(labels.contains("Copy token"), "\(state)")
             XCTAssertFalse(labels.contains(Self.madeUpToken), "a secret isn't in the accessibility tree")
-            // P10 (design.md §4): a confirmation dialog stays on the button that opens it, its anchor at regular width,
-            // so a fold that swaps the panes may close it (accepted: one tap opens it again). Closing never answers it.
             XCTAssertTrue(model.asking == nil || model.asking == .removeApple, "\(state)")
             XCTAssertFalse(model.isBusy(.appleRemove), "a closed question removes nothing, in \(state)")
-            XCTAssertTrue(model.phoneSetupOpen, "\(state)")
         }
-        XCTAssertEqual(reads.n, readsBefore, "no read again for a fold")
+        XCTAssertEqual(reads.n, 1, "no read again for a fold")
     }
 
-    /// The open Duo in landscape (decisions.md Q5): the intro and Apple Watch / Health on the leading side, WHOOP,
-    /// Fitbit and the note on the trailing side, each across its two columns, none across the fold. Upright and outer:
-    /// one column, the web's order.
-    func testTheLeadOnTheLeadingSideTheRestOnTheTrailingSide() async throws {
-        for bar: HorizontalEdge in [.trailing, .leading] {
-            let state = DuoState.innerLandscape(bar: bar)
+    /// One column in the web's order everywhere, kept to the leading side of the open Duo's fold.
+    func testTheSourcesInTheWebsOrder() async throws {
+        let names = ["WHOOP", IntegrationsWords.appleTitle, IntegrationsWords.noopTitle, IntegrationsWords.fitbitTitle]
+        for state: DuoState in [.outer, .innerPortrait(), .innerLandscape(), .innerLandscape(bar: .leading)] {
             let host = try await DuoHost(try page(Self.memberStatus), as: state)
             defer { host.close() }
             let elements = try await host.elements()
-            func frame(_ label: String) throws -> CGRect {
-                try XCTUnwrap(elements.first { $0.accessibilityLabel == label }?.accessibilityFrame, label)
+            let frames = try ([IntegrationsWords.title] + names).map { name in
+                try XCTUnwrap(elements.first { $0.accessibilityLabel == name }?.accessibilityFrame, "\(name) in \(state)")
             }
-            let fold = try XCTUnwrap(DuoFoldAssertions.band(state))
-            let title = try frame(IntegrationsWords.title)
-            let whoop = try frame("WHOOP"), noop = try frame(IntegrationsWords.noopTitle), fitbit = try frame(IntegrationsWords.fitbitTitle)
-            let apple = try frame(IntegrationsWords.appleTitle), note = try frame(IntegrationsWords.noteTitle)
-            XCTAssertLessThan(title.maxX, fold.lowerBound, "\(state)")
-            XCTAssertLessThan(apple.maxX, fold.lowerBound, "\(state)")
-            XCTAssertGreaterThan(apple.minY, title.maxY, "\(state)")
-            for card in [whoop, noop, fitbit, note] { XCTAssertGreaterThan(card.minX, fold.upperBound, "\(state)") }
-            // Each across the side's two columns (Q5), so no button is cut short: WHOOP, NOOP, Fitbit, then the note.
-            XCTAssertEqual(whoop.minX, noop.minX, accuracy: 1, "\(state)")
-            XCTAssertEqual(whoop.minX, fitbit.minX, accuracy: 1, "\(state)")
-            XCTAssertGreaterThan(noop.minY, whoop.maxY, "\(state)")
-            XCTAssertGreaterThan(fitbit.minY, noop.maxY, "\(state)")
-            XCTAssertGreaterThan(note.minY, fitbit.maxY, "\(state)")
-        }
-        for state: DuoState in [.outer, .innerPortrait()] {
-            let host = try await DuoHost(try page(Self.memberStatus), as: state)
-            defer { host.close() }
-            let elements = try await host.elements()
-            let x = { (label: String) in elements.first { $0.accessibilityLabel == label }?.accessibilityFrame.minX ?? -1 }
-            let y = { (label: String) in elements.first { $0.accessibilityLabel == label }?.accessibilityFrame.minY ?? .infinity }
-            XCTAssertLessThan(y(IntegrationsWords.title), y("WHOOP"), "\(state)")
-            XCTAssertLessThan(y("WHOOP"), y(IntegrationsWords.noopTitle), "\(state)")
-            XCTAssertLessThan(y(IntegrationsWords.noopTitle), y(IntegrationsWords.fitbitTitle), "\(state)")
-            XCTAssertLessThan(y(IntegrationsWords.fitbitTitle), y(IntegrationsWords.appleTitle), "\(state)")
-            XCTAssertLessThan(y(IntegrationsWords.appleTitle), y(IntegrationsWords.noteTitle), "\(state)")
-            XCTAssertEqual(x("WHOOP"), x(IntegrationsWords.fitbitTitle), accuracy: 1, "one column, \(state)")
+            for (above, below) in zip(frames, frames.dropFirst()) { XCTAssertGreaterThan(below.minY, above.maxY, "\(state)") }
+            if let fold = DuoFoldAssertions.band(state) { XCTAssertTrue(frames.allSatisfy { $0.maxX <= fold.lowerBound }, "\(state)") }
+            // Every button names its source.
+            let labels = elements.compactMap(\.accessibilityLabel)
+            for name in names { XCTAssertTrue(labels.contains("Manage \(name)"), "\(name) in \(state)") }
         }
     }
 
-    /// Set up this iPhone open with its token shown grows the Apple card: it stays on the leading side, which scrolls
-    /// on its own, while the other cards fill the trailing side, so neither side is left empty beside the other.
-    func testAnOpenSetUpKeepsBothSidesFilled() async throws {
-        for bar: HorizontalEdge in [.trailing, .leading] {
-            let state = DuoState.innerLandscape(bar: bar)
-            let host = try await DuoHost(try page(Self.memberStatus, setupOpen: true, token: true), as: state)
-            defer { host.close() }
-            let elements = try await host.elements()
-            func frame(_ label: String) throws -> CGRect {
-                try XCTUnwrap(elements.first { $0.accessibilityLabel == label }?.accessibilityFrame, label)
-            }
-            let fold = try XCTUnwrap(DuoFoldAssertions.band(state))
-            let token = try frame("Token, shown only now"), apple = try frame(IntegrationsWords.appleTitle)
-            XCTAssertLessThan(token.maxX, fold.lowerBound, "the token with its card, \(state)")
-            XCTAssertLessThan(apple.maxX, fold.lowerBound, "\(state)")
-            for label in ["WHOOP", IntegrationsWords.fitbitTitle, IntegrationsWords.noteTitle] {
-                XCTAssertGreaterThan(try frame(label).minX, fold.upperBound, "\(label) on the trailing side, \(state)")
-            }
-            XCTAssertLessThan(try frame("WHOOP").minY, apple.maxY, "the trailing side starts beside the lead, \(state)")
-        }
-    }
-
-    /// The cells follow the status: a server that doesn't name WHOOP, NOOP or Fitbit moves nothing else; Apple Watch /
-    /// Health leads the open Duo's leading side, the rest go on the trailing side.
-    func testTheCellsHoldWhatTheStatusNames() throws {
-        let all = try IntegrationsTests.status(Self.memberStatus)
-        XCTAssertEqual(IntegrationsCell.cells(all).map(\.rawValue), ["whoop", "noop", "fitbit", "apple", "note"])
-        XCTAssertEqual(IntegrationsCell.trailing(all).map(\.rawValue), ["whoop", "noop", "fitbit", "note"])
-        let owner = try IntegrationsTests.status(Self.ownerStatus)
-        XCTAssertEqual(IntegrationsCell.trailing(owner).map(\.rawValue), ["whoop", "fitbit", "note", "demo"])
-        let older = try IntegrationsTests.status(#"{"hosted":true,"apple":{"lastSync":null}}"#)
-        XCTAssertEqual(IntegrationsCell.cells(older).map(\.rawValue), ["apple", "note"])
+    /// A server that doesn't name WHOOP, NOOP or Fitbit has no row for them; Apple Health always has one.
+    func testOnlyTheSourcesTheStatusNames() async throws {
+        let host = try await DuoHost(try page(#"{"hosted":true,"apple":{"lastSync":null}}"#), as: .outer)
+        defer { host.close() }
+        let labels = try await host.elements().compactMap(\.accessibilityLabel)
+        XCTAssertTrue(labels.contains("Set up Apple Health"))
+        for name in ["WHOOP", IntegrationsWords.noopTitle, IntegrationsWords.fitbitTitle] { XCTAssertFalse(labels.contains(name), name) }
     }
 
     /// A server without accounts has no Set up this iPhone.
     func testNoPhoneSetUpWithoutAccounts() async throws {
-        let host = try await DuoHost(try page(Self.ownerStatus, authMode: "open"), as: .outer)
-        defer { host.close() }
-        let labels = try await host.elements().compactMap(\.accessibilityLabel)
-        XCTAssertFalse(labels.contains(IntegrationsWords.setUpPhone))
-        XCTAssertTrue(labels.contains("Demo data"))
+        for (authMode, shows) in [("open", false), ("required", true)] {
+            let host = try await DuoHost(try appleSheet(Self.ownerStatus, token: false, authMode: authMode), as: .outer)
+            defer { host.close() }
+            let labels = try await host.elements().compactMap(\.accessibilityLabel)
+            XCTAssertEqual(labels.contains(IntegrationsWords.setUpPhone), shows, authMode)
+            XCTAssertEqual(labels.contains(IntegrationsWords.appleOpenServer), !shows, authMode)
+        }
+    }
+
+    /// Every sheet fits a phone at every size, nothing off its side.
+    func testEverySheetDraws() async throws {
+        for (json, sources) in [(Self.memberStatus, [IntegrationsModel.Source.whoop, .apple, .noop, .fitbit]), (Self.ownerStatus, [.whoopSetup, .apple, .fitbit])] {
+            for source in sources {
+                for size: DynamicTypeSize in [.large, .accessibility3] {
+                    let host = try await DuoHost(SourceSheet(source: source, model: IntegrationsModel()).environment(try dashboard(json)), as: .outer, typeSize: size)
+                    defer { host.close() }
+                    let elements = try await host.elements()
+                    XCTAssertGreaterThan(elements.count, 3, "\(source)")
+                    for e in elements { XCTAssertLessThanOrEqual(e.accessibilityFrame.maxX, host.window.bounds.maxX + 0.5, "\(source): \(e.accessibilityLabel ?? "")") }
+                }
+            }
+        }
     }
 }

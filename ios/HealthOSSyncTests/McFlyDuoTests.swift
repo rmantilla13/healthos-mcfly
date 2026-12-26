@@ -122,17 +122,17 @@ final class McFlyDuoTests: XCTestCase {
         XCTAssertLessThanOrEqual(question.accessibilityFrame.maxX, fold.lowerBound, "the composer keeps to the leading side")
         let chart = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Sleep this week" })
         XCTAssertGreaterThanOrEqual(chart.accessibilityFrame.minX, fold.upperBound, "the chart is beside the conversation")
-        XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Chart: Sleep this week, beside the conversation" })
+        XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Sleep this week, beside the conversation" })
         // The comparison and the sports go two to a row, side by side on the trailing side.
-        let compare = try XCTUnwrap(elements.first { $0.accessibilityLabel == "This month" })
-        let sport = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Running" })
+        let compare = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Steps a day" })
+        let sport = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Workouts this month" })
         XCTAssertEqual(compare.accessibilityFrame.minY, sport.accessibilityFrame.minY, accuracy: 40, "one row")
         XCTAssertLessThan(compare.accessibilityFrame.maxX, sport.accessibilityFrame.minX, "two columns")
 
         try await host.set(.innerLandscape(), typeSize: .accessibility3)
         elements = try await host.elements()
-        let compareAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "This month" })
-        let sportAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Running" })
+        let compareAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Steps a day" })
+        let sportAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Workouts this month" })
         XCTAssertGreaterThan(sportAX.accessibilityFrame.minY, compareAX.accessibilityFrame.maxY, "one column at AX3")
 
         try await host.set(.innerLandscape(), typeSize: .large)

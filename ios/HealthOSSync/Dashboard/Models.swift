@@ -831,6 +831,7 @@ struct ServerStatus: Codable {
         struct Import: Codable {
             let importedAt: String
             let records: Double?
+            let days: Double?
             let firstDate: String?
             let lastDate: String?
         }
