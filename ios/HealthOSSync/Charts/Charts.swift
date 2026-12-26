@@ -9,7 +9,7 @@ import SwiftUI
 typealias TickFormat = (Double, Double) -> String
 
 /// The axes as plain values with a builder: AxisContent itself can't be conformed to.
-@MainActor private struct DayAxis {
+@MainActor struct DayAxis {
     let from: String
     let span: Int
     let width: CGFloat

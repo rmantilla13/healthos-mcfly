@@ -114,16 +114,4 @@ extension APIClient {
 extension Dashboard {
     /// The last `days` days of check-ins (Home's card reads 1); nil from a server without the journal, so hide it.
     func journal(days: Int = 90) async throws -> JournalData? { try await fetch { try await $0.journal(days: days) } }
-
-    func addJournal(text: String, mood: Mood?, date: String? = nil, time: String? = nil) async throws -> JournalEntry {
-        try await fetch { try await $0.addJournal(text: text, mood: mood, date: date, time: time) }
-    }
-
-    func updateJournal(id: String, text: String? = nil, mood: Mood?? = nil, date: String? = nil, time: String? = nil) async throws -> JournalEntry {
-        try await fetch { try await $0.updateJournal(id: id, text: text, mood: mood, date: date, time: time) }
-    }
-
-    func deleteJournal(id: String) async throws { try await fetch { try await $0.deleteJournal(id: id) } }
-
-    func deleteAllJournal() async throws { try await fetch { try await $0.deleteAllJournal() } }
 }
