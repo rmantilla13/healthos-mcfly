@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { cardShown } from '../shared/cards.ts';
-import type { Page, Settings, Units } from '../shared/types.ts';
+import type { FoodEntry, Page, Settings, Units } from '../shared/types.ts';
 
 // ---------- API ----------
 
@@ -47,8 +47,12 @@ export async function signOut() {
   window.location.reload();
 }
 
-/** Tell every view to refetch (after an import, sync or settings change). */
-export const notifyDataChanged = () => window.dispatchEvent(new Event('healthos:data'));
+/** Tell every view to refetch (after an import, sync or settings change): those on screen now, the others when they're next opened. */
+export function notifyDataChanged() {
+  changes += 1;
+  for (const c of cache.values()) c.at = 0;
+  window.dispatchEvent(new Event('healthos:data'));
+}
 
 // ---------- loaded data and background freshness ----------
 // Views keep what they've loaded, in memory and keyed by path, so switching pages shows it at once without
@@ -57,14 +61,18 @@ export const notifyDataChanged = () => window.dispatchEvent(new Event('healthos:
 
 type Cached = { data: unknown; version: string | null | undefined; at: number; day: string };
 const cache = new Map<string, Cached>();
+/** Counts the changes made here. An answer asked for before the last one may be out of date, so it isn't kept. */
+let changes = 0;
 /** The last /api/version seen; undefined until the first check (or on a server without it). */
 let dataVersion: string | null | undefined;
 /** Loaded data is reused for at most this long, even when nothing changed. */
 const MAX_AGE_MS = 5 * 60_000;
-const localDay = () => new Date().toLocaleDateString('en-CA');
+/** Today by this browser's clock, as YYYY-MM-DD. */
+export const localDay = () => new Date().toLocaleDateString('en-CA');
 
 /** Forget everything loaded (signing out, or another person signing in on this tab). */
 export function clearLoadedData() {
+  changes += 1;
   cache.clear();
   dataVersion = undefined;
 }
@@ -138,6 +146,9 @@ export function useApi<T>(path: string | null) {
     return () => window.removeEventListener('healthos:data', bump);
   }, []);
 
+  // Another path: the last one's failure isn't its.
+  useEffect(() => setError(undefined), [path]);
+
   useEffect(() => {
     if (!path) return;
     const hit = cache.get(path);
@@ -150,11 +161,12 @@ export function useApi<T>(path: string | null) {
       return;
     }
     let alive = true;
+    const asked = changes;
     setLoading(true);
     setCurrentFor(null);
     getJson<T>(path)
       .then((d) => {
-        cache.set(path, { data: d, version: dataVersion, at: Date.now(), day: localDay() });
+        if (asked === changes) cache.set(path, { data: d, version: dataVersion, at: Date.now(), day: localDay() });
         if (alive) {
           setData(d);
           setError(undefined);
@@ -183,10 +195,36 @@ function readRoute() {
   return { page, params: new URLSearchParams(q ?? '') };
 }
 
+const address = () => location.hash || '#/';
+let held: { ask: () => void; here: string; entry?: string } | null = null;
+/**
+ * While something here isn't saved, a new address (the browser's Back, a swipe, Search) calls `ask` and the page stays.
+ * What this returns lets go. When what was held has closed, the page goes on to the address asked for meanwhile, if
+ * there was one; when it's still open (its save failed), the page stays.
+ */
+export function holdPage(ask: () => void) {
+  const mine = { ask, here: address(), entry: window.navigation?.currentEntry?.key };
+  held = mine;
+  return (closed: boolean) => {
+    if (!closed) stayHere();
+    if (held === mine) held = null;
+    if (closed && address() !== mine.here) window.dispatchEvent(new Event('hashchange'));
+  };
+}
+/** They chose to stay: back to this page's own entry in the history, so Back doesn't lead to the one they turned down. */
+export function stayHere() {
+  if (!held || address() === held.here) return;
+  if (held.entry) window.navigation.traverseTo(held.entry).finished?.catch(() => {});
+  else history.pushState(null, '', held.here);
+}
+
 export function useRoute() {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const on = () => setRoute(readRoute());
+    const on = () => {
+      if (!held) setRoute(readRoute());
+      else if (address() !== held.here) held.ask();
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -197,7 +235,7 @@ export const href = (page: Page) => `#/${page === 'home' ? '' : page}`;
 
 /** An invite or password-reset link (#/invite/<token>, #/reset/<token>). The token stays in the fragment,
  * so it never reaches a server log. */
-export function readAccountLink(): { kind: 'invite' | 'reset'; token: string } | null {
+function readAccountLink(): { kind: 'invite' | 'reset'; token: string } | null {
   const m = /^#\/(invite|reset)\/([A-Za-z0-9_-]{8,})$/.exec(location.hash);
   return m ? { kind: m[1] as 'invite' | 'reset', token: m[2] } : null;
 }
@@ -219,12 +257,18 @@ export async function copyText(text: string) {
 
 // ---------- units & formatting ----------
 
+/** An amount as typed: "1.5", "1,5", or "1,200" with a comma at its thousands. 0 for nothing, NaN when it isn't one. */
+export function typedNumber(text: string) {
+  const t = text.trim();
+  return Number(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t) ? t.replaceAll(',', '') : t.replace(',', '.'));
+}
+
 export const UnitsContext = createContext<Units>('metric');
 export const useUnits = () => useContext(UnitsContext);
 
 /** The cards this person hid, and the optional ones they turned on (shared/cards.ts). */
 export type CardLists = { hidden: string[]; shown: string[] };
-/** The person's card lists (Home → Edit widgets, or Profile → Cards); null until their settings have loaded. */
+/** The person's card lists (from Home, or in Profile under What shows); null until their settings have loaded. */
 export const CardListsContext = createContext<CardLists | null>({ hidden: [], shown: [] });
 /**
  * Whether a card shows: an optional one once turned on, any other unless hidden (cardShown). None until the settings
@@ -252,12 +296,22 @@ export const mass = (kg: number, u: Units) => (u === 'imperial' ? { value: kg / 
 export const distance = (m: number, u: Units) => (u === 'imperial' ? { value: m / 1609.344, unit: 'mi' } : { value: m / 1000, unit: 'km' });
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
-export function fmtDate(date: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) {
+/** The year, for a date that would be taken for a nearer one without it: "Dec 22" a year on reads as two days ago. */
+const yearOf = (date: string) => (Number(date.slice(0, 4)) === new Date().getFullYear() || Math.abs(Date.parse(date) - Date.now()) < 180 * 86_400_000 ? undefined : 'numeric');
+/** "Dec 23", unless told otherwise. */
+export function fmtDate(date: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: yearOf(date) }) {
   const key = JSON.stringify(opts);
   let f = dateFormats.get(key);
   if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...opts })));
   return f.format(new Date(`${date}T00:00:00Z`));
 }
+
+/** "Dec 23, 2026", for something that's kept. */
+export const fullDate = (d: string) => fmtDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
+/** "Wed, Dec 23". */
+export const longDate = (d: string) => fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric', year: yearOf(d) });
+/** A day in a table: with its year over a long range, else with its weekday, so a phone has room for the rest. */
+export const tableDate = (d: string, long: boolean) => (long ? fullDate(d) : fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }));
 
 export function daysBetween(a: string, b: string) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -275,9 +329,14 @@ export function shiftDate(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+/** "17:57" the way the reader's own clock writes it: "5:57 PM" in the US. */
+export function clockTime(time: string) {
+  const at = Date.parse(`2000-01-01T${time}:00Z`);
+  return Number.isNaN(at) ? time : clockFormat.format(at);
+}
 /** Wall-clock time as recorded (the ISO strings carry the wearer's own offset). */
-export const clock = (iso: string) => iso.slice(11, 16);
-export const minutesOfDay = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+export const clock = (iso: string) => clockTime(iso.slice(11, 16));
 
 /** "1h 05m" or "45m": whole minutes first, so 59.6 reads 1h 00m, never 60m or 1h 60m. */
 export function duration(minutes: number) {
@@ -290,3 +349,6 @@ export function duration(minutes: number) {
 export function hoursMinutes(hours: number) {
   return duration(hours * 60);
 }
+
+/** Only water, so it's listed under Water. Never so for someone who hid the amounts: nothing says what it is. */
+export const isWater = (e: FoodEntry) => e.values.water_ml !== undefined && Object.keys(e.values).length === 1;

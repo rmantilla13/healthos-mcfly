@@ -353,5 +353,7 @@ export async function patterns(scope: Scope, hosted: boolean): Promise<Patterns>
     ]),
   ]);
   const ctx: Ctx = { settings, demo, today, daily, workouts: mergeWorkouts(workouts), sleepStarts: [] };
-  return { start, end, patterns: findPatterns(ctx, new Set(mindful.map((r) => r.date)), start, end).slice(0, MAX_PATTERNS) };
+  // The caffeine one quotes an amount ("200+ mg"), so it's not for someone who chose to see none.
+  const found = findPatterns(ctx, new Set(mindful.map((r) => r.date)), start, end).filter((p) => p.id !== 'caffeine_sleep' || settings.nutritionNumbers !== 'none');
+  return { start, end, patterns: found.slice(0, MAX_PATTERNS) };
 }

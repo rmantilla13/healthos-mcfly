@@ -289,5 +289,3 @@ export async function processPhoto(file: File, onStep: (step: string) => void = 
     pose.close();
   }
 }
-
-export const isPhotoError = (e: unknown): e is Error => e instanceof PhotoError;

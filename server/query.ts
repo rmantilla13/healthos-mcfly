@@ -365,15 +365,16 @@ export function mergeWorkouts(list: Workout[]): Workout[] {
   return out.sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
 }
 
-export async function trends(scope: Scope, hosted: boolean, metrics: string[], days: number, asOfParam?: string): Promise<Trends> {
+/** `usual`: each point also carries the person's usual range that day. */
+export async function trends(scope: Scope, hosted: boolean, metrics: string[], days: number, asOfParam?: string, usual = false): Promise<Trends> {
   const { demo, today } = await requestContext(scope, hosted);
   const asOf = asOfParam ?? today;
   const from = addDays(asOf, -(days - 1));
   // A night's stages follow its sleep_hours decision (FOLLOWS), so that's read too even when not asked for:
   // without it, deep sleep alone would come from one device where the dashboard averages the two.
   const load = [...new Set([...metrics, ...metrics.flatMap((m) => (FOLLOWS[m] ? [FOLLOWS[m]] : []))])];
-  const daily = await loadDaily(scope, demo, from, asOf, load);
-  return Object.fromEntries(metrics.map((m) => [m, series({ daily, demo }, m, from, asOf)]));
+  const ctx = { daily: await loadDaily(scope, demo, usual ? addDays(from, -30) : from, asOf, load), demo };
+  return Object.fromEntries(metrics.map((m) => [m, usual ? withUsual(ctx, m, series(ctx, m, from, asOf)) : series(ctx, m, from, asOf)]));
 }
 
 export async function workouts(scope: Scope, hosted: boolean, days: number, asOfParam?: string): Promise<Workout[]> {
@@ -392,20 +393,37 @@ export function sd(xs: number[]) {
   return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
 }
 
+/** The usual band's least width either side, so a very steady month doesn't make an ordinary day unusual. Anything else: 5% of its mean. */
+const MIN_SPREAD: Record<string, number> = { resting_hr: 2, resp_rate: 0.5, spo2: 1, body_temp: 0.3, wrist_temp: 0.3, skin_temp: 0.3, sleep_hours: 0.5, recovery: 5 };
+
 /**
  * The person's usual for a reading: the mean of the 30 days before it (from its own device, for OWN_BASELINE
  * metrics) and the band around it, one standard deviation but at least `minSpread`. Needs a week of history.
  */
-function usualBand(ctx: Ctx, metric: string, l: Latest, minSpread: number) {
+function usualBand(ctx: Snapshot, metric: string, l: Latest, minSpread = MIN_SPREAD[metric]) {
   const own = OWN_BASELINE.has(metric) ? fromSource(ctx, metric, l.source) : ctx;
   const history = series(own, metric, addDays(l.date, -30), addDays(l.date, -1)).map((p) => p.value);
   const m = mean(history);
   if (m === null || history.length < 7) return null;
-  return { mean: m, band: Math.max(sd(history) ?? 0, minSpread) };
+  return { mean: m, band: Math.max(sd(history) ?? 0, minSpread ?? Math.abs(m) * 0.05) };
+}
+
+/** How many usual bands out a reading has to be before a whole page says so: the family board's rule, and the dashboard's. At one band, most mornings had something "unusual". */
+export const CLEAR_BAND = 1.5;
+
+/** The most some readings can be. */
+const MOST: Record<string, number> = { spo2: 100, recovery: 100, sleep_performance: 100, sleep_efficiency: 100, sleep_consistency: 100, strain: 21 };
+
+/** Nobody's usual goes past what can be measured: -2,000 steps, or 104%. */
+function withUsual(ctx: Snapshot, metric: string, points: Point[]): Point[] {
+  return points.map((p) => {
+    const u = usualBand(ctx, metric, { ...p, source: valueOn(ctx, metric, p.date)!.source });
+    return u ? { ...p, low: Math.max(0, u.mean - CLEAR_BAND * u.band), high: Math.min(MOST[metric] ?? Infinity, u.mean + CLEAR_BAND * u.band) } : p;
+  });
 }
 
 /** Compare a value with the 30 days before it (from its own device, for OWN_BASELINE metrics). Needs a week of history to say anything. */
-export function rangeStatus(ctx: Ctx, metric: string, l: Latest | null, minSpread: number): RangeStatus | null {
+export function rangeStatus(ctx: Ctx, metric: string, l: Latest | null, minSpread?: number): RangeStatus | null {
   const u = l && usualBand(ctx, metric, l, minSpread);
   if (!l || !u) return null;
   if (l.value > u.mean + u.band) return 'high';
@@ -414,7 +432,7 @@ export function rangeStatus(ctx: Ctx, metric: string, l: Latest | null, minSprea
 }
 
 /** Status and level of a vital: normal inside the usual band (as the status), unusual beyond it, off beyond twice it. */
-export function vitalRange(ctx: Ctx, metric: string, l: Latest | null, minSpread: number): Pick<Vital, 'status' | 'level'> {
+export function vitalRange(ctx: Ctx, metric: string, l: Latest | null, minSpread?: number): Pick<Vital, 'status' | 'level'> {
   const u = l && usualBand(ctx, metric, l, minSpread);
   if (!l || !u) return { status: null, level: null };
   const status = l.value > u.mean + u.band ? 'high' : l.value < u.mean - u.band ? 'low' : 'normal';
@@ -471,10 +489,10 @@ export async function summary(scope: Scope, hosted: boolean, asOfParam?: string)
 
   const spo2Latest = latest(ctx, 'spo2', asOf);
   const vitals: Summary['vitals'] = {
-    heart: { label: 'Resting heart', latest: heart, ...vitalRange(ctx, 'resting_hr', heart, 2) } satisfies Vital,
-    breathing: { label: 'Breathing', latest: breathing, ...vitalRange(ctx, 'resp_rate', breathing, 0.5) },
-    temp: { label: tempLabel, latest: temp.latest, ...vitalRange(ctx, temp.metric, temp.latest, 0.3) },
-    spo2: { label: 'Blood oxygen', latest: spo2Latest, ...vitalRange(ctx, 'spo2', spo2Latest, 1) },
+    heart: { label: 'Resting heart', latest: heart, ...vitalRange(ctx, 'resting_hr', heart) } satisfies Vital,
+    breathing: { label: 'Breathing', latest: breathing, ...vitalRange(ctx, 'resp_rate', breathing) },
+    temp: { label: tempLabel, latest: temp.latest, ...vitalRange(ctx, temp.metric, temp.latest) },
+    spo2: { label: 'Blood oxygen', latest: spo2Latest, ...vitalRange(ctx, 'spo2', spo2Latest) },
   };
 
   // Readiness: WHOOP recovery when there is one, else Apple's cardio fitness (VO2 max).
@@ -491,7 +509,7 @@ export async function summary(scope: Scope, hosted: boolean, asOfParam?: string)
     }
   }
 
-  const spo2 = { latest: spo2Latest, series: series(ctx, 'spo2', addDays(asOf, -29), asOf), status: rangeStatus(ctx, 'spo2', spo2Latest, 1) };
+  const spo2 = { latest: spo2Latest, series: series(ctx, 'spo2', addDays(asOf, -29), asOf), status: rangeStatus(ctx, 'spo2', spo2Latest) };
 
   const hrvPick = pickMetric(ctx, ['hrv_rmssd', 'hrv_sdnn'], asOf);
   const hrvSeries = series(ctx, hrvPick.metric, addDays(asOf, -20), asOf);
@@ -612,8 +630,11 @@ function weekSummary(ctx: Ctx, asOf: string): WeekSummary {
     return { avg: windowMean(s, start, asOf), prev: windowMean(s, prevStart, prevEnd) };
   };
 
+  // Today's steps aren't all in yet: they count for the goal once they reach it, and never towards an average.
+  const lastWhole = asOf === ctx.today ? addDays(asOf, -1) : asOf;
   const steps = series(ctx, 'steps', prevStart, asOf);
-  const thisWeekSteps = steps.filter((p) => p.date >= start);
+  const reached = (p: Point) => p.value >= ctx.settings.stepGoal;
+  const stepDays = steps.filter((p) => p.date >= start && (p.date <= lastWhole || reached(p)));
 
   // Apple Health and WHOOP often log the same session; count one when two start within 10 minutes.
   const sessions = ctx.workouts.filter((w) => w.date >= start && w.date <= asOf).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
@@ -628,10 +649,10 @@ function weekSummary(ctx: Ctx, asOf: string): WeekSummary {
     days: dow + 1,
     sleep: pair('sleep_hours'),
     steps: {
-      avg: windowMean(steps, start, asOf),
-      prev: windowMean(steps, prevStart, prevEnd),
-      goalDays: thisWeekSteps.filter((p) => p.value >= ctx.settings.stepGoal).length,
-      daysWithData: thisWeekSteps.length,
+      avg: windowMean(steps, start, lastWhole),
+      prev: windowMean(steps, prevStart, addDays(lastWhole, -7)),
+      goalDays: stepDays.filter(reached).length,
+      daysWithData: stepDays.length,
     },
     workouts: { count: counted.length, minutes: counted.reduce((a, w) => a + Number(w.duration_min), 0) },
     hrv: pair(pickMetric(ctx, ['hrv_rmssd', 'hrv_sdnn'], asOf).metric),
@@ -699,7 +720,7 @@ function insights(ctx: Ctx, end: string): Insight[] {
       out.push({
         id: 'hrv',
         icon: pct > 0 ? 'trend-up' : 'trend-down',
-        text: pct > 0 ? `HRV is up ${Math.round(pct * 100)}% in the last 7 days` : `HRV is down ${Math.round(-pct * 100)}% in the last 7 days`,
+        text: `Heart rate variability is ${pct > 0 ? 'up' : 'down'} ${Math.round(Math.abs(pct) * 100)}% in the last 7 days`,
         date: end,
         page: 'vitals',
         weight: Math.abs(pct) * 3,
@@ -747,23 +768,27 @@ function insights(ctx: Ctx, end: string): Insight[] {
     });
     const spread = sd(mins) ?? 0;
     const avg = mean(mins)!;
-    const avgClock = (Math.round(avg) + 18 * 60) % (24 * 60);
-    const clock = `${String(Math.floor(avgClock / 60)).padStart(2, '0')}:${String(avgClock % 60).padStart(2, '0')}`;
+    const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format((Math.round(avg) + 18 * 60) * 60_000);
     out.push(
       spread > 40
-        ? { id: 'bedtime', icon: 'sun', text: `Bedtime varies by ±${Math.round(spread)} min; try a steadier ${clock}`, date: end, page: 'sleep', weight: spread / 90 }
-        : { id: 'bedtime', icon: 'moon', text: `Consistent bedtime around ${clock}`, date: end, page: 'sleep', weight: 0.2 },
+        ? { id: 'bedtime', icon: 'sun', text: `Bedtime varies by ±${Math.round(spread)} min over the last two weeks; try a steadier ${clock}`, date: end, page: 'sleep', weight: spread / 90 }
+        : { id: 'bedtime', icon: 'moon', text: `Consistent bedtime around ${clock} over the last two weeks`, date: end, page: 'sleep', weight: 0.2 },
     );
   }
 
-  const steps = series(ctx, 'steps', addDays(end, -6), end);
+  /** Of a week, the days that have a reading. */
+  const daysRead = (n: number) => (n === 7 ? 'the last 7 days' : `the ${n} days with a reading in the last week`);
+
+  // Seven days that are over: today's count is still growing.
+  const lastWhole = end === ctx.today ? addDays(end, -1) : end;
+  const steps = series(ctx, 'steps', addDays(lastWhole, -6), lastWhole);
   if (steps.length >= 4) {
     const hit = steps.filter((p) => p.value >= ctx.settings.stepGoal).length;
     const avgSteps = Math.round(mean(steps.map((p) => p.value))! / 100) * 100;
     out.push({
       id: 'steps',
       icon: 'steps',
-      text: hit > 0 ? `Step goal reached ${hit} of the last ${steps.length} days` : `Averaging ${avgSteps.toLocaleString('en-US')} steps a day over the last 7 days`,
+      text: hit > 0 ? `Step goal reached ${hit} of ${daysRead(steps.length)}` : `Averaging ${avgSteps.toLocaleString('en-US')} steps a day over the last 7 days`,
       date: end,
       page: 'activity',
       weight: 0.3,
@@ -773,7 +798,7 @@ function insights(ctx: Ctx, end: string): Insight[] {
   const rec = series(ctx, 'recovery', addDays(end, -6), end);
   if (rec.length >= 4) {
     const green = rec.filter((p) => p.value >= 67).length;
-    if (green >= 3) out.push({ id: 'recovery', icon: 'shield', text: `${green} green recoveries in the last ${rec.length} days`, date: end, page: 'vitals', weight: green / 7 });
+    if (green >= 3) out.push({ id: 'recovery', icon: 'shield', text: `Recovery was 67% or higher on ${green} of ${daysRead(rec.length)}`, date: end, page: 'vitals', weight: green / 7 });
   }
 
   return out

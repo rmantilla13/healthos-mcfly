@@ -1,0 +1,17 @@
+/* The Family board, layout only: a person's words beside their numbers, and above them where there's less room. */
+.family .avatar { width: 44px; height: 44px; font-size: var(--text); }
+.family h2 > * { margin-right: 4px; }
+.family h2 > .chip { vertical-align: 2px; }
+.family dl { display: grid; flex: 0 0 58%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+
+/* A reading's words beside its chart. */
+.family-lane { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 4px 24px; }
+
+@media (max-width: 67.5em) {
+  .family dl { order: 1; flex-basis: 100%; }
+}
+@media (max-width: 51.25em) {
+  .family dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .family dl > :empty { display: none; }
+  .family-lane { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,60 +1,41 @@
-// Sign-in, joining with an invite code, and the page an invite or reset link opens. They share onboarding's frame
-// (WelcomeShell), so a new member's way in reads as one flow: invite code → Create your account → the three steps of
-// "Make this space yours" (Onboarding.tsx) → their dashboard.
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '../components/Icon.tsx';
-import { WelcomeFoot, WelcomeShell } from '../components/WelcomeShell.tsx';
-import '../styles/onboarding.css';
+// Sign-in, joining with an invite code, and the page an invite or reset link opens. They share the first-run steps'
+// frame (WelcomeShell), so a new member's way in reads as one flow: invite code, Create your account, the three steps
+// (Onboarding.tsx), their dashboard.
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { WelcomeShell } from '../components/WelcomeShell.tsx';
+import { Field, Problem, useAction } from '../ui/ui.tsx';
 
 const MIN_PASSWORD = 10;
+const OFFLINE = "Couldn't reach healthOS. Check your connection and try again.";
 
+/** Not sendJson: there, a 401 (a wrong password here) sends the person back to sign-in. */
 async function post(path: string, body: unknown) {
   const res = await fetch(`/api${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-HealthOS': '1' },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error(OFFLINE);
   });
   const json = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(json.error ?? 'Something went wrong. Try again.');
   return json;
 }
 
-/** The sign-in card: an eyebrow and a title over the form, in the welcome frame. */
-function Shell({
-  eyebrow,
-  title,
-  lede,
-  children,
-  onSubmit,
-}: {
-  eyebrow?: string;
-  title?: string;
-  lede?: ReactNode;
-  children?: ReactNode;
-  onSubmit?: (e: FormEvent) => void;
-}) {
+/** One form in the welcome frame, under its title, which is the window's too: a session that ended leaves another page's name there. */
+function Card({ title, lede, children, onSubmit }: { title: string; lede?: ReactNode; children?: ReactNode; onSubmit?: (e: FormEvent) => void }) {
+  const id = useId();
+  useEffect(() => void (document.title = title.endsWith('healthOS') ? title : `${title} | healthOS`), [title]);
   return (
-    <WelcomeShell main>
-      <form className="card onb-card onb-card-narrow" onSubmit={onSubmit ?? ((e) => e.preventDefault())} aria-labelledby={title ? 'onb-title' : undefined}>
-        {title && (
-          <div className="onb-head">
-            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-            <h1 id="onb-title">{title}</h1>
-            {lede && <p className="onb-lede">{lede}</p>}
-          </div>
-        )}
-        {children}
-      </form>
-    </WelcomeShell>
-  );
-}
-
-function ErrorNote({ error }: { error: string | null }) {
-  if (!error) return null;
-  return (
-    <p className="note-bad" role="alert">
-      <Icon name="alert" size={15} /> {error}
-    </p>
+    <main>
+      <WelcomeShell>
+        <form className="panel sign-in" onSubmit={onSubmit ?? ((e) => e.preventDefault())} aria-labelledby={id}>
+          <h1 id={id}>{title}</h1>
+          {lede && <p className="quiet">{lede}</p>}
+          {children}
+        </form>
+      </WelcomeShell>
+    </main>
   );
 }
 
@@ -68,99 +49,79 @@ const cleanCode = (raw: string) => {
 export function Login({ misconfigured, setup, onSignedIn }: { misconfigured: boolean; setup: boolean; onSignedIn: () => void }) {
   const [mode, setMode] = useState<'signin' | 'code'>('signin');
   const [code, setCode] = useState('');
+  const [notCode, setNotCode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction();
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
+    void run(async () => {
       await post('/auth/login', { email, password });
       setPassword('');
       onSignedIn();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
-  if (misconfigured) {
-    return (
-      // Anyone can land here, before we know who they are. The fix (scripts/setup-vercel.sh) is in the server logs.
-      <Shell eyebrow="Welcome" title="Sign in to healthOS" lede="Sign-in isn't available right now. Please try again later." />
-    );
-  }
+  // Anyone can land here, before we know who they are. The fix (scripts/setup-vercel.sh) is in the server logs.
+  if (misconfigured) return <Card title="Sign in to healthOS" lede="Sign-in isn't available right now. Please try again later." />;
 
   if (mode === 'code') {
     return (
       // Keyed apart from the sign-in form, so its field mounts afresh and takes the focus.
-      <Shell
+      <Card
         key="code"
-        eyebrow="Join healthOS"
         title="Join with an invite code"
         lede="Enter the code the admin gave you, like ABCD-EFGH."
         onSubmit={(e) => {
           e.preventDefault();
-          const c = cleanCode(code);
-          if (c) location.hash = `#/invite/${c}`;
+          const clean = cleanCode(code);
+          const whole = /^[A-Z2-9]{8}$/.test(clean);
+          setNotCode(!whole);
+          if (whole) location.hash = `#/invite/${clean}`;
         }}
       >
-        <label className="onb-field">
-          <span>Invite code</span>
+        <Field label="Invite code" error={notCode && "That isn't a whole code. It has eight letters and numbers, like ABCD-EFGH."}>
           <input autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
-        </label>
-        <WelcomeFoot
-          start={
-            <button type="button" className="onb-back" onClick={() => setMode('signin')}>
-              <span aria-hidden="true">←</span> Back to sign-in
-            </button>
-          }
-        >
-          <button className="btn btn-primary onb-next" type="submit" disabled={!cleanCode(code)}>
-            Continue <Icon name="arrow-up-right" size={14} />
+        </Field>
+        <div className="line">
+          <button className="btn btn-primary" type="submit" disabled={!cleanCode(code)}>
+            Continue
           </button>
-        </WelcomeFoot>
-      </Shell>
+          <button type="button" className="btn btn-plain" onClick={() => setMode('signin')}>
+            Back to sign-in
+          </button>
+        </div>
+      </Card>
     );
   }
 
   return (
-    <Shell
+    <Card
       key="signin"
-      eyebrow={setup ? 'Welcome' : 'Welcome back'}
       title={setup ? 'Create your admin account' : 'Sign in to healthOS'}
-      lede={setup ? 'First sign-in: enter your email and the password you set with the setup script. This creates your admin account.' : undefined}
+      lede={setup && 'First sign-in: enter your email and the password you set with the setup script. This creates your admin account.'}
       onSubmit={submit}
     >
-      <label className="onb-field">
-        <span>Email</span>
+      <Field label="Email">
         <input type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <label className="onb-field">
-        <span>Password</span>
+      </Field>
+      <Field label="Password">
         <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      <ErrorNote error={error} />
-      <WelcomeFoot
-        start={
-          !setup && (
-            <button type="button" className="onb-back" onClick={() => setMode('code')}>
-              Have an invite code?
-            </button>
-          )
-        }
-      >
-        <button className="btn btn-primary onb-next" type="submit" disabled={busy || !email || !password}>
+      </Field>
+      <Problem>{error}</Problem>
+      <div className="line">
+        <button className="btn btn-primary" type="submit" disabled={busy || !email || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
-          {!busy && <Icon name="arrow-up-right" size={14} />}
         </button>
-      </WelcomeFoot>
-      {!setup && <p className="onb-note">Forgot your password? Ask the admin for a reset link.</p>}
-    </Shell>
+        {!setup && (
+          <button type="button" className="btn btn-plain" onClick={() => setMode('code')}>
+            Have an invite code?
+          </button>
+        )}
+      </div>
+      {!setup && <p className="hint">Forgot your password? Ask the admin for a reset link.</p>}
+    </Card>
   );
 }
 
@@ -171,8 +132,8 @@ export function AccountLinkPage({ kind, token, onDone }: { kind: 'invite' | 'res
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const { busy, error, run } = useAction();
 
   useEffect(() => {
     post('/auth/link', { token })
@@ -185,57 +146,40 @@ export function AccountLinkPage({ kind, token, onDone }: { kind: 'invite' | 'res
       .catch((err: Error) => setCheck({ state: 'bad', error: err.message }));
   }, [kind, token]);
 
-  const tooShort = password.length > 0 && password.length < MIN_PASSWORD;
-  const mismatch = confirm.length > 0 && confirm !== password;
+  const tooShort = password.length < MIN_PASSWORD;
+  const mismatch = confirm !== password;
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    if (password.length < MIN_PASSWORD || password !== confirm) return;
-    setBusy(true);
-    setError(null);
-    try {
+    setTried(true);
+    if (tooShort || mismatch) return;
+    void run(async () => {
       if (kind === 'invite') await post('/auth/invite', { token, email, name, password });
       else await post('/auth/reset', { token, password });
       onDone();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
-  const leave = () => {
-    location.hash = '#/';
-  };
-  const eyebrow = kind === 'invite' ? 'Join healthOS' : 'Reset your password';
+  const title = kind === 'invite' ? 'Create your account' : 'Choose a new password';
 
-  if (check.state === 'checking') {
-    return (
-      <Shell>
-        <p className="onb-lede" role="status">
-          Checking your link…
-        </p>
-      </Shell>
-    );
-  }
+  if (check.state === 'checking') return <Card title={title} lede={<span role="status">Checking your link…</span>} />;
   if (check.state === 'bad') {
+    // Without a connection nothing is known about the link: look again rather than ask for a new one.
+    const offline = check.error === OFFLINE;
     return (
-      <Shell eyebrow={eyebrow} title={kind === 'invite' ? 'Create your account' : 'Choose a new password'}>
-        <ErrorNote error={check.error} />
-        <p className="onb-note">Ask the admin for a new link.</p>
-        <WelcomeFoot>
-          <button type="button" className="btn btn-primary onb-next" onClick={leave}>
-            Go to sign-in
-          </button>
-        </WelcomeFoot>
-      </Shell>
+      <Card title={title}>
+        <Problem>{check.error}</Problem>
+        {!offline && <p className="quiet">Ask the admin for a new link.</p>}
+        <button type="button" className="btn btn-primary" onClick={() => (offline ? location.reload() : location.assign('#/'))}>
+          {offline ? 'Try again' : 'Go to sign-in'}
+        </button>
+      </Card>
     );
   }
 
   return (
-    <Shell
-      eyebrow={eyebrow}
-      title={kind === 'invite' ? 'Create your account' : 'Choose a new password'}
+    <Card
+      title={title}
       lede={
         kind === 'invite'
           ? `Invite code ${token.length === 8 ? `${token.slice(0, 4)}-${token.slice(4)}` : 'accepted'}. Your full dashboard is private to you. Members who share, the admin included, see your daily tile and your last 30 days of sleep, recovery or HRV, steps, resting heart rate and training load on the Family board; you can turn that off in your Profile.`
@@ -244,42 +188,30 @@ export function AccountLinkPage({ kind, token, onDone }: { kind: 'invite' | 'res
       onSubmit={submit}
     >
       {kind === 'invite' && (
-        <div className="onb-fields">
-          <label className="onb-field">
-            <span>Email</span>
-            <input type="email" autoComplete="username" value={email} readOnly={Boolean(check.email)} onChange={(e) => setEmail(e.target.value)} autoFocus={!check.email} />
-          </label>
-          <label className="onb-field">
-            <span>Name</span>
+        <div className="fields">
+          <Field label="Email">
+            <input type="email" autoComplete="username" required value={email} readOnly={Boolean(check.email)} onChange={(e) => setEmail(e.target.value)} autoFocus={!check.email} />
+          </Field>
+          <Field label="Name">
             <input autoComplete="given-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoFocus={Boolean(check.email)} />
-          </label>
+          </Field>
         </div>
       )}
-      <div className="onb-fields">
-        <label className="onb-field">
-          <span>Password</span>
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={kind === 'reset'} aria-describedby="pw-hint" />
-          <small id="pw-hint" className={tooShort ? 'note-bad' : 'onb-field-hint'}>
-            At least {MIN_PASSWORD} characters.
-          </small>
-        </label>
-        <label className="onb-field">
-          <span>Confirm password</span>
+      <div className="fields">
+        <Field label="Password" hint={`At least ${MIN_PASSWORD} characters.`} error={tried && tooShort && `Use at least ${MIN_PASSWORD} characters.`}>
+          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={kind === 'reset'} />
+        </Field>
+        <Field label="Confirm password" error={tried && !tooShort && mismatch && "The passwords don't match."}>
           <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          {mismatch && <small className="note-bad">The passwords don't match.</small>}
-        </label>
+        </Field>
       </div>
-      <ErrorNote error={error} />
-      <WelcomeFoot start={kind === 'invite' && <span className="onb-hint">Next, three short steps to make this space yours.</span>}>
-        <button
-          className="btn btn-primary onb-next"
-          type="submit"
-          disabled={busy || password.length < MIN_PASSWORD || password !== confirm || (kind === 'invite' && !email)}
-        >
+      <Problem>{error}</Problem>
+      <div className="line">
+        <button className="btn btn-primary" type="submit" disabled={busy}>
           {busy ? 'Saving…' : kind === 'invite' ? 'Create account' : 'Set password'}
-          {!busy && <Icon name="arrow-up-right" size={14} />}
         </button>
-      </WelcomeFoot>
-    </Shell>
+        {kind === 'invite' && <span className="hint">Next, three short steps to make this space yours.</span>}
+      </div>
+    </Card>
   );
 }

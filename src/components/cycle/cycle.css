@@ -1,0 +1,25 @@
+/* Cycle, layout only. Each phase keeps its colour everywhere: --data-3 bleeding, --data-2 fertile, --accent after ovulation. A day's edge is that colour at full strength, since the fills are faint. */
+.cycle-lead > .panel-head h2 { font-size: var(--reading); line-height: 2rem; font-weight: 500; letter-spacing: -0.02em; }
+.cycle-lead > .stats { margin-top: 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.stack-log { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.taps { gap: 8px; }
+.taps .choice { width: auto; min-height: var(--control); padding: 0 14px; }
+
+.month { table-layout: fixed; }
+.month :is(th, td) { padding: 2px; border: 0; text-align: center; }
+.month button { display: grid; align-content: center; justify-items: center; width: 100%; min-height: 48px; border-radius: var(--r-control); }
+.month button:enabled:hover { box-shadow: inset 0 0 0 1px var(--mark); }
+.month button:disabled:not([data-kind]) { color: var(--muted); }
+.month button[aria-current] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 600; }
+.month button > span { display: flex; gap: 3px; height: 6px; }
+:is(.month, .month-key) [data-kind='period'] { border: 1px solid var(--data-3); background: color-mix(in oklab, var(--data-3) 34%, var(--surface)); }
+:is(.month, .month-key) [data-kind='fertile'] { border: 1px solid var(--data-2); background: color-mix(in oklab, var(--data-2) var(--deep), var(--surface)); }
+:is(.month, .month-key) [data-kind='start'] { border: 1px dashed var(--data-3); }
+[data-mark] { width: 6px; height: 6px; border-radius: var(--r-round); background: var(--mark); }
+[data-mark='ovulation'] { border-radius: 0; rotate: 45deg; background: var(--accent); }
+.month-key [data-mark] { width: 6px; height: 6px; border-radius: var(--r-round); margin-inline: 2px; }
+.month-key [data-mark='ovulation'] { border-radius: 0; }
+
+.stats + .lengths-chart { margin-top: 10px; }
+.lengths { display: grid; gap: 8px; }
+.lengths > li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 100px; align-items: center; gap: 12px; }

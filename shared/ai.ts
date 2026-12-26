@@ -1,4 +1,4 @@
-// Your own AI keys (Profile → Chatbot, and OpenAI · Nutrition & portraits). Keys are stored encrypted with
+// Your own AI keys (Profile, AI). Keys are stored encrypted with
 // HEALTHOS_DATA_KEY (server/ai/keys.ts) and never sent back: the browser only ever sees the provider and last 4.
 // Without a key of their own, a person uses the server's shared Claude key, as before.
 

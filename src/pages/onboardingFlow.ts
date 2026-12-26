@@ -1,6 +1,5 @@
 // The rules behind "Make this space yours" (Onboarding.tsx), kept apart from the page so they can be tested without a
-// browser: where a person starts, what each step saves, and what the preview card on step 2 says.
-import type { AiStatus } from '../../shared/ai.ts';
+// browser: where a person starts, and what each step saves.
 import { PEER_MIN_AGE } from '../../shared/peers.ts';
 import type { FigureVariant, Gender, OnboardingStep, Perspective, Settings } from '../../shared/types.ts';
 
@@ -53,7 +52,7 @@ export function stepSave(step: OnboardingStep, a: Answers, mode: Mode, to: Onboa
       body.gender = a.gender;
       body.figure = choosesFigure(a.gender) ? a.figure : null;
     }
-    // The page asks for a valid age before leaving step 2; an unreadable one is never sent as a null (which deletes).
+    // The page asks again for an age it can't read. One left empty isn't sent: a null would delete the one that's saved.
     const age = parseAge(a.age);
     if (age !== null) body.age = age;
   }
@@ -77,31 +76,4 @@ export function stepsLeft(from: OnboardingStep, to: OnboardingStep | null): Onbo
  */
 export function forwardSave(from: OnboardingStep, a: Answers, mode: Mode, to: OnboardingStep | null): Record<string, unknown> {
   return Object.assign({}, ...stepsLeft(from, to).map((k) => stepSave(k, a, mode, to)));
-}
-
-/**
- * Step 2's preview card: what Home and Body will show, for the view chosen on step 1. `drawn` is the digital human the
- * page can actually draw (useDrawnVariant): the man's, while the woman's artwork isn't there, whatever was chosen.
- */
-export function preview(a: Answers, hasPhoto: boolean, drawn: FigureVariant): { eyebrow: string; title: string; text: string } {
-  const human = `Digital ${drawn}`;
-  if (a.perspective === 'digital') return { eyebrow: 'Your digital human', title: human, text: 'A Vitruvian-inspired view for your Home and Body pages.' };
-  if (a.perspective === 'stats') return { eyebrow: 'Your view', title: 'Just the statistics', text: 'Your Home and Body pages show your measurements, without a figure.' };
-  return hasPhoto
-    ? { eyebrow: 'Your view', title: 'Your portrait', text: 'Your Home and Body pages show the portrait from your photo.' }
-    : { eyebrow: 'Your view', title: 'Your portrait', text: `Until your portrait is made, your Home and Body pages show the ${human.toLowerCase()}.` };
-}
-
-/**
- * Step 1's line under the portrait's reference photo, true for this server (GET /api/ai): a portrait is made on the
- * person's own OpenAI key, on one they can connect, on the server's, or not yet at all. Null while that's loading or
- * couldn't load, so nothing untrue shows first.
- */
-export function portraitNext(ai: Pick<AiStatus, 'byok' | 'portraits' | 'keys'> | undefined, hasPhoto: boolean): string | null {
-  if (!ai) return null;
-  const studio = 'After saving, open the portrait studio in your Profile to generate and review your likeness';
-  if (ai.keys.some((k) => k.provider === 'openai')) return `${studio} on your OpenAI key.`;
-  if (ai.byok) return `${studio} with an OpenAI key (connect your own there).`;
-  if (ai.portraits) return `${studio} on this healthOS server's OpenAI key.`;
-  return `Portraits aren't available on this server yet, so your Home and Body pages show ${hasPhoto ? 'your cut-out photo' : 'the digital human'} meanwhile.`;
 }

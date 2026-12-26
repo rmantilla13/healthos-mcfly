@@ -126,7 +126,7 @@ extension MetricKey {
                 "Apple · Track daily activity with Apple Watch", "https://support.apple.com/guide/watch/track-daily-activity-apd3bf6d85a6/watchos"))
         case .spo2:
             MetricInfo(label: "Blood oxygen", unit: "%", digits: 1, chart: .trend, ranges: Self.all, initial: .month, about: Self.about(
-                "An estimate of the percentage of oxygen-saturated haemoglobin in your blood.",
+                "An estimate of how much oxygen your blood is carrying, as a percentage of the most it could carry.",
                 "\(Self.wearable) Sensor fit and measurement conditions matter.",
                 "Cleveland Clinic · Blood oxygen level", "https://my.clevelandclinic.org/health/diagnostics/22447-blood-oxygen-level"))
         case .respRate:

@@ -63,11 +63,13 @@ const SPECS: Record<MetricKey, Spec> = {
 /**
  * Days with data each period needs before the two are compared: a third of the days for daily readings, and for
  * ones taken now and then about a reading a fortnight (a month for the year), so a single weigh-in isn't a trend.
+ * A year also needs readings in most of its months, so a few weeks of them don't stand for all of it.
  */
 const MIN_DAYS: Record<'dense' | 'sparse', Record<Exclude<MetricRange, 'day'>, number>> = {
   dense: { week: 3, month: 10, year: 120 },
   sparse: { week: 1, month: 2, year: 12 },
 };
+const YEAR_MONTHS = 9;
 
 /** The usual band's least width for glucose: a daily average moves a few mg/dL with meals, which isn't a change. */
 const GLUCOSE_MIN_SPREAD = 5;
@@ -356,8 +358,10 @@ export async function metricSheet(scope: Scope, hosted: boolean, key: MetricKey,
   const previous = mean(before.map((p) => p.value));
   const need = MIN_DAYS[spec.sparse ? 'sparse' : 'dense'][range];
 
+  const enough = (ps: Point[]) => ps.length >= need && (range !== 'year' || new Set(ps.map((p) => p.date.slice(0, 7))).size >= YEAR_MONTHS);
+
   let change: MetricChange | null = null;
-  if (average !== null && previous !== null && counted.length >= need && before.length >= need) {
+  if (average !== null && previous !== null && enough(counted) && enough(before)) {
     change = { previous, delta: average - previous, pct: previous ? (average - previous) / previous : null, against: PERIOD[range][1], from: prevFrom, to: addDays(from, -1), days: before.length };
   }
 

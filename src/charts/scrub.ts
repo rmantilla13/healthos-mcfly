@@ -8,8 +8,6 @@ export const DAY_MINUTES = 1440;
 
 /** "07:05"; 1440 is "24:00", the end of the day. */
 export const clockOf = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-/** "07:00", the start of an hour (24 is the end of the day). */
-export const hourClock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 /**
  * How far the marker goes: the whole day for a past day; up to now for today, but never short of the last hour
@@ -18,12 +16,6 @@ export const hourClock = (hour: number) => `${String(hour).padStart(2, '0')}:00`
 export function scrubMax(isToday: boolean, nowMinute: number, asOf: number | null): number {
   if (!isToday) return DAY_MINUTES;
   return Math.min(DAY_MINUTES, Math.max(nowMinute, asOf === null ? 0 : asOf * 60));
-}
-
-/** Next keyboard stop: `step` minutes on a grid of `step` (so 14:32 goes back to 14:30, then 14:15), within 0–max. */
-export function stepMinute(minute: number, step: number, dir: 1 | -1, max: number): number {
-  const next = dir < 0 ? Math.ceil(minute / step) * step - step : Math.floor(minute / step) * step + step;
-  return Math.min(max, Math.max(0, next));
 }
 
 /** The shortest an event is drawn, in minutes, so a brief session can still be seen and pressed. */
@@ -39,19 +31,6 @@ export function eventSpan(e: TimelineEvent, date: string) {
   const from = e.start.slice(0, 10) < date ? 0 : minutesOf(e.start);
   const to = e.end.slice(0, 10) > date ? DAY_MINUTES : minutesOf(e.end);
   return { from, to, drawnTo: Math.max(to, from + MIN_DRAWN) };
-}
-
-/**
- * The minute a press at `raw` minutes picks: inside an event, that exact minute (so a short one isn't rounded
- * past); on the part of a short event's segment drawn beyond its end, its last real minute (so pressing what you
- * see shows it); anywhere else, the nearest `snap` minutes.
- */
-export function pressMinute(events: TimelineEvent[], date: string, raw: number, snap: number): number {
-  const m = Math.floor(raw);
-  const spans = events.map((e) => eventSpan(e, date));
-  if (spans.some((s) => m >= s.from && m < s.to)) return m;
-  const drawn = spans.find((s) => s.to > s.from && m >= s.to && m < s.drawnTo);
-  return drawn ? drawn.to - 1 : Math.round(raw / snap) * snap;
 }
 
 /** The events going on at a minute of `date`, by their recorded wall-clock start and end (not as drawn). */

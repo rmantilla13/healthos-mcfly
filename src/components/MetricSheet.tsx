@@ -1,18 +1,14 @@
-// A metric's detail sheet, opened from a card's arrow: the metric over a day, week, month or year (GET /api/metric),
-// the window's average, three figures, and one plain sentence the server builds from them, then "What this means" (a
-// plain explainer and a source to read on). A modal dialog in the shared Sheet look (a pale panel over a light,
-// blurred veil): the page behind it can't be reached or scrolled while it's open, Escape or a click outside closes it,
-// and focus goes back to the button that opened it. The card's own page is one link away ("Open Vitals"). Opened on a
-// window with nothing in it, it moves to its longest range and says so, since the card may show an older reading; a
-// metric never measured at all says "No measurement yet" instead, with no ranges to try.
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+// One measurement up close, opened from any page that shows it: the numbers that matter over a day, week, month or year,
+// the days themselves over the person's usual, and what it all means. The figures come from GET /api/metric and the days
+// from GET /api/trends. Opened on a range with nothing in it, it moves to its longest one and says so, since the page
+// behind it may show an older reading; something never measured says so instead, with no ranges to try.
+import { type ReactNode, useEffect, useState } from 'react';
 import {
+  METRIC_INFO,
   type MetricFigure,
   type MetricKey,
   type MetricRange,
   type MetricSheet as SheetData,
-  METRIC_INFO,
   RANGE_LABEL,
   emptyWindowText,
   mmolFromMgDl,
@@ -22,167 +18,121 @@ import {
   widenedNote,
   widerRange,
 } from '../../shared/metrics.ts';
-import type { DayMetric } from '../../shared/types.ts';
-import { BarChart, ChartCard, TrendChart } from '../charts/Charts.tsx';
-import { stepDigits } from '../charts/core.tsx';
+import type { DayMetric, Point, Trends } from '../../shared/types.ts';
+import { type Against, NO_USUAL, against, usualText } from '../../shared/usual.ts';
+import { Explain } from '../body/Explain.tsx';
+import { BarChart, ChartPanel, Legend, type TickFormat, TrendChart, UsualLegend } from '../charts/Charts.tsx';
 import { DayChart } from '../charts/Day.tsx';
+import { Year } from '../charts/Year.tsx';
+import { stepDigits } from '../charts/core.tsx';
 import { cumulative, drawThrough, hourSpan } from '../charts/day.ts';
-import { compact, fmt, fmtDate, hoursMinutes, href, useApi } from '../lib.ts';
-import { Icon } from './Icon.tsx';
-import '../styles/home.css';
+import { finished, weekLabel } from '../charts/range.ts';
+import { compact, fmt, fmtDate, hoursMinutes, href, longDate, shiftDate, tableDate, useApi } from '../lib.ts';
+import { SIGNALS } from '../signals.ts';
+import { toneOf, UsualChip } from '../ui/Usual.tsx';
+import { DayNav, Empty, Loading, Segmented, Sheet, Unit } from '../ui/ui.tsx';
 
-export type SheetOptions = {
-  /** The day the card shows (the sheet's window ends on it); null or absent is today. */
-  date?: string | null;
-  /** The line above the metric's name, in capitals: "Your signals", "Your body". */
-  section: string;
-  /** The card's own page, for "Open …" (the address its arrow used to go to). */
-  to: string;
-  /** The range to open on; the metric's own default otherwise. */
-  range?: MetricRange;
-};
+// ---------- how it's written ----------
 
-type Open = { key: MetricKey; options: SheetOptions; opener: HTMLElement | null };
+/** `unit` brings its own space: " bpm", but "%". */
+export type Writing = { number: (v: number) => string; unit: string; format: (v: number) => string; ticks: TickFormat };
 
-/**
- * Opens a sheet from any button: `open(key, options, opener)`. The page renders `sheet` (a portal, so it sits over
- * everything); focus returns to `opener` (or whatever had focus) when it closes.
- */
-export function useMetricSheet() {
-  const [state, setState] = useState<Open | null>(null);
-  const open = useCallback((key: MetricKey, options: SheetOptions, opener?: HTMLElement | null) => {
-    setState({ key, options, opener: opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null) });
-  }, []);
-  const close = useCallback(() => setState(null), []);
-  const sheet = state ? createPortal(<MetricSheet key={state.key} metric={state.key} {...state.options} opener={state.opener} onClose={close} />, document.body) : null;
-  return { open, close, sheet };
-}
+/** With spaces that a line can't end on, so "7h 12m" and "52 bpm" stay in one piece in a narrow table. */
+const unbroken = (text: string) => text.replaceAll(' ', '\u00a0');
 
-/** A card's arrow that opens the metric's sheet: a real button, named for what it opens. */
-export function MetricSheetLink({ metric, title, className = 'metric-link', ...options }: SheetOptions & { metric: MetricKey; title: string; className?: string }) {
-  const { open, sheet } = useMetricSheet();
-  return (
-    <>
-      <button type="button" className={`${className} metric-sheet-btn`} aria-label={`Open ${title} details`} aria-haspopup="dialog" onClick={(e) => open(metric, options, e.currentTarget)}>
-        <Icon name="arrow-up-right" size={16} />
-      </button>
-      {sheet}
-    </>
-  );
-}
-
-// ---------- formatting ----------
-
-/** A value with its unit, as the cards write it. */
-function formatter(sheet: { key: MetricKey; unit: string; digits: number }) {
-  const info = METRIC_INFO[sheet.key];
-  if (info.duration) return hoursMinutes;
-  return (v: number) => {
-    const n = fmt(v, sheet.digits);
-    return sheet.unit === '%' ? `${n}%` : sheet.unit ? `${n} ${sheet.unit}` : n;
+/** A value and its unit, apart (the unit is set smaller) and together, and the ticks beside a chart of it. */
+export function writing(metric: string, number: (v: number) => string, bare: string): Writing {
+  const unit = unbroken(bare && !/^[%°]/.test(bare) ? ` ${bare}` : bare);
+  return {
+    number: (v) => unbroken(number(v)),
+    unit,
+    format: (v) => `${unbroken(number(v))}${unit}`,
+    // As many decimals as the steps between ticks need, so they never read "7h, 7h, 8h, 8h".
+    ticks: metric === 'steps' || metric === 'active_energy' ? compact : (v, step) => `${fmt(v, stepDigits(step))}${metric === 'sleep_hours' ? 'h' : ''}`,
   };
 }
 
-const tickFormatter = (sheet: { key: MetricKey; digits: number }) => {
-  if (METRIC_INFO[sheet.key].duration) return (v: number) => `${fmt(v)}h`;
-  if (sheet.key === 'steps' || sheet.key === 'active_energy') return compact;
-  // At least the decimals the tick step needs, so 0.25 steps don't round to repeated or wrong labels.
-  return (v: number, step?: number) => fmt(v, Math.max(sheet.digits && Math.abs(v) < 100 ? 1 : 0, stepDigits(step)));
-};
+const signalFor = (metric: MetricKey) => SIGNALS.find((s) => s.sheet === metric);
+const nameOf = (metric: MetricKey) => signalFor(metric)?.name ?? METRIC_INFO[metric].label;
 
-const SOURCE: Record<string, string> = { apple: 'Apple Health', whoop: 'WHOOP', noop: 'NOOP', fitbit: 'Fitbit', manual: 'Added by you', demo: 'Demo data' };
+/** As every other page writes this measurement. The server sends weights in the person's own unit already. */
+function writingOf(metric: MetricKey, sheet: SheetData): Writing {
+  const signal = signalFor(metric);
+  if (signal) return writing(metric, (v) => signal.write(v, 'metric'), metric === 'weight' ? sheet.unit : signal.unit);
+  return writing(metric, METRIC_INFO[metric].duration ? hoursMinutes : (v) => fmt(v, sheet.digits), sheet.unit);
+}
 
+export const Value = ({ v, as }: { v: number; as: Writing }) => (
+  <>
+    {as.number(v)}
+    <Unit>{as.unit.trim()}</Unit>
+  </>
+);
+
+
+// ---------- where it comes from ----------
+
+const SOURCE: Record<string, string> = { apple: 'Apple Health', whoop: 'WHOOP', noop: 'NOOP', fitbit: 'Fitbit', demo: 'demo data' };
+const NIGHT = 'Each night counts toward the morning it ends';
 /** What one day's value is, where it isn't simply the day's reading. */
 const DAY_NOTE: Partial<Record<MetricKey, string>> = {
-  glucose: "each day is the average of that day's readings",
-  weight: "each day is that day's last weigh-in",
-  body_fat: "each day is that day's last reading",
-  lean_mass: "each day is that day's last reading",
-  sleep_hours: 'each night counts toward the morning it ends',
-  sleep_performance: 'each night counts toward the morning it ends',
-  sleep_efficiency: 'each night counts toward the morning it ends',
+  glucose: "Each day is the average of that day's readings",
+  weight: "Each day is that day's last weigh-in",
+  body_fat: "Each day is that day's last reading",
+  lean_mass: "Each day is that day's last reading",
+  sleep_hours: NIGHT,
+  sleep_performance: NIGHT,
+  sleep_efficiency: NIGHT,
 };
 
-function sourceLine(s: SheetData) {
-  // Devices are "From …"; entries the person typed in are said apart: "From Apple Health, and added by you".
-  const names = s.sources.filter((x) => x !== 'manual').map((x) => SOURCE[x] ?? x);
-  const devices = names.length ? `From ${names.join(' and ')}` : '';
-  const from = s.sources.includes('manual') ? (devices ? `${devices}, and added by you` : SOURCE.manual) : devices;
-  const method = s.key === 'hrv' ? (s.metric === 'hrv_sdnn' ? 'SDNN, from Apple Watch' : 'RMSSD, measured during sleep') : '';
-  const span =
-    s.from === s.to
-      ? fmtDate(s.from, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-      : `${fmtDate(s.from, { month: 'short', day: 'numeric', year: s.from.slice(0, 4) === s.to.slice(0, 4) ? undefined : 'numeric' })} – ${fmtDate(s.to, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-  return [from, method, DAY_NOTE[s.key], span].filter(Boolean).join(' · ');
+function sourceText(s: SheetData) {
+  // Devices are "From …"; what the person typed in is said apart: "From Apple Health, and added by you."
+  const devices = s.sources.filter((x) => x !== 'manual').map((x) => SOURCE[x] ?? x);
+  const from = devices.length ? `From ${devices.join(' and ')}${s.sources.includes('manual') ? ', and added by you' : ''}` : s.sources.length ? 'Added by you' : '';
+  const method = s.metric === 'hrv_sdnn' ? 'Measured as SDNN, by Apple Watch' : s.metric === 'hrv_rmssd' ? 'Measured as RMSSD, during sleep' : '';
+  // A day's own note stands beside its number instead.
+  const days = s.range === 'day' ? '' : s.headline.note?.replace('; t', '. T');
+  return [from, method, s.range !== 'day' && DAY_NOTE[s.key], days].filter(Boolean).map((x) => `${x}.`).join(' ');
 }
 
-/** "Open Vitals", "Open Recovery on Body": the card's own page, named. */
-export function pageName(to: string) {
-  const [path, query] = to.replace(/^#\/?/, '').split('?');
-  const page = path ? path[0].toUpperCase() + path.slice(1) : 'Home';
-  const tab = new URLSearchParams(query ?? '').get('tab');
-  return tab ? `${tab[0].toUpperCase()}${tab.slice(1)} on ${page}` : page;
-}
-
-const OWN_ENTRY = 'Add an entry on Body, or connect a smart scale through Apple Health.';
 const EMPTY: Partial<Record<MetricKey, string>> = {
   glucose: 'Glucose appears when a CGM or meter writes to Apple Health.',
-  weight: OWN_ENTRY,
-  body_fat: OWN_ENTRY,
-  lean_mass: OWN_ENTRY,
+  weight: 'Add a measurement on Body, or connect a smart scale through Apple Health.',
+  body_fat: 'Add a measurement on Body, or connect a smart scale through Apple Health.',
+  lean_mass: 'Add a measurement on Body, or connect a smart scale through Apple Health.',
   recovery: 'Recovery comes from WHOOP.',
-  strain: 'Day strain comes from WHOOP.',
+  strain: 'Strain comes from WHOOP.',
   vo2max: 'Cardio fitness comes from Apple Watch, after outdoor walks and runs.',
   sleep_performance: "Sleep performance comes from WHOOP, or NOOP's estimate of it.",
   sleep_efficiency: 'Sleep efficiency comes from WHOOP, NOOP or Fitbit, or from Apple Watch nights that record time in bed.',
 };
-/** Metrics a person can type in themselves (Body): a never-measured one says how, under the general line. */
+/** What a person can type in themselves, on Body. */
 const OWN_ENTRIES = new Set<MetricKey>(['weight', 'body_fat', 'lean_mass']);
+/** Read every few days or weeks: a dot for each and a line between them, never a calendar of mostly empty days. */
+const NOW_AND_THEN = new Set<MetricKey>([...OWN_ENTRIES, 'vo2max']);
 
 // ---------- the sheet ----------
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
-
-function MetricSheet({ metric, date, section, to, range: initial, opener, onClose }: SheetOptions & { metric: MetricKey; opener: HTMLElement | null; onClose: () => void }) {
+export function MetricSheet({ metric, date = null, range: initial, onClose }: { metric: MetricKey; date?: string | null; range?: MetricRange; onClose: () => void }) {
   const info = METRIC_INFO[metric];
   const [range, setRange] = useState<MetricRange>(initial && info.ranges.includes(initial) ? initial : info.initial);
   // Set once the person presses a range: from then on the sheet shows the one they chose, empty or not.
   const [picked, setPicked] = useState(false);
   // The range it opened on, when it moved to a longer one by itself because that one had nothing in it.
   const [widened, setWidened] = useState<MetricRange | null>(null);
-  const { data, error, loading, current } = useApi<SheetData>(`/metric/${metric}?range=${range}${date ? `&date=${date}` : ''}`);
-  const sheet = data?.key === metric ? data : undefined;
-  // Another range's data stays up while the one asked for loads, except an empty window's; and one about to move to a
-  // longer range isn't shown at all. Either would flash "Nothing in the last 30 days" on the way to a range that has something.
-  const shown = sheet && showSheet(sheet, range, picked) ? sheet : undefined;
-  const panel = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const titleId = useId();
-  const textId = useId();
-
-  // While open: the page behind is inert (no focus, hidden from screen readers) and doesn't scroll. Focus starts
-  // on the title and goes back to the opener at the end.
-  useEffect(() => {
-    const root = document.getElementById('root');
-    const wasInert = root?.hasAttribute('inert') ?? true;
-    if (root && !wasInert) root.setAttribute('inert', '');
-    const html = document.documentElement;
-    const before = { html: html.style.overflow, body: document.body.style.overflow };
-    html.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    title.current?.focus({ preventScroll: true });
-    return () => {
-      if (root && !wasInert) root.removeAttribute('inert');
-      html.style.overflow = before.html;
-      document.body.style.overflow = before.body;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [opener]);
+  // The hours can be looked at a day at a time; the longer ranges still end on the page's day.
+  const [day, setDay] = useState(date);
+  const until = range === 'day' ? day : date;
+  const { data: sheet, error, loading, current } = useApi<SheetData>(`/metric/${metric}?range=${range}${until ? `&date=${until}` : ''}`);
+  // A year at once, with the usual, so changing range redraws without waiting. What's read now and then has no usual.
+  const days = useApi<Trends>(
+    range === 'day' || NOW_AND_THEN.has(metric) ? null : `/trends?metrics=${metric === 'hrv' ? 'hrv_rmssd,hrv_sdnn' : metric}&days=365&usual=1${date ? `&date=${date}` : ''}`,
+  );
 
   // A range this person doesn't have (Day, before the phone has sent any hours) falls back to the first one they do.
-  // One with nothing in it, until the person picks a range themselves, moves to the longest: the card it was opened
-  // from may show a reading older than the window (a weigh-in two months ago), which the sheet shouldn't deny. Only
-  // on data that's current: an older copy kept from before a sync may be empty where the window now isn't.
+  // One with nothing in it, until the person picks a range themselves, moves to the longest: the page it was opened
+  // from may show a reading older than the window (a weigh-in two months ago), which the sheet shouldn't deny. Only on
+  // data that's current: an older copy kept from before a sync may be empty where the window now isn't.
   useEffect(() => {
     if (!sheet || sheet.range !== range || !current) return;
     if (!sheet.ranges.includes(range)) return void setRange(sheet.ranges[0]);
@@ -193,283 +143,221 @@ function MetricSheet({ metric, date, section, to, range: initial, opener, onClos
     }
   }, [sheet, range, picked, current]);
 
-  // Keys are heard on the document while the sheet is open, not only on the panel: a click on its text or chart can
-  // leave focus on the page's body, and Escape and Tab must still work then. Keys for something else on top (the
-  // search palette) are left to it.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      const p = panel.current;
-      const target = e.target instanceof Node ? e.target : null;
-      const onPage = !target || target === document || target === document.body || target === document.documentElement;
-      if (!p || e.defaultPrevented || !(onPage || p.contains(target))) return;
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      // Focus stays inside: Tab from the last control goes to the first, Shift+Tab from the first to the last, and
-      // from the panel itself (after a click on its text) or from outside it, to the last or the first.
-      const items = [...p.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items.at(-1)!;
-      const at = document.activeElement;
-      const off = at === p || !p.contains(at);
-      if (e.shiftKey && (at === first || at === title.current || off)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (at === last || off)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  // A press that starts and ends on the backdrop closes; one that starts inside (selecting text, a drag) doesn't.
-  const downOnBackdrop = useRef(false);
-  const onBackdropDown = (e: MouseEvent<HTMLDivElement>) => {
-    downOnBackdrop.current = e.target === e.currentTarget;
-  };
-  const onBackdropClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
-    downOnBackdrop.current = false;
-  };
-
-  const ranges = sheet?.ranges ?? [];
+  // Another range stays up while the one asked for loads, except one that's empty or about to be left (showSheet):
+  // either would flash "Nothing in the last 30 days" on the way to a range that has something.
+  // Nor when the one asked for failed: these numbers are another range's, or another day's.
+  const missed = error && sheet && (sheet.range !== range || sheet.to !== (until ?? sheet.today));
+  const shown = sheet && !missed && showSheet(sheet, range, picked) && (days.data || days.error || range === 'day' || NOW_AND_THEN.has(metric)) ? sheet : undefined;
+  // Never measured at all (an older server doesn't say, and counts as measured).
+  const never = sheet?.everMeasured === false;
   // Said only while the range shown bears it out: a reading synced into the first window since the move drops it.
   const note = widened && !picked && shown?.range === range && stillEmpty(widened, shown) ? widenedNote(widened, range) : null;
-  // Never measured at all (an older server doesn't say, and counts as measured). Until the first answer it isn't known,
-  // so the ranges wait for it rather than showing and then going.
-  const never = sheet?.everMeasured === false;
-  const measured = !!sheet && !never;
+
+  const daily = shown && days.data?.[shown.metric ?? metric]?.filter((p) => p.date >= shown.from && p.date <= shown.to);
+  const as = sheet && writingOf(metric, sheet);
+  // Today's total is still growing, so it's never held against whole days.
+  const last = shown && !shown.partialToday && shown.range !== 'day' ? daily?.at(-1) : undefined;
+  const at = last && as ? against(last, as.format) : null;
 
   return (
-    <div className="sheet-veil" onMouseDown={onBackdropDown} onClick={onBackdropClick}>
-      {/* tabIndex -1: a click on the sheet's text or chart keeps focus in the dialog rather than dropping it to the page. */}
-      <div
-        ref={panel}
-        className="sheet msheet-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={never ? textId : shown?.narrative ? textId : undefined}
-        tabIndex={-1}
-      >
-        <header className="sheet-head">
-          <div>
-            <p className="eyebrow">{section}</p>
-            <h2 id={titleId} ref={title} tabIndex={-1}>
-              {info.label}
-            </h2>
-          </div>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} strokeWidth={1.8} />
-          </button>
-        </header>
-
-        {measured && ranges.length > 1 && (
-          <div className="filters msheet-ranges" role="group" aria-label="Range">
-            {ranges.map((r) => (
-              <button
-                key={r}
-                type="button"
-                className={range === r ? 'on' : ''}
-                aria-pressed={range === r}
-                onClick={() => {
-                  setPicked(true);
-                  setRange(r);
-                }}
-              >
-                {RANGE_LABEL[r]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className={`msheet-body${loading ? ' is-refreshing' : ''}`}>
-          {never ? (
-            <div className="msheet-empty" id={textId}>
-              <p className="msheet-empty-title">No measurement yet.</p>
-              <p>Connect a source or import measured data to see your trend.</p>
-              {OWN_ENTRIES.has(metric) && <p className="msheet-empty-hint">{OWN_ENTRY}</p>}
-              <a className="pill" href={href('integrations')} onClick={onClose}>
-                Manage connections
-                <Icon name="arrow-up-right" size={14} />
-              </a>
+    <Sheet title={nameOf(metric)} size="lg" onClose={onClose}>
+      {/* The ranges wait for the first answer, rather than showing and then going. */}
+      {sheet && !never && (sheet.ranges.length > 1 || range === 'day') && (
+        <div className="line">
+          {sheet.ranges.length > 1 && (
+            <Segmented
+              label="Range"
+              value={range}
+              onChange={(r) => {
+                setPicked(true);
+                setRange(r);
+              }}
+              options={sheet.ranges.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
+            />
+          )}
+          {range === 'day' && (
+            <div className="push">
+              <DayNav date={day} setDate={setDay} today={sheet.today} />
             </div>
-          ) : !shown ? (
-            <p className="msheet-message">{error ? `Couldn't load this: ${error.message}` : 'Loading…'}</p>
-          ) : (
-            <SheetBody sheet={shown} textId={textId} note={note} />
           )}
         </div>
-
-        <About metric={metric} />
-
-        {/* Only once there's something there, and not a link to the page it was opened on: that's where closing goes. */}
-        {measured && pageName(to) !== pageName(location.hash) && (
-          <a className="msheet-open" href={to} onClick={onClose}>
-            Open {pageName(to)}
-            <Icon name="chevron-right" size={16} />
-          </a>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** "What this means": the metric in one plain sentence, what to keep in mind about it, and a reputable page to read on. */
-function About({ metric }: { metric: MetricKey }) {
-  const { label, about } = METRIC_INFO[metric];
-  const headId = useId();
-  return (
-    <section className="msheet-about" aria-labelledby={headId}>
-      <p className="eyebrow">Understand your {label}</p>
-      <h3 id={headId}>What this means</h3>
-      <p className="msheet-about-what">{about.what}</p>
-      <p className="msheet-about-caveat">{about.caveat}</p>
-      <a className="msheet-about-source" href={about.source.href} target="_blank" rel="noopener noreferrer">
-        {about.source.label}
-        <Icon name="arrow-up-right" size={12} />
-        <span className="sr-only"> (opens in a new tab)</span>
-      </a>
-    </section>
-  );
-}
-
-function SheetBody({ sheet, textId, note }: { sheet: SheetData; textId: string; note: string | null }) {
-  const format = formatter(sheet);
-  const h = sheet.headline;
-  // A window holding only today's unfinished total isn't empty: its bar and its Latest · so far today are shown.
-  const nothing = nothingToShow(sheet);
-  return (
-    <>
-      {/* Why a range the person didn't press is the pressed one. */}
+      )}
       {note && (
-        <p className="msheet-widened" role="status">
+        <p className="quiet" role="status">
           {note}
         </p>
       )}
-      <p className="msheet-source">{sourceLine(sheet)}</p>
-      {nothing ? (
-        <p className="msheet-message">
-          {sheet.range === 'day' && !sheet.day?.metrics[sheet.key as DayMetric]
-            ? 'Hour-by-hour readings come from Apple Watch and iPhone, through the healthOS iPhone app.'
-            : (emptyWindowText(sheet) ?? EMPTY[sheet.key] ?? 'Nothing recorded in this range.')}
+      {never ? (
+        <Never metric={metric} onClose={onClose} />
+      ) : !shown || !as ? (
+        <Loading error={error} what="these readings" />
+      ) : nothingToShow(shown) ? (
+        <p className="quiet">
+          {shown.range === 'day' && !shown.day?.metrics[metric as DayMetric]
+            ? 'Hour by hour readings come from Apple Watch and iPhone, through the healthOS iPhone app.'
+            : (emptyWindowText(shown) ?? EMPTY[metric] ?? (shown.to === shown.today ? 'Nothing recorded yet today.' : 'Nothing recorded on this day.'))}
         </p>
       ) : (
-        <>
-          <div className="msheet-figure">
-            <div className="msheet-figure-main">
-              <span className="msheet-figure-label">{h.label}</span>
-              <span className="msheet-big">{bigValue(sheet, h)}</span>
-              {sheet.key === 'glucose' && h.value !== null && <span className="msheet-alt">{fmt(mmolFromMgDl(h.value), 1)} mmol/L</span>}
-              {h.note && <span className="msheet-note">{h.note}</span>}
-            </div>
-            {sheet.status && (
-              <span className={`pill msheet-status msheet-status-${sheet.status.position}`}>
-                {sheet.status.text}
-                <span className="sr-only"> (the latest reading)</span>
-              </span>
-            )}
-          </div>
-          <SheetChart sheet={sheet} />
-          <ul className="msheet-tiles">
-            {sheet.tiles.map((t) => (
-              <li key={t.label}>
-                <span className="msheet-tile-label">{t.label}</span>
-                <b>{t.value === null ? '—' : t.unit === sheet.unit ? format(t.value) : `${fmt(t.value)} ${t.unit}`}</b>
-                <small>{[t.date && fmtDate(t.date, { month: 'short', day: 'numeric', year: sheet.range === 'year' ? 'numeric' : undefined }), t.note].filter(Boolean).join(' · ') || ' '}</small>
-              </li>
-            ))}
-          </ul>
-        </>
+        <div className={`stack${loading ? ' is-refreshing' : ''}`}>
+          <Figures sheet={shown} as={as} last={last} at={at} />
+          {shown.range === 'day' ? <Hours sheet={shown} as={as} /> : <Days sheet={shown} as={as} daily={daily} />}
+          <p className="small quiet">{sourceText(shown)}</p>
+        </div>
       )}
-      {sheet.narrative && (
-        <p className="msheet-insight" id={textId} aria-live="polite">
-          <span className="insight-icon tone-neutral" aria-hidden="true">
-            <Icon name="spark" size={16} />
-          </span>
-          <span>{sheet.narrative}</span>
-        </p>
-      )}
-    </>
+      <Explain of={metric} at={at} />
+    </Sheet>
   );
 }
 
-/** The big number, its unit set smaller as on the cards. */
-function bigValue(sheet: SheetData, f: MetricFigure): ReactNode {
-  if (f.value === null) return '—';
-  if (METRIC_INFO[sheet.key].duration) return hoursMinutes(f.value);
-  const n = fmt(f.value, sheet.digits);
-  return (
-    <>
-      {n}
-      {f.unit && <small>{f.unit === '%' ? '%' : ` ${f.unit}`}</small>}
-    </>
-  );
-}
+const Never = ({ metric, onClose }: { metric: MetricKey; onClose: () => void }) => (
+  <Empty
+    title="No measurement yet"
+    action={
+      <div className="line">
+        {OWN_ENTRIES.has(metric) && (
+          <a className="btn btn-primary" href="#/body?tab=metabolism" onClick={onClose}>
+            Add a measurement
+          </a>
+        )}
+        <a className="btn" href={href('integrations')} onClick={onClose}>
+          Connect a device
+        </a>
+      </div>
+    }
+  >
+    {EMPTY[metric] ?? 'Connect a device that measures it, or import what you already have.'}
+  </Empty>
+);
 
-const weekLabel = (d: string) => `Week of ${fmtDate(d, { month: 'short', day: 'numeric' })}`;
-
-function SheetChart({ sheet }: { sheet: SheetData }) {
-  const format = formatter(sheet);
-  const tick = tickFormatter(sheet);
-  const info = METRIC_INFO[sheet.key];
-  const color = sheet.key === 'strain' || sheet.key === 'active_energy' || sheet.key === 'resting_hr' || sheet.key === 'heart_rate' ? 'var(--series-2)' : 'var(--series-1)';
-
-  if (sheet.range === 'day') {
-    const d = sheet.day;
-    const ser = d?.metrics[sheet.key as DayMetric];
-    if (!d || !ser) return null;
-    const through = drawThrough(d.date, d.today, d.asOf);
-    const running = sheet.key !== 'heart_rate';
-    const run = cumulative(ser.hours, through);
-    const cell = (v: number | null | undefined) => (v === null || v === undefined ? '—' : format(v));
-    const hours = through === null ? [] : Array.from({ length: through + 1 }, (_, i) => i);
-    const table = running
-      ? { columns: ['Hour', 'This hour', 'So far', 'Typical by then'], rows: hours.map((i) => [hourSpan(i), format(ser.hours[i] ?? 0), cell(run[i]), cell(ser.typical[i])]) }
-      : { columns: ['Hour', 'Average', 'Low', 'High', 'Typical'], rows: hours.map((i) => [hourSpan(i), cell(ser.hours[i]), cell(ser.min?.[i]), cell(ser.max?.[i]), cell(ser.typical[i])]) };
-    return (
-      <ChartCard className="msheet-chart" title={running ? 'By the hour, running total' : 'By the hour'} note="Dashed: your typical day, the median of the last 30 days" table={table}>
-        <DayChart
-          kind={running ? 'running' : 'hourly'}
-          series={ser}
-          through={through}
-          format={format}
-          tickFormat={tick}
-          color={color}
-          goal={sheet.goal ? { value: sheet.goal, label: `Goal ${compact(sheet.goal)}` } : undefined}
-          label={`${info.label} by the hour, ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}`}
-        />
-      </ChartCard>
+/** The numbers that matter: where it is now and what's usual, then the range's average, lowest and highest. */
+function Figures({ sheet, as, last, at }: { sheet: SheetData; as: Writing; last?: Point; at: Against | null }) {
+  const { headline, change } = sheet;
+  const figure = (f: MetricFigure, ...notes: ReactNode[]) =>
+    f.value !== null && (
+      <div key={f.label}>
+        <dt>{f.label}</dt>
+        {/* The hours with activity are a plain count: the label says what of. */}
+        <dd className="stat">{f.unit === sheet.unit ? <Value v={f.value} as={as} /> : fmt(f.value)}</dd>
+        {notes.filter(Boolean).map((n, i) => (
+          <dd key={i}>{n}</dd>
+        ))}
+      </div>
     );
+  if (sheet.range === 'day') {
+    // The iPhone app shows the server's words as they are; here someone's own normal is called their usual.
+    const noted = (f: MetricFigure) => figure({ ...f, label: f.label.replace('Typical', 'Usual') }, f.note?.replace('median of', 'over').replace(/^./, (c) => c.toUpperCase()));
+    return <dl className="stats">{[headline, ...sheet.tiles].map(noted)}</dl>;
   }
 
-  if (!sheet.points.length) return null;
-  const weekly = sheet.resolution === 'week';
-  const title = weekly ? 'Weekly averages of the daily values' : info.duration ? 'Each night' : 'Each day';
-  const table = {
-    columns: [weekly ? 'Week of' : 'Date', info.label],
-    rows: sheet.points.map((p) => [fmtDate(p.date, { year: 'numeric', month: 'short', day: 'numeric' }), format(p.value)]),
-  };
-  const label = `${info.label}, ${RANGE_LABEL[sheet.range].toLowerCase()}${weekly ? ', weekly averages' : ''}`;
+  const on = (f: MetricFigure) => f.date && fmtDate(f.date, { month: 'short', day: 'numeric', year: sheet.range === 'year' ? 'numeric' : undefined });
+  const latest = sheet.tiles.at(-1)!;
+  /** A single reading, or several that read the same, is said once. */
+  const one = new Set([headline, ...sheet.tiles].map((f) => f.value !== null && as.format(f.value))).size === 1;
+  const average = [sheet.key === 'glucose' && `${fmt(mmolFromMgDl(headline.value ?? 0), 1)} mmol/L`, change && `${as.format(change.previous)}${one ? ' on average' : ''} in ${change.against}`];
   return (
-    <ChartCard className="msheet-chart" title={title} note={sheet.partialToday && !weekly ? "Today's bar is so far today" : undefined} table={table}>
-      {info.chart === 'bars' ? (
-        <BarChart
-          points={sheet.points}
-          format={format}
-          tickFormat={tick}
-          label={label}
-          periodLabel={weekly ? weekLabel : undefined}
-          goal={sheet.goal && !weekly ? { value: sheet.goal, label: `Goal ${compact(sheet.goal)}` } : undefined}
-        />
-      ) : (
-        <TrendChart points={sheet.points} format={format} tickFormat={tick} color={color} label={label} gapDays={weekly ? 10 : 3} periodLabel={weekly ? weekLabel : undefined} />
+    <dl className="stats">
+      {figure(
+        latest,
+        latest.date === sheet.today ? (latest.note ? 'So far today' : 'Today') : on(latest),
+        last && (last.low === undefined ? NO_USUAL : `Usually ${usualText(last, as.number)}${as.unit}`),
+        at && <UsualChip at={at} />,
+        ...(one ? average : []),
       )}
-    </ChartCard>
+      {!one && figure(headline, ...average)}
+      {!one && sheet.tiles.slice(0, -1).map((t) => figure(t, on(t)))}
+    </dl>
+  );
+}
+
+function Days({ sheet, as, daily }: { sheet: SheetData; as: Writing; daily?: Point[] }) {
+  const label = nameOf(sheet.key);
+  const { chart } = METRIC_INFO[sheet.key];
+  const { format, ticks: tickFormat } = as;
+  const partial = sheet.partialToday ? sheet.to : undefined;
+  // Without days of its own (weight; sleep efficiency, which isn't stored), a year is a line of weekly averages.
+  const points = daily?.length ? daily : sheet.points;
+  const weekly = points === sheet.points && sheet.resolution === 'week';
+  const calendar = sheet.range === 'year' && !weekly;
+  const whole = calendar ? finished(points, partial ?? '') : points;
+  const usual = whole.some((p) => p.low !== undefined);
+  /** "8h 06m, above": of what is in the next column. */
+  const said = (p: Point) => {
+    const at = p.date === partial ? null : against(p, format);
+    return toneOf(at) ? `, ${at!.replace('_', ' ')}` : p.date === partial ? ' so far today' : '';
+  };
+  const name = `${label}, ${RANGE_LABEL[sheet.range].toLowerCase()}`;
+  return (
+    <ChartPanel
+      className="bare"
+      title={weekly ? 'The average of each week' : calendar ? 'Every day of the year' : NOW_AND_THEN.has(sheet.key) ? 'Each reading' : sheet.key.startsWith('sleep') ? 'Each night' : 'Each day'}
+      legend={
+        !calendar &&
+        (chart === 'trend' ? usual && <UsualLegend charts={[{ points: whole, format }]} /> : !weekly && sheet.goal && <Legend items={[{ label: `Your goal, ${format(sheet.goal)}`, color: 'var(--mark)', kind: 'dash' }]} />)
+      }
+      table={{
+        columns: [weekly ? 'Week of' : 'Day', label, ...(usual ? ['Your usual'] : [])],
+        rows: whole.map((p) => [tableDate(p.date, sheet.range === 'year'), `${format(p.value)}${said(p)}`, ...(usual ? [p.low === undefined || p.date === partial ? '' : unbroken(`${usualText(p, as.number)}${as.unit}`)] : [])]),
+      }}
+    >
+      {calendar && whole.length ? (
+        <Year points={whole} from={sheet.from} to={partial ? shiftDate(partial, -1) : sheet.to} format={format} label={`${name}, a square for each day`} />
+      ) : chart === 'bars' && !weekly ? (
+        <BarChart points={points} from={sheet.from} to={sheet.to} format={format} tickFormat={tickFormat} label={name} partial={partial} goal={sheet.goal ?? undefined} />
+      ) : (
+        <TrendChart
+          points={points}
+          // A week's average is dated its Monday, which can be before the year's first day.
+          from={weekly ? undefined : sheet.from}
+          to={weekly ? undefined : sheet.to}
+          format={format}
+          tickFormat={tickFormat}
+          label={name}
+          dots={NOW_AND_THEN.has(sheet.key) && points.length <= 40}
+          gapDays={NOW_AND_THEN.has(sheet.key) ? 90 : weekly ? 14 : 3}
+          periodLabel={weekly ? weekLabel : undefined}
+        />
+      )}
+    </ChartPanel>
+  );
+}
+
+function Hours({ sheet, as }: { sheet: SheetData; as: Writing }) {
+  const d = sheet.day;
+  const series = d?.metrics[sheet.key as DayMetric];
+  if (!d || !series) return null;
+  const running = sheet.key !== 'heart_rate';
+  const through = drawThrough(d.date, d.today, d.asOf);
+  const sum = cumulative(series.hours, through);
+  const cell = (v: number | null | undefined, write = as.format) => (v === null || v === undefined ? '' : write(v));
+  const hours = through === null ? [] : Array.from({ length: through + 1 }, (_, h) => h);
+  return (
+    <ChartPanel
+      className="bare"
+      title={running ? 'By the hour, added up' : 'By the hour'}
+      legend={
+        <Legend
+          items={[
+            ...(running ? [] : [{ label: 'Lowest to highest in the hour', color: 'var(--usual)' }]),
+            { label: 'Your usual day', color: 'var(--mark)', kind: 'dash' },
+          ]}
+        />
+      }
+      table={
+        running
+          ? { columns: ['Hour', 'This hour', 'So far', 'Usual by then'], rows: hours.map((h) => [unbroken(hourSpan(h)), as.format(series.hours[h] ?? 0), cell(sum[h]), cell(series.typical[h])]) }
+          : { columns: ['Hour', 'Average bpm', 'Lowest bpm', 'Highest bpm', 'Usual bpm'], rows: hours.map((h) => [unbroken(hourSpan(h)), ...[series.hours, series.min, series.max, series.typical].map((s) => cell(s?.[h], as.number))]) }
+      }
+    >
+      <DayChart
+        kind={running ? 'running' : 'hourly'}
+        series={series}
+        through={through}
+        format={as.format}
+        tickFormat={as.ticks}
+        height={240}
+        goal={sheet.goal ? { value: sheet.goal, label: `Goal ${compact(sheet.goal)}` } : undefined}
+        label={`${nameOf(sheet.key)} by the hour, ${longDate(d.date)}`}
+      />
+    </ChartPanel>
   );
 }

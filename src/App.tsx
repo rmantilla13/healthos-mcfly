@@ -1,43 +1,65 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, type ReactNode, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AuthMe, Page, Status, SyncResult } from '../shared/types.ts';
-import { Icon } from './components/Icon.tsx';
-import { PhotoToneFilters, figureVariant } from './components/Figure.tsx';
-import { AppFooter } from './components/shell/AppFooter.tsx';
-import { AskPill } from './components/shell/AskPill.tsx';
-import { MenuContext } from './components/shell/Menu.tsx';
-import { MobileBar, TabBar } from './components/shell/MobileNav.tsx';
-import { mainNav } from './components/shell/nav.ts';
-import { ShellHeader } from './components/shell/ShellHeader.tsx';
-import { Sidebar } from './components/shell/Sidebar.tsx';
-import { CardListsContext, UnitsContext, cardListsOf, clearLoadedData, href, notifyDataChanged, sendJson, useAccountLink, useApi, useBackgroundRefresh, useRoute } from './lib.ts';
-import { Admin } from './pages/Admin.tsx';
-import { Cycle } from './pages/Cycle.tsx';
-import { Family } from './pages/Family.tsx';
-import { Body } from './pages/Body.tsx';
-import { Vitals } from './pages/Detail.tsx';
-import { Home } from './pages/Home.tsx';
-import { Integrations } from './pages/Integrations.tsx';
-import { Journal } from './pages/Journal.tsx';
-import { Labs } from './pages/Labs.tsx';
-import { McFly } from './pages/McFly.tsx';
 import { CommandPalette } from './components/Search.tsx';
-import { Nutrition } from './pages/Nutrition.tsx';
-import { Onboarding } from './pages/Onboarding.tsx';
-import { Profile } from './pages/Profile.tsx';
-import { Sleep } from './pages/Sleep.tsx';
+import { MenuContext } from './components/shell/Menu.tsx';
+import { Shell } from './components/shell/Shell.tsx';
+import { PAGE_TITLE, isOverTime, mainNav } from './components/shell/nav.ts';
+import { CardListsContext, UnitsContext, cardListsOf, clearLoadedData, href, notifyDataChanged, sendJson, useAccountLink, useApi, useBackgroundRefresh, useRoute } from './lib.ts';
 import { AccountLinkPage, Login } from './pages/Login.tsx';
+import { Empty, Loading, Notice, Panel, Problem, useAction } from './ui/ui.tsx';
+
+// Each page is its own download, fetched when it's first opened.
+const Admin = lazy(() => import('./pages/Admin.tsx').then((m) => ({ default: m.Admin })));
+const Body = lazy(() => import('./pages/Body.tsx').then((m) => ({ default: m.Body })));
+const Cycle = lazy(() => import('./pages/Cycle.tsx').then((m) => ({ default: m.Cycle })));
+const Family = lazy(() => import('./pages/Family.tsx').then((m) => ({ default: m.Family })));
+const Home = lazy(() => import('./pages/Home.tsx').then((m) => ({ default: m.Home })));
+const Integrations = lazy(() => import('./pages/Integrations.tsx').then((m) => ({ default: m.Integrations })));
+const Journal = lazy(() => import('./pages/Journal.tsx').then((m) => ({ default: m.Journal })));
+const Labs = lazy(() => import('./pages/Labs.tsx').then((m) => ({ default: m.Labs })));
+const McFly = lazy(() => import('./pages/McFly.tsx').then((m) => ({ default: m.McFly })));
+const Nutrition = lazy(() => import('./pages/Nutrition.tsx').then((m) => ({ default: m.Nutrition })));
+const Onboarding = lazy(() => import('./pages/Onboarding.tsx').then((m) => ({ default: m.Onboarding })));
+const Profile = lazy(() => import('./pages/Profile.tsx').then((m) => ({ default: m.Profile })));
+const Sleep = lazy(() => import('./pages/Sleep.tsx').then((m) => ({ default: m.Sleep })));
+const Vitals = lazy(() => import('./pages/Vitals.tsx').then((m) => ({ default: m.Vitals })));
+
+/**
+ * Where a page goes. What's around it stays while the page's code arrives, and when it can't: there's no connection, or a
+ * newer version is live and this one's files are gone. Trying again starts the app over, as a newer version needs.
+ */
+class PageArea extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render() {
+    if (!this.state.failed) return <Suspense fallback={<Loading />}>{this.props.children}</Suspense>;
+    return (
+      <Notice
+        tone="error"
+        icon="alert"
+        action={
+          <button type="button" className="btn btn-small" onClick={() => location.reload()}>
+            Try again
+          </button>
+        }
+      >
+        Couldn't load this page. Check your connection and try again.
+      </Notice>
+    );
+  }
+}
 
 /** From an older server without the settings: nothing hidden, nothing optional on. One object, so the context stays stable. */
 const NO_CHOICES = { hidden: [], shown: [] };
 
-type AuthState = { state: 'checking' } | { state: 'signin' | 'misconfigured'; setup: boolean } | { state: 'open'; signedIn: boolean };
+type AuthState = { state: 'checking' } | { state: 'signin' | 'misconfigured'; setup: boolean } | { state: 'open'; signedIn: boolean; arrived?: boolean };
 
 /** The hosted app asks you to sign in first; locally (no sign-in configured) it opens straight away. */
 export function App() {
   const [auth, setAuth] = useState<AuthState>({ state: 'checking' });
   const link = useAccountLink();
 
-  const check = useCallback(() => {
+  const check = useCallback((arrived = false) => {
     fetch('/api/auth/me')
       .then((r) => r.json() as Promise<AuthMe>)
       .then((me) =>
@@ -45,7 +67,7 @@ export function App() {
           me.mode === 'misconfigured'
             ? { state: 'misconfigured', setup: false }
             : me.authenticated
-              ? { state: 'open', signedIn: me.mode === 'required' }
+              ? { state: 'open', signedIn: me.mode === 'required', arrived }
               : { state: 'signin', setup: me.setup },
         ),
       )
@@ -55,7 +77,8 @@ export function App() {
   useEffect(() => {
     // On phones, close the keyboard once a form is sent (tapping elsewhere already does).
     const onSubmit = () => {
-      if (matchMedia('(pointer: coarse)').matches) (document.activeElement as HTMLElement | null)?.blur();
+      const on = document.activeElement as HTMLElement | null;
+      if (matchMedia('(pointer: coarse)').matches && on?.matches('input, textarea')) on.blur();
     };
     document.addEventListener('submit', onSubmit, true);
     return () => document.removeEventListener('submit', onSubmit, true);
@@ -89,11 +112,11 @@ export function App() {
     );
   }
   if (auth.state === 'checking') return null;
-  if (auth.state !== 'open') return <Login misconfigured={auth.state === 'misconfigured'} setup={auth.setup} onSignedIn={check} />;
-  return <Dashboard signedIn={auth.signedIn} />;
+  if (auth.state !== 'open') return <Login misconfigured={auth.state === 'misconfigured'} setup={auth.setup} onSignedIn={() => check(true)} />;
+  return <Dashboard signedIn={auth.signedIn} arrived={auth.arrived} />;
 }
 
-function Dashboard({ signedIn }: { signedIn: boolean }) {
+function Dashboard({ signedIn, arrived }: { signedIn: boolean; arrived?: boolean }) {
   const { page: route, params } = useRoute();
   // Activity is a tab of Body now, and Settings is Profile; their old addresses still open them.
   const page: Page = route === 'activity' ? 'body' : route === 'settings' ? 'profile' : route;
@@ -123,25 +146,29 @@ function Dashboard({ signedIn }: { signedIn: boolean }) {
   // A menu left open doesn't follow you to the next page.
   useEffect(() => setMenu(null), [page]);
 
-  // A new page opens at its top, not at the last page's scroll position. Not on the first load (the browser's own
-  // restore), and not for a change within a page (?tab= and the other queries). Instant, never smooth, for reduced motion.
-  // A layout effect runs before the page's own effects, so one that focuses a field (Nutrition's composer) still wins.
-  const shownPage = useRef(page);
+  // A new page opens at its top, not at the last page's scroll position, with the focus on its title, so a screen reader
+  // says where it is. Not on the first load (the browser's own restore) unless they just signed in here (`arrived`), and
+  // not for a change within a page (?tab= and the other queries). Instant, never smooth, for reduced motion. A layout
+  // effect runs before the page's own effects, so one that focuses a field (Nutrition's composer) still wins. The window's
+  // title is only ever the page's name: it's kept in the browser's history.
+  const shownPage = useRef(arrived ? null : page);
+  const ready = Boolean(status || statusError);
   useLayoutEffect(() => {
-    if (shownPage.current === page) return;
+    document.title = page === 'home' ? 'healthOS' : `${PAGE_TITLE[page]} | healthOS`;
+    if (!ready || shownPage.current === page) return;
     shownPage.current = page;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [page]);
+    document.querySelector('h1')?.focus({ preventScroll: true });
+  }, [page, ready]);
 
   const settings = status?.settings;
   // Until the settings load, no card shows (so a hidden one never flashes up); if they can't load, all do.
   const cards = useMemo(() => (settings ? cardListsOf(settings) : statusError ? NO_CHOICES : null), [settings, statusError]);
   const menus = useMemo(() => ({ open: menu, setOpen: setMenu }), [menu]);
   const nav = mainNav({ family, cycle: Boolean(settings?.cycleTracking) });
-  const account = { status, signedIn, isAdmin };
 
   // Nothing until the status is known: a new account goes straight to onboarding, without the dashboard flashing first.
-  if (!status && !statusError) return null;
+  if (!ready) return null;
   // A new account sees onboarding, full screen, until it's done; #/welcome runs it again for anyone.
   const onboarding = status && (settings?.onboarding != null ? 'new' : page === 'welcome' ? 'edit' : null);
 
@@ -150,60 +177,46 @@ function Dashboard({ signedIn }: { signedIn: boolean }) {
       <CardListsContext.Provider value={cards}>
         <MenuContext.Provider value={menus}>
           {status && onboarding ? (
-            <main className="fullscreen">
-              <Onboarding status={status} reload={reload} signedIn={signedIn} mode={onboarding} />
+            <main>
+              <PageArea>
+                <Onboarding status={status} reload={reload} signedIn={signedIn} mode={onboarding} arrived={arrived} />
+              </PageArea>
             </main>
           ) : (
-            <div className="app">
-              <Sidebar page={page} nav={nav} account={account} />
-              <MobileBar page={page} account={account} />
+            <>
               <CommandPalette />
-
-              <main className="main">
-                <div className="main-inner">
-                  <ShellHeader page={page} date={date} setDate={setDate} reload={reload} account={account} />
-                  {page === 'home' && status && noSources(status) && (
-                    <a className="banner banner-start" href={href('integrations')}>
-                      <Icon name="integrations" size={16} /> Your dashboard fills in once you connect WHOOP or the healthOS iPhone app, or import a NOOP or Fitbit export.
-                      <Icon name="chevron-right" size={16} />
-                    </a>
-                  )}
-                  {page === 'home' && status && family && !status.settings.familyNoticeSeen && <FamilyNotice refresh={reload} />}
-                  <div className="main-page">
-                    {page === 'home' && (
-                      <Home
-                        date={date}
-                        onDate={setDate}
-                        photo={status?.photo ?? null}
-                        nutrition={status?.settings.nutrition ? status.settings.nutritionNumbers : null}
-                        perspective={settings?.perspective ?? 'portrait'}
-                        figure={figureVariant(settings)}
-                      />
-                    )}
-                    {page === 'family' && (family ? <Family isAdmin={isAdmin} refreshStatus={reload} params={params} /> : status && <FamilyOff signedIn={signedIn} />)}
-                    {page === 'vitals' && <Vitals />}
-                    {page === 'sleep' && <Sleep params={params} photo={status?.photo ?? null} date={date} setDate={setDate} />}
-                    {page === 'body' && (
-                      <Body params={route === 'activity' ? new URLSearchParams('tab=activity') : params} stepGoal={status?.settings.stepGoal ?? 10_000} date={date} setDate={setDate} />
-                    )}
-                    {page === 'nutrition' && status && <Nutrition status={status} params={params} refresh={reload} />}
-                    {page === 'journal' && status && <Journal status={status} />}
-                    {page === 'labs' && status && <Labs status={status} params={params} />}
-                    {page === 'cycle' && status && <Cycle status={status} />}
-                    {page === 'mcfly' && status && <McFly key={status.user.id} me={status.user} />}
-                    {page === 'integrations' && status && <Integrations status={status} params={params} refresh={reload} signedIn={signedIn} />}
-                    {page === 'profile' && status && <Profile key={status.settings.name} status={status} refresh={reload} signedIn={signedIn} params={params} />}
-                    {page === 'admin' && (isAdmin ? <Admin me={status!.user} /> : status && <NotAllowed />)}
-                  </div>
-                  <AppFooter home={page === 'home'} />
-                </div>
-              </main>
-
-              {page === 'home' && <AskPill />}
-              <TabBar page={page} nav={nav} />
-              {/* The avatar's photo takes the same tone as the figure's, on every page. */}
-              <PhotoToneFilters />
-            </div>
+              <Shell page={page} nav={nav} account={{ status, signedIn, isAdmin }} dated={page === 'home' || (page === 'sleep' && !isOverTime(params))} date={date} setDate={setDate}>
+                {page === 'home' && status && noSources(status) && (
+                  <Notice
+                    icon="link"
+                    action={
+                      <a className="btn btn-primary" href={href('integrations')}>
+                        Connect a device
+                      </a>
+                    }
+                  >
+                    Your pages fill in once healthOS has readings: from WHOOP, the healthOS iPhone app, or a NOOP or Fitbit export.
+                  </Notice>
+                )}
+                {page === 'home' && status && family && !status.settings.familyNoticeSeen && <FamilyNotice refresh={reload} />}
+                <PageArea key={page}>
+                  {!status && !['home', 'vitals', 'sleep'].includes(page) && <Loading error={statusError} what="your settings" />}
+                  {page === 'home' && <Home date={date} setDate={setDate} status={status} />}
+                  {page === 'family' && (family ? <Family isAdmin={isAdmin} refreshStatus={reload} params={params} /> : status && <FamilyOff signedIn={signedIn} />)}
+                  {page === 'vitals' && <Vitals params={params} />}
+                  {page === 'sleep' && <Sleep params={params} date={date} setDate={setDate} />}
+                  {page === 'body' && status && <Body params={route === 'activity' ? new URLSearchParams('tab=activity') : params} status={status} />}
+                  {page === 'nutrition' && status && <Nutrition status={status} params={params} refresh={reload} />}
+                  {page === 'journal' && status && <Journal status={status} />}
+                  {page === 'labs' && status && <Labs status={status} params={params} />}
+                  {page === 'cycle' && status && <Cycle status={status} />}
+                  {page === 'mcfly' && status && <McFly key={status.user.id} me={status.user} />}
+                  {page === 'integrations' && status && <Integrations status={status} params={params} refresh={reload} signedIn={signedIn} />}
+                  {page === 'profile' && status && <Profile status={status} refresh={reload} signedIn={signedIn} params={params} />}
+                  {page === 'admin' && status && (isAdmin ? <Admin me={status.user} /> : <NotAllowed />)}
+                </PageArea>
+              </Shell>
+            </>
           )}
         </MenuContext.Provider>
       </CardListsContext.Provider>
@@ -245,48 +258,38 @@ function useAutoSync(status: Status | undefined, reload: () => void) {
 
 /** Once, for everyone: sharing is on by default, so say so where people will see it. */
 function FamilyNotice({ refresh }: { refresh: () => void }) {
-  const dismiss = () => sendJson('PUT', '/settings', { familyNoticeSeen: true }).then(refresh);
+  const save = useAction();
   return (
-    <div className="banner banner-start family-notice">
-      <Icon name="family" size={16} />
-      <span>
-        Your family can see your daily status and your last 30 days on the <a href={href('family')}>Family</a> board. Change this in <a href={href('profile')}>your Profile</a>.
-      </span>
-      <button className="btn btn-quiet" onClick={dismiss}>
-        Got it
-      </button>
-    </div>
+    <Notice
+      icon="family"
+      action={
+        <button type="button" className="btn" disabled={save.busy} onClick={() => save.run(() => sendJson('PUT', '/settings', { familyNoticeSeen: true })).then(refresh)}>
+          Got it
+        </button>
+      }
+    >
+      Your family can see your daily status and your last 30 days on the <a href={href('family')}>Family</a> page. You can turn that off in <a href="#/profile?tab=sharing">Profile</a>.
+      <Problem>{save.error}</Problem>
+    </Notice>
   );
 }
 
-function FamilyOff({ signedIn }: { signedIn: boolean }) {
-  return (
-    <div className="page">
-      <section className="card">
-        <h2>Family</h2>
-        <p className="muted">
-          {signedIn ? (
-            <>
-              Family is off: you don't see anyone, and nobody sees you. Turn on <a href={href('profile')}>Share with family</a> in your Profile.
-            </>
-          ) : (
-            'The Family board needs sign-in, so each person has their own account.'
-          )}
-        </p>
-      </section>
-    </div>
-  );
-}
+const FamilyOff = ({ signedIn }: { signedIn: boolean }) => (
+  <Panel>
+    {signedIn ? (
+      <Empty title="Family is off" action={<a className="btn" href="#/profile?tab=sharing">Open Profile</a>}>
+        You don't see anyone, and nobody sees you. Turn on Share with family in Profile to change that.
+      </Empty>
+    ) : (
+      <Empty title="Family needs sign-in">Each person has their own account, so this page works once sign-in is set up.</Empty>
+    )}
+  </Panel>
+);
 
-const noSources = (s: Status) => !s.demo && !s.apple.lastImport && !s.apple.lastSync && !s.whoop.connected && !s.noop?.lastImport && !s.fitbit?.lastImport;
+const noSources = (s: Status) => !s.demo && !s.apple.lastImport && !s.apple.lastSync && !s.whoop.connected && !s.noop?.lastImport && !s.noop?.lastSync && !s.fitbit?.lastImport;
 
-function NotAllowed() {
-  return (
-    <div className="page">
-      <section className="card">
-        <h2>Admins only</h2>
-        <p className="muted">This page is for the people who run this healthOS. Your own data is under Home.</p>
-      </section>
-    </div>
-  );
-}
+const NotAllowed = () => (
+  <Panel>
+    <Empty title="Admins only">This page is for the people who run this healthOS.</Empty>
+  </Panel>
+);

@@ -1,169 +1,124 @@
-// The charts and tiles McFly puts in an answer (show_visual in server/mcfly.ts). The server read every number
-// from the person's own data; this only draws them, with the dashboard's own charts and a table view for each.
+// The charts and numbers McFly puts in an answer (show_visual in server/mcfly.ts). The server read every number from
+// the person's own data; this only draws them, with the app's own charts and a table for each.
 import type { McflyVisual as Visual } from '../../shared/types.ts';
-import { BarChart, ChartCard, Legend, StackedBars, TrendChart } from '../charts/Charts.tsx';
-import { Change } from '../charts/Neka.tsx';
-import { compact, fmt, fmtDate, hoursMinutes } from '../lib.ts';
-import { STAGES, weekLabel } from '../pages/Detail.tsx';
+import { BarChart, ChartPanel, Legend, StackedBars, type TickFormat, TrendChart } from '../charts/Charts.tsx';
+import { stepDigits } from '../charts/core.tsx';
+import { STAGES, weekLabel } from '../charts/range.ts';
+import { compact, fmt, fmtDate, fullDate, hoursMinutes } from '../lib.ts';
+import { Panel, Row } from '../ui/ui.tsx';
 
 /** Units read to one decimal (temperatures, weights, distances, speeds, breathing), and units read whole. */
 const ONE_DECIMAL = new Set(['°C', '°F', 'kg', 'lb', 'km', 'mi', 'mph', 'km/h', 'breaths/min', 'mL/kg/min']);
 const WHOLE = new Set(['steps', 'kcal', 'bpm', 'min', 'mL', 'ms', 'mg', 'flights', 'hours', 'mmHg', 'mg/dL']);
 
-/**
- * How a unit's values read: hours as "7h 24m", per-unit decimals (a fever of 100.4 °F keeps its .4), and axis
- * ticks with a decimal only when the chart's range is narrow enough that whole numbers would repeat.
- */
-function formats(unit: string, values: number[]) {
-  const range = values.length ? Math.max(...values) - Math.min(...values) : 0;
-  if (unit === 'h') return { format: hoursMinutes, tick: (v: number) => (range < 3 ? `${fmt(v, 1)}h` : `${fmt(v)}h`) };
-  const decimals = ONE_DECIMAL.has(unit) ? 1 : WHOLE.has(unit) ? 0 : values.some((v) => Math.round(v) !== v) ? 1 : 0;
-  const suffix = !unit ? '' : unit === '%' ? '%' : ` ${unit}`;
-  const max = values.length ? Math.max(...values.map(Math.abs)) : 0;
-  return {
-    format: (v: number) => `${fmt(v, decimals)}${suffix}`,
-    tick: (v: number) => (max >= 10_000 ? compact(v) : fmt(v, range < 5 ? Math.max(decimals, 1) : 0)),
-  };
+/** How a unit's values read: hours as "7h 24m", a fever of 100.4 °F with its .4, anything else with a decimal if one of them has it. */
+function writer(unit: string, values: (number | null)[]) {
+  if (unit === 'h') return hoursMinutes;
+  const digits = ONE_DECIMAL.has(unit) || (!WHOLE.has(unit) && values.some((v) => v !== null && !Number.isInteger(v))) ? 1 : 0;
+  return (v: number) => `${fmt(v, digits)}${unit && unit !== '%' ? ' ' : ''}${unit}`;
 }
+const ticker =
+  (unit: string): TickFormat =>
+  (v, step) =>
+    `${(step ?? 0) >= 1000 ? compact(v) : fmt(v, stepDigits(step))}${unit === 'h' ? 'h' : ''}`;
 
-const dayLabel = (d: string) => fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
-const longDate = (d: string) => fmtDate(d, { year: 'numeric', month: 'short', day: 'numeric' });
+const between = (from: string, to: string) => (from === to ? fmtDate(from) : `${fmtDate(from)} to ${fmtDate(to)}`);
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const NOT_OVER = "Today isn't over, so it isn't counted.";
 
 export function McflyVisual({ visual: v }: { visual: Visual }) {
   if (v.kind === 'trend' || v.kind === 'bars') {
-    const { format, tick } = formats(v.unit, v.points.map((p) => p.value));
+    const write = writer(v.unit, v.points.map((p) => p.value));
     const weekly = v.resolution !== 'day';
-    const days = v.days ?? v.points.length;
-    // The headline is always the average of the daily values, weekly charts too.
-    const note = [
-      weekly ? `daily average over ${days} ${days === 1 ? 'day' : 'days'} · shown as weekly averages` : `average of ${days} ${days === 1 ? 'day' : 'days'}`,
-      v.partialToday ? "today isn't counted until it's over" : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    const today = v.partialToday && !weekly ? v.points.at(-1)?.date : undefined;
+    const chart = { format: write, tickFormat: ticker(v.unit), height: 180, label: v.title, periodLabel: weekly ? weekLabel : undefined };
     return (
-      <ChartCard
-        className="mcfly-visual"
+      <ChartPanel
         title={v.title}
-        value={v.mean !== null ? format(v.mean) : undefined}
-        note={note}
-        table={{ columns: [weekly ? 'Week of' : 'Date', v.title], rows: v.points.map((p) => [longDate(p.date), format(p.value)]) }}
+        // The average is of the daily values, on weekly charts too.
+        note={v.mean !== null && `${write(v.mean)} on average over ${count(v.days ?? v.points.length, 'day')}${weekly ? ', shown week by week' : ''}.${v.partialToday ? ` ${NOT_OVER}` : ''}`}
+        legend={v.kind === 'bars' && v.goal && <Legend items={[{ label: `Your goal, ${write(v.goal)}`, color: 'var(--mark)', kind: 'dash' }]} />}
+        table={{ columns: [weekly ? 'Week of' : 'Day', v.title], rows: v.points.map((p) => [fullDate(p.date), `${write(p.value)}${p.date === today ? ' so far' : ''}`]) }}
       >
         {v.kind === 'bars' ? (
-          <BarChart
-            points={v.points}
-            format={format}
-            tickFormat={tick}
-            height={180}
-            goal={v.goal ? { value: v.goal, label: `Goal ${compact(v.goal)}` } : undefined}
-            label={v.title}
-            periodLabel={weekly ? weekLabel : undefined}
-          />
+          <BarChart {...chart} points={v.points} goal={v.goal ?? undefined} partial={today} stepDays={weekly ? 7 : 1} />
         ) : (
-          <TrendChart points={v.points} format={format} tickFormat={tick} height={180} label={v.title} gapDays={weekly ? 10 : 3} periodLabel={weekly ? weekLabel : undefined} />
+          // A line down to a day that isn't over would look like a drop.
+          <TrendChart {...chart} points={v.points.length > 1 ? v.points.filter((p) => p.date !== today) : v.points} gapDays={weekly ? 10 : 3} />
         )}
-      </ChartCard>
+      </ChartPanel>
     );
   }
 
   if (v.kind === 'compare') {
-    const { format } = formats(v.unit, v.periods.map((p) => p.mean ?? 0));
-    const max = Math.max(...v.periods.map((p) => Math.abs(p.mean ?? 0)), 1e-9);
+    const write = writer(v.unit, v.periods.map((p) => p.mean));
     const [a, b] = v.periods;
-    const pct = a.mean !== null && b.mean !== null && b.mean !== 0 ? ((a.mean - b.mean) / Math.abs(b.mean)) * 100 : null;
+    const change = a.mean !== null && b.mean ? Math.round(((a.mean - b.mean) / Math.abs(b.mean)) * 100) : null;
     return (
-      <section className="card mcfly-visual mcfly-compare" aria-label={v.title}>
-        <header className="mcfly-visual-head">
-          <h3>{v.title}</h3>
-          <Change pct={pct} title={`${a.label} against ${b.label.toLowerCase()}`} />
-        </header>
-        <ul>
-          {v.periods.map((p, i) => (
-            <li key={i}>
-              <span className="mcfly-compare-label">
-                {p.label}
-                <small>
-                  {fmtDate(p.from)} – {fmtDate(p.to)} · {p.days} {p.days === 1 ? 'day' : 'days'} with data
-                  {p.partialToday ? " · today isn't counted yet" : ''}
-                </small>
-              </span>
-              <span className="mcfly-compare-track">
-                <span className={i === 0 ? 'is-first' : ''} style={{ width: `${p.mean === null ? 0 : (Math.abs(p.mean) / max) * 100}%` }} />
-              </span>
-              <b>{p.mean === null ? 'No data' : format(p.mean)}</b>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Amounts
+        title={v.title}
+        note={change === null ? undefined : change === 0 ? 'About the same' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)}%`}
+        items={v.periods.map((p) => ({
+          name: p.label,
+          note: `${p.days && p.from !== p.to ? `Average of ${count(p.days, 'day')}, ` : ''}${between(p.from, p.to)}${p.partialToday ? `. ${NOT_OVER}` : ''}`,
+          value: p.mean === null ? 'No data' : write(p.mean),
+          size: Math.abs(p.mean ?? 0),
+        }))}
+      />
     );
   }
 
   if (v.kind === 'stats') {
     return (
-      <section className="card mcfly-visual" aria-label={v.title}>
-        <header className="mcfly-visual-head">
-          <h3>{v.title}</h3>
-        </header>
-        <div className="mcfly-stats">
-          {v.items.map((it, i) => {
-            const { format } = formats(it.unit, it.value === null ? [] : [it.value]);
-            return (
-              <div key={i}>
-                <span>{it.label}</span>
-                <b>{it.value === null ? '—' : format(it.value)}</b>
-                <small>
-                  {/^\d{4}-\d{2}-\d{2}$/.test(it.note) ? dayLabel(it.note) : it.note}
-                  {it.from && it.to && !/^\d{4}-\d{2}-\d{2}$/.test(it.note) && it.value !== null ? `, ${fmtDate(it.from)} – ${fmtDate(it.to)}` : ''}
-                </small>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <Panel title={v.title}>
+        <dl className="stats">
+          {v.items.map((it) => (
+            <div key={it.label}>
+              <dt>{it.label}</dt>
+              <dd className="stat">{it.value === null ? '—' : writer(it.unit, [it.value])(it.value)}</dd>
+              {/* The day it's from, or "average of 7 days" and which ones. */}
+              <dd>
+                {/^\d{4}-\d\d-\d\d$/.test(it.note)
+                  ? fmtDate(it.note, { weekday: 'short', month: 'short', day: 'numeric' })
+                  : `${it.note.slice(0, 1).toUpperCase()}${it.note.slice(1)}${it.from && it.to && it.value !== null ? `, ${between(it.from, it.to)}` : ''}`}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
     );
   }
 
   if (v.kind === 'stages') {
     return (
-      <ChartCard
-        className="mcfly-visual"
+      <ChartPanel
         title={v.title}
-        legend={<Legend items={STAGES.map((s) => ({ label: s.label, color: s.color }))} />}
-        table={{
-          columns: ['Night', ...STAGES.map((s) => s.label)],
-          rows: v.rows.map((r) => [longDate(r.date), ...STAGES.map((s) => hoursMinutes(r.values[s.key] ?? 0))]),
-        }}
+        legend={<Legend items={STAGES} />}
+        table={{ columns: ['Night', ...STAGES.map((s) => s.label)], rows: v.rows.map((r) => [fullDate(r.date), ...STAGES.map((s) => hoursMinutes(r.values[s.key] ?? 0))]) }}
       >
-        <StackedBars rows={v.rows} series={STAGES} format={hoursMinutes} tickFormat={(x) => `${fmt(x)}h`} height={190} label={v.title} />
-      </ChartCard>
+        <StackedBars rows={v.rows} series={STAGES} format={hoursMinutes} tickFormat={ticker('h')} height={190} label={v.title} />
+      </ChartPanel>
     );
   }
 
-  // Workouts by type: one bar per sport, by time spent. (Anything else is from a newer server: leave it out.)
+  // Anything else is from a newer server: leave it out.
   if (v.kind !== 'sports') return null;
-  const max = Math.max(...v.items.map((it) => it.minutes), 1);
+  return <Amounts title={v.title} items={v.items.map((it) => ({ name: it.sport, note: count(it.count, 'workout'), value: hoursMinutes(it.minutes / 60), size: it.minutes }))} />;
+}
+
+/** A few amounts under each other, each with a bar as long as its share of the largest. */
+function Amounts({ title, note, items }: { title: string; note?: string; items: { name: string; note: string; value: string; size: number }[] }) {
+  const most = Math.max(...items.map((it) => it.size));
   return (
-    <section className="card mcfly-visual mcfly-sports" aria-label={v.title}>
-      <header className="mcfly-visual-head">
-        <h3>{v.title}</h3>
-      </header>
-      <ul>
-        {v.items.map((it) => (
-          <li key={it.sport}>
-            <span className="mcfly-compare-label">
-              {it.sport}
-              <small>
-                {it.count} {it.count === 1 ? 'workout' : 'workouts'}
-              </small>
-            </span>
-            <span className="mcfly-compare-track">
-              <span style={{ width: `${(it.minutes / max) * 100}%` }} />
-            </span>
-            <b>{hoursMinutes(it.minutes / 60)}</b>
-          </li>
+    <Panel title={title} note={note}>
+      <div className="rows">
+        {items.map((it, i) => (
+          <Row key={i} title={it.name} note={it.note} value={<strong className="nums">{it.value}</strong>}>
+            {it.size > 0 && <progress value={it.size} max={most} aria-hidden="true" />}
+          </Row>
         ))}
-      </ul>
-    </section>
+      </div>
+    </Panel>
   );
 }
 

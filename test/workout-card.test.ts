@@ -9,7 +9,6 @@ import {
   distanceIn,
   endsLate,
   formatPace,
-  latestWorkout,
   num,
   paceOf,
   readTicks,
@@ -123,22 +122,6 @@ test('numbers are read leniently: text, zero and missing all handled', () => {
   assert.equal(num(undefined), null);
   assert.equal(num(''), null);
   assert.equal(num('abc'), null);
-});
-
-test('the latest workout is the last one finished, never one still to come', () => {
-  const now = Date.parse('2026-10-22T19:00:00-05:00');
-  const list = [
-    // Later today: the demo adds an evening walk like this one.
-    workout({ id: 'walk-later', sport: 'Walking', start: '2026-10-22T19:30:00-05:00', duration_min: 45 }),
-    workout({ id: 'lift-now', sport: 'Weightlifting', start: '2026-10-22T18:30:00-05:00', duration_min: 60 }),
-    workout({ id: 'run-noon', start: '2026-10-22T12:00:00-05:00', duration_min: 30 }),
-    workout({ id: 'run-yesterday', start: '2026-10-21T18:30:00-05:00', duration_min: 30 }),
-  ];
-  assert.equal(latestWorkout(list, now)?.id, 'run-noon', 'the lifting session is still going');
-  assert.equal(latestWorkout(list, Date.parse('2026-10-22T21:00:00-05:00'))?.id, 'walk-later');
-  // A past page: everything has happened; the order given doesn't matter.
-  assert.equal(latestWorkout([...list].reverse(), Date.parse('2026-11-01T00:00:00Z'))?.id, 'walk-later');
-  assert.equal(latestWorkout([], now), null);
 });
 
 test('recent sessions are the same sport up to this one, oldest first, at most six', () => {

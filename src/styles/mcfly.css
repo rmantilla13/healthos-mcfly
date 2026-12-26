@@ -1,0 +1,26 @@
+/* Ask McFly, layout only: one narrow column, with the box to ask in always in reach at the bottom. */
+.mcfly { display: flex; flex-direction: column; gap: 12px; width: min(100%, 760px); margin-inline: auto; }
+.mcfly:has(> .mcfly-thread) { flex: 1; }
+.mcfly-thread { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.mcfly-q { justify-self: end; max-width: 85%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcfly-a { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.mcfly-a > ul, .mcfly-a > ol { display: grid; gap: 6px; padding-left: 20px; list-style: disc; }
+.mcfly-a > ol { list-style: decimal; }
+.mcfly-a details > ul { margin-top: 6px; }
+/* A bar as wide as its row, under its words, so the lengths compare. */
+.mcfly-a .row:has(progress) { row-gap: 8px; }
+.mcfly > .small > p { max-width: none; }
+
+/* The mark turns while McFly works, where its words will come in. */
+.mcfly-busy { display: flex; align-items: center; gap: 10px; }
+.mcfly-busy:not(:has(.logo)) { position: absolute; }
+.mcfly-busy .logo { flex: none; color: var(--accent); animation: mcfly-turn 8s linear infinite; }
+@keyframes mcfly-turn { to { rotate: 1turn; } }
+
+.mcfly-ask { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: flex-end; gap: 8px; margin-top: auto; padding-block: 16px 8px; background: linear-gradient(transparent, var(--page) 14px); }
+.mcfly-ask textarea.input { flex: 1; min-height: var(--control); max-height: 40dvh; resize: none; field-sizing: content; }
+/* What the keyboard moves to isn't left behind the box. */
+html:has(.mcfly-ask) { scroll-padding-bottom: 140px; }
+@media (max-width: 51.25em) {
+  .mcfly-ask { bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
