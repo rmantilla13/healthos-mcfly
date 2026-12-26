@@ -1,9 +1,8 @@
 import XCTest
 @testable import HealthOSSync
 
-/// Profile and its sheets (slice D): the words against the web's own files, the rows' lines, what closing Units &
-/// daily goal sends, the password form's rule and its answer, the ?connect= links, and the export's download, names
-/// and failures.
+/// Profile: its words against the web's own files, its links, what its forms and switches save, the password form's rule
+/// and its answer, and the export's download, names and failures.
 @MainActor
 final class ProfileTests: XCTestCase {
     /// A file of the web app, next to the iPhone app in the repository, with its runs of spaces and line breaks made
@@ -15,6 +14,11 @@ final class ProfileTests: XCTestCase {
         return text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
     }
 
+    /// The same, with its links' tags and JSX's spaces taken out of the sentences around them.
+    private func webText(_ path: String) throws -> String {
+        try web(path).replacingOccurrences(of: #"<a [^>]*>|</a>"#, with: "", options: .regularExpression).replacingOccurrences(of: "{' '} ", with: " ")
+    }
+
     private func settings(_ json: String) throws -> ServerStatus.Settings {
         try XCTUnwrap(try JSONDecoder().decode(ServerStatus.self, from: Data(#"{"settings":\#(json)}"#.utf8)).settings)
     }
@@ -22,119 +26,83 @@ final class ProfileTests: XCTestCase {
     // MARK: Words
 
     func testProfileWordsAreTheWebsOwn() throws {
-        let profile = try web("src/pages/Profile.tsx")
-        let words = [
-            "Your profile & perspective", "Edit preferences", "Peer comparisons enabled.", "Peer comparisons off.",
-            "Change your image, age or participation anytime.", "Just the statistics", "Your portrait", "no age given",
-            ProfileWords.chatbot(byok: false), ProfileWords.chatbot(byok: true), "Manage chatbot AI", "Ask McFly uses your own",
-            try XCTUnwrap(ProfileWords.account(mode: "open", email: nil, role: nil)), "' · admin'", "Signed in", "Change password",
-            ProfileWords.openAI(byok: false), ProfileWords.openAI(byok: true), ProfileWords.openAIConnected(last4: ""), "Manage AI key", "Connect AI key",
-            "Connected sources", "Manage sources", "Manage what comes into your health profile.",
-            "Export your data", "Download JSON", "Preparing…", ProfileWords.exportLine, ProfileWords.exportUnreachable, ProfileWords.exportFailed,
-            ProfileWords.exportStopped, "Saved ${name}.", "healthos-export-${localToday()}.json",
-            "Privacy & data use", "Read details", "Understand how files, food descriptions and recordings are handled.",
-            "End your session", "Sign out on this device.",
-            "Units & daily goal", ProfileWords.metric, ProfileWords.imperial, "steps a day", "Choose cards", "Choose the cards you see on Home, Sleep",
-            "', Body and Nutrition'", "' and Body'", ProfileWords.cardsNote, "Show all", "Done",
-            ProfileWords.family(sharing: true), ProfileWords.family(sharing: false), "Family board", "Cycle tracking",
-            "Sex for health calculations: ", "'prefer not to say'", "'not set'",
-            "calories and nutrients", "nutrients without calories", "what you logged, no amounts",
-            "Name", "Daily step goal", ProfileWords.stepGoalHint, "Saved",
-            "Current password", "New password", "Confirm new password", ProfileWords.passwordHint, ProfileWords.passwordsDiffer,
-            "Changing…", ProfileWords.passwordChanged,
+        let profile = try webText("src/pages/Profile.tsx")
+        var words = ProfileTab.allCases.map(\.label) + ProfileWords.numbersChoices.flatMap { [$0.title, $0.text] }
+        words += [
+            ProfileWords.trackCycle, ProfileWords.cycleOn, ProfileWords.cycleOff, ProfileWords.nutritionAbout, ProfileWords.targetsNote,
+            ProfileWords.nutritionOff, ProfileWords.familyShare, ProfileWords.sharePhase, ProfileWords.familySees, ProfileWords.familyNoAccounts,
+            ProfileWords.askAdmin, ProfileWords.noAccounts, ProfileWords.exportLine, ProfileWords.exportUnreachable, ProfileWords.exportFailed,
+            ProfileWords.exportStopped, ProfileWords.passwordHint, ProfileWords.passwordsDiffer, ProfileWords.passwordChanged, AboutYouPanel.leaves,
+            ProfileWords.elsewhere.replacingOccurrences(of: #"\]\([^)]*\)|\["#, with: "", options: .regularExpression),
         ]
+        words += ProfileDeletion.allCases.flatMap { [$0.what, $0.note, $0.more] }
         for w in words { XCTAssertTrue(profile.contains(w), "Profile.tsx says \"\(w)\"") }
-        XCTAssertTrue(profile.contains("maxLength={\(ProfileWords.nameLimit)}"))
-        XCTAssertTrue(profile.contains("next.length >= \(ProfileWords.passwordMinimum)"))
+        XCTAssertTrue(profile.contains("next.length < \(ProfileWords.passwordMinimum)"))
+        for c in ProfileWords.numbersChoices { XCTAssertTrue(profile.contains("{ value: '\(c.value)', label: '\(c.title)', note: '\(c.text)' }"), c.title) }
+        // The web's own copy names "the healthOS iPhone app": on the iPhone, that's "this iPhone".
+        XCTAssertTrue(profile.contains("What a food app logs comes in from the healthOS iPhone app (1.1, build 16 or later) at its next sync."))
+        XCTAssertTrue(profile.contains("What a food app logs comes in with your next Health export, or from the healthOS iPhone app at its next sync."))
+        XCTAssertEqual(ProfileWords.sharingWith(["Ana", "Ben", "Cleo"]), "You share with Ana, Ben and Cleo.")
+        XCTAssertEqual(ProfileWords.sharingWith(["Ana"]), "You share with Ana.")
+        XCTAssertNil(ProfileWords.sharingWith([]))
     }
 
-    func testSettingsSheetWordsAreTheWebsOwn() throws {
-        let cycle = try web("src/pages/Cycle.tsx")
-        for w in [
-            "Health profile", ProfileWords.healthProfile, "Sex for health calculations", "Track my cycle", ProfileWords.trackCycle, ProfileWords.trackWhenever,
-            "Show my cycle phase to family", ProfileWords.sharePhase, ProfileWords.cycleOff, "Delete cycle data", ProfileWords.deleteCycle,
-            "Delete all cycle data", "\(ProfileWords.deleteCycleAsk) \(ProfileWords.deleteCycleWarning)", "There was nothing to delete.", "'entry' : 'entries'",
-        ] { XCTAssertTrue(cycle.contains(w), "Cycle.tsx says \"\(w)\"") }
-        for (_, title) in ProfileWords.sexChoices { XCTAssertTrue(cycle.contains("'\(title)'"), title) }
-        XCTAssertTrue(cycle.contains("(['female', 'male', 'unspecified'] as const)"), "the same three, in the same order")
-
-        let family = try web("src/pages/Family.tsx")
-        for w in [ProfileWords.familyTile, ProfileWords.familyShare, "Share with family", " Sharing with: ${others.join(', ')}."] {
-            XCTAssertTrue(family.contains(w), "Family.tsx says \"\(w)\"")
+    /// Titles, labels and buttons written where they're drawn: in the web's file and in the app's.
+    func testTheLabelsAreTheWebsOwn() throws {
+        let app = try ["ProfileYou", "ProfileShows", "ProfileSharing", "ProfileAI", "ProfileData", "ProfileAccount"].map { try web("ios/HealthOSSync/Profile/\($0).swift") }.joined()
+        let profile = try web("src/pages/Profile.tsx"), ai = try web("src/components/ai/AiSheets.tsx")
+        for w in ["Your figure", "Which body", "Woman's body", "Man's body", "About you", "Your family sees this, and nothing else here.", "Only for comparing with people your age.",
+                  "How do you describe yourself?", "Only for the body you see, until you pick one.", "Sex, for blood results",
+                  "Some have a different typical range for women and men.", "Steps a day", "Save goal", "Track my cycle", "Show my nutrition", "What you see",
+                  "First, choose what you want to see", "Your own targets", "Save targets", "What each page shows", "Show all", "Turning a part off only hides it. Your data stays.",
+                  "Share with family", "Show my cycle phase to family", "Your data", "Integrations", "Where your readings come from, and adding more", "Export your data", "Preparing…", "Download",
+                  "Privacy", "How files, food descriptions and recordings are handled", "Delete data", "There was nothing to delete.", "You're an admin", "Change password", "This device", "Sign out",
+                  "New password again"] {
+            XCTAssertTrue(profile.contains(w), "Profile.tsx says \"\(w)\"")
+            XCTAssertTrue(app.contains(w), "the app says \"\(w)\"")
         }
-
-        let nutrition = try web("src/pages/Nutrition.tsx")
-        for w in [
-            ProfileWords.nutritionAbout, ProfileWords.chooseFirst, "What you see", ProfileWords.targetsTitle, ProfileWords.targetsNote,
-            ProfileWords.nutritionOff, "Delete nutrition data", ProfileWords.deleteNutrition, "Delete all nutrition data",
-            "\(ProfileWords.deleteNutritionAsk) \(ProfileWords.deleteNutritionWarning)", "'Deleted.'", "There was nothing to delete.",
-        ] { XCTAssertTrue(nutrition.contains(w), "Nutrition.tsx says \"\(w)\"") }
-        for c in ProfileWords.numbersChoices {
-            XCTAssertTrue(nutrition.contains("{ value: '\(c.value)', title: '\(c.title)', text: '\(c.text)' }"), c.title)
+        for w in ["Ask McFly", "Change who answers", "Meals, voice notes and portraits", "Meal photos and descriptions", "Estimates what's in a meal", "Voice notes", "Turns what you say into words",
+                  "Makes a picture of you from your photo", "Connect your OpenAI key", "Change your OpenAI key", "Needs an OpenAI key", "Needs an OpenAI or Claude key", "Your OpenAI key",
+                  "This server's OpenAI key", "healthOS's shared Claude", "Storing your own AI keys isn't set up on this server.", "your AI settings"] {
+            XCTAssertTrue(ai.contains(w), "AiSheets.tsx says \"\(w)\"")
+            XCTAssertTrue(app.contains(w), "the app says \"\(w)\"")
         }
-        // The web's own copy names "the healthOS iPhone app": on the iPhone, that's "this iPhone".
-        XCTAssertTrue(nutrition.contains("Your food log comes in from the healthOS iPhone app"))
-        XCTAssertTrue(nutrition.contains("History comes in with your next Health export import, or from the healthOS iPhone app at its next sync."))
     }
 
     func testProvidersAndRangesAreTheServers() throws {
         let ai = try web("shared/ai.ts")
-        for p in ProfileWords.providers { XCTAssertTrue(ai.contains("{ provider: '\(p.provider)', label: '\(p.label)' }"), p.label) }
+        for p in AIProvider.allCases { XCTAssertTrue(ai.contains("{ provider: '\(p.rawValue)', label: '\(p.label)' }"), p.label) }
         let query = try web("server/query.ts")
         XCTAssertTrue(query.contains("energy_kcal: [500, 10_000], protein_g: [10, 500], water_ml: [250, 8_000]"))
-        XCTAssertEqual(NutritionTargetField.all.map(\.range), [500...10_000, 10...500, 250...8_000])
+        XCTAssertEqual(NutritionTargetField.all.map { $0.range(.metric) }, [500...10_000, 10...500, 250...8_000])
         let app = try web("server/app.ts")
-        XCTAssertTrue(app.contains("if (goal >= \(ProfileWords.stepGoalRange.lowerBound) && goal <= 100_000)"), "the goal the server keeps")
-        XCTAssertEqual(ProfileWords.stepGoalRange.upperBound, 100_000)
-        XCTAssertTrue(app.contains("body.name.trim().slice(0, \(ProfileWords.nameLimit))"))
+        XCTAssertTrue(app.contains("if (goal >= \(UnitsAndGoalPanel.range.lowerBound) && goal <= 100_000)"), "the goal the server keeps")
+        XCTAssertEqual(UnitsAndGoalPanel.range.upperBound, 100_000)
+        XCTAssertTrue(app.contains("body.name.trim().slice(0, 40)"))
         let auth = try web("server/auth.ts")
         XCTAssertTrue(auth.contains("export const MIN_PASSWORD = \(ProfileWords.passwordMinimum);"))
     }
 
-    // MARK: Rows
-
-    func testRowLines() throws {
-        let s = try settings(#"{"name":"Ada","units":"imperial","stepGoal":8500,"perspective":"digital","age":33,"peerComparison":true,"sex":"female","cycleTracking":true,"nutrition":true,"nutritionNumbers":"no_energy","familySharing":true}"#)
-        XCTAssertEqual(ProfileWords.perspective(s, drawn: .man), "Digital man · 33 years")
-        XCTAssertEqual(ProfileWords.peers(s), "Peer comparisons enabled. Change your image, age or participation anytime.")
-        XCTAssertEqual(ProfileWords.units(s), "Ada · Imperial (lb, °F, mi) · \(Fmt.number(8500)) steps a day")
-        XCTAssertEqual(ProfileWords.cycle(s), "On · Sex for health calculations: female")
-        XCTAssertEqual(ProfileWords.nutrition(s), "On · nutrients without calories")
-        XCTAssertEqual(ProfileWords.family(sharing: true), "Sharing on. Members who share see your tile and its last 30 days.")
-
-        let bare = try settings(#"{"name":"","units":"metric","stepGoal":10000,"perspective":"stats","nutrition":false,"nutritionNumbers":"all"}"#)
-        XCTAssertEqual(ProfileWords.perspective(bare, drawn: .man), "Just the statistics · no age given")
-        XCTAssertEqual(ProfileWords.peers(bare), "Peer comparisons off. Change your image, age or participation anytime.")
-        XCTAssertEqual(ProfileWords.units(bare), "Metric (kg, °C, km) · \(Fmt.number(10_000)) steps a day", "no name, no dot before it")
-        XCTAssertEqual(ProfileWords.cycle(bare), "Off · Sex for health calculations: not set")
-        XCTAssertEqual(ProfileWords.nutrition(bare), "Off")
-        XCTAssertEqual(ProfileWords.perspective(try settings(#"{"perspective":"portrait","age":40}"#), drawn: .woman), "Your portrait · 40 years")
-        XCTAssertEqual(ProfileWords.cycle(try settings(#"{"sex":"unspecified","cycleTracking":false}"#)), "Off · Sex for health calculations: prefer not to say")
-        XCTAssertEqual(ProfileWords.nutrition(try settings(#"{"nutrition":true,"nutritionNumbers":"none"}"#)), "On · what you logged, no amounts")
-        XCTAssertEqual(ProfileWords.nutrition(try settings(#"{"nutrition":true}"#)), "On · calories and nutrients", "as the web reads a missing choice")
-        XCTAssertEqual(ProfileWords.cardPages(nutrition: false), "Choose the cards you see on Home, Sleep and Body.")
-        XCTAssertEqual(ProfileWords.cardPages(nutrition: true), "Choose the cards you see on Home, Sleep, Body and Nutrition.")
+    func testWhatMealsVoiceAndPortraitsRunOn() throws {
+        func on(_ json: String) throws -> [String] {
+            let r = MealsAndVoicePanel.runsOn(try JSONDecoder().decode(AiStatus.self, from: Data(json.utf8)))
+            return [r.meals, r.voice, r.portraits]
+        }
+        XCTAssertEqual(try on(#"{"byok":true}"#), ["Needs an OpenAI or Claude key", "Needs an OpenAI key", "Needs an OpenAI key"])
+        XCTAssertEqual(try on(#"{"byok":false}"#), ["Not set up", "Not set up", "Not set up"])
+        XCTAssertEqual(try on(#"{"byok":true,"voice":true,"portraits":true,"estimate":{"provider":"anthropic","source":"shared"}}"#),
+                       ["healthOS's shared Claude", "This server's OpenAI key", "This server's OpenAI key"])
+        XCTAssertEqual(try on(#"{"byok":true,"voice":true,"portraits":true,"keys":[{"provider":"openai","last4":"wxyz"}],"estimate":{"provider":"openai","source":"own"}}"#),
+                       ["Your OpenAI key", "Your OpenAI key", "Your OpenAI key"])
     }
 
-    func testAccountAndAILines() throws {
-        XCTAssertEqual(ProfileWords.account(mode: "required", email: "ada@example.test", role: "admin"), "ada@example.test · admin")
-        XCTAssertEqual(ProfileWords.account(mode: "required", email: "ada@example.test", role: "member"), "ada@example.test")
-        XCTAssertEqual(ProfileWords.account(mode: "open", email: "", role: "admin"), "This Mac, no sign-in")
-        XCTAssertEqual(ProfileWords.account(mode: "open", email: "ada@example.test", role: nil), "This Mac, no sign-in", "a server without sign-in")
-        // Offline at launch the sign-in mode isn't known: never "no sign-in" for an account that signs in. The email
-        // kept from the last status, or nothing.
-        XCTAssertEqual(ProfileWords.account(mode: nil, email: "ada@example.test", role: "admin"), "ada@example.test · admin")
-        XCTAssertNil(ProfileWords.account(mode: nil, email: nil, role: nil))
-        XCTAssertNil(ProfileWords.account(mode: nil, email: "", role: nil))
-        // Unknown says nothing of the server: the ordinary line, never "not set up".
-        XCTAssertEqual(ProfileWords.chatbot(byok: nil), ProfileWords.chatbot(byok: true))
-        XCTAssertTrue(ProfileWords.chatbot(byok: false).hasSuffix("but storing your own AI keys isn't set up on this server."))
-        XCTAssertEqual(ProfileWords.openAI(byok: nil), ProfileWords.openAI(byok: true))
-        let own = try JSONDecoder().decode(AiStatus.self, from: Data(#"{"byok":true,"keys":[{"provider":"anthropic","last4":"wxyz"}],"chat":{"provider":"anthropic","source":"own"}}"#.utf8))
-        XCTAssertEqual(ProfileWords.ownChat(own), "Ask McFly uses your own Claude key.")
-        let shared = try JSONDecoder().decode(AiStatus.self, from: Data(#"{"byok":true,"chat":{"provider":"anthropic","source":"shared"}}"#.utf8))
-        XCTAssertNil(ProfileWords.ownChat(shared))
-        XCTAssertEqual(ProfileWords.openAIConnected(last4: "1a2b"), "Connected · key ending ••••1a2b")
+    // MARK: Links
+
+    func testLinksOpenTheirTab() {
+        XCTAssertEqual(ProfileTab.of([:]), .you)
+        XCTAssertEqual(ProfileTab.of(["tab": "show", "page": "body"]), .show)
+        XCTAssertEqual(ProfileTab.of(["tab": "gone"]), .you)
+        XCTAssertEqual(ProfileTab.of(["connect": "openai"]), .ai)
     }
 
     func testConnectLinksWaitForTheServersAnswerAboutKeys() throws {
@@ -164,67 +132,59 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(AppRoute(page: "settings", query: ["connect": "chatbot"]).flatMap { ProfileSheet.linked($0.query) }, .chatbot)
     }
 
-    func testCardNotesSayOnlyWhatTheGroupDoesnt() throws {
-        // A card this iPhone shows on the page its group names: nothing to add.
-        XCTAssertNil(ProfileCardsSheet.note(try XCTUnwrap(Cards.card("home.hrv")), in: .home))
-        // A card no page of this iPhone shows: the web dashboard only. (Made up, so it stays unplaced once every page
-        // places all of its cards.)
-        let unplaced = DashboardCard(id: "test.unplaced", page: .sleep, label: "Not on this iPhone")
-        XCTAssertNil(unplaced.place)
-        XCTAssertEqual(ProfileCardsSheet.note(unplaced, in: .sleep), "Only on the web dashboard")
-        // Every note is one of those two or names another tab of the page.
-        for card in Cards.all {
-            guard let note = ProfileCardsSheet.note(card, in: card.page), note != "Only on the web dashboard" else { continue }
-            XCTAssertEqual(note, "On this iPhone: \(try XCTUnwrap(card.place).label)")
-            XCTAssertNotNil(card.place?.tab)
+    // MARK: What's typed
+
+    func testAWholeNumberIsNeverReadWithoutItsPoint() {
+        for (text, n) in ["8000": 8000, " 8,000 ": 8000, "8.000": 8000, "8 000": 8000, "100000": 100_000, "12": 12] { XCTAssertEqual(ProfileNumber.whole(text), n, text) }
+        for text in ["12.5", "12,5", "8000.5", "", "ten", "1.2.3", "12345678901234567890"] { XCTAssertNil(ProfileNumber.whole(text), text) }
+        XCTAssertEqual(ProfileNumber.between(UnitsAndGoalPanel.range), "whole number between 500 and 100,000")
+    }
+
+    func testAboutYouSendsAnAgeOnlyWhenItCanBeRead() throws {
+        let stored = AboutYouPanel.stored(try settings(#"{"name":"Ada","age":33,"gender":"woman","sex":"female"}"#))
+        XCTAssertEqual(AboutYouPanel.fields(stored, knowsAge: true) as NSDictionary?, ["name": "Ada", "age": 33, "gender": "woman", "sex": "female"])
+        XCTAssertNil(AboutYouPanel.fields(stored.merging(["age": "12.5"]) { $1 }, knowsAge: true))
+        XCTAssertNil(AboutYouPanel.fields(stored.merging(["age": "121"]) { $1 }, knowsAge: true))
+        XCTAssertEqual(AboutYouPanel.fields(stored.merging(["name": " Ada L ", "age": "", "gender": "", "sex": ""]) { $1 }, knowsAge: true) as NSDictionary?,
+                       ["name": "Ada L", "age": NSNull(), "gender": NSNull(), "sex": NSNull()], "blank clears it")
+        XCTAssertEqual(AboutYouPanel.fields(stored, knowsAge: false) as NSDictionary?, ["name": "Ada", "sex": "female"], "a server older than the age")
+    }
+
+    func testTargetsTheServerWouldIgnoreAreAskedAbout() {
+        let protein = NutritionTargetField.all[1], water = NutritionTargetField.all[2]
+        XCTAssertEqual(protein.change("", from: nil, .metric), .none)
+        XCTAssertEqual(protein.change("", from: 90, .metric), .to(nil), "blank clears it")
+        XCTAssertEqual(protein.change("120", from: 90, .metric), .to(120))
+        for text in ["5", "501", "12.5", "x"] { XCTAssertEqual(protein.change(text, from: 90, .metric), .bad, text) }
+        // One that reads the same isn't sent, whatever the server keeps after the point.
+        XCTAssertEqual(water.text(2000, .imperial), "68")
+        XCTAssertEqual(water.change("68", from: 2000, .imperial), .none)
+        XCTAssertEqual(water.range(.imperial), 9...270)
+        XCTAssertEqual(NutritionTargetField.shown(.noEnergy).map(\.key), ["protein_g", "water_ml"], "no calories anywhere")
+        XCTAssertTrue(NutritionTargetField.shown(.none).isEmpty)
+    }
+
+    // MARK: Saving
+
+    func testASwitchShowsAtOnceAndGoesBackWhenItCouldntBeSaved() async {
+        let saver = ProfileSaver(), d = Dashboard()
+        XCTAssertEqual(saver.shown("familySharing", false), false)
+        let kept = await saver.put(["familySharing": true], d) { _ in
+            XCTAssertEqual(saver.shown("familySharing", false), true, "as chosen, before the server answers")
+            XCTAssertTrue(saver.busy)
+            throw APIError.server(500, "Couldn't save that.")
         }
-    }
-
-    /// "Use a photo as is" (PhotoSection) shows once on Profile: on its own card until the portrait photos card shows it
-    /// itself (slice F), then only there. Both compile, so this is what says to delete Profile's own card at that merge.
-    func testThePhotoPickerShowsOnce() throws {
-        let portraits = try web("ios/HealthOSSync/Portraits/PortraitPhotosSection.swift")
-        let profile = try web("ios/HealthOSSync/SettingsScreen.swift")
-        let inPortraits = portraits.range(of: #"\bPhotoSection\(\)"#, options: .regularExpression) != nil
-        let ownCard = profile.contains("ProfilePhotoCard()")
-        XCTAssertTrue(inPortraits || ownCard, "Profile shows \"Use a photo as is\" somewhere")
-        XCTAssertFalse(inPortraits && ownCard,
-                       "PortraitPhotosSection shows PhotoSection now: delete ProfilePhotoCard() and its struct from SettingsScreen.swift")
-    }
-
-    // MARK: Units & daily goal
-
-    func testClosingSendsOnlyWhatChanged() throws {
-        let s = try settings(#"{"name":"Ada","stepGoal":10000}"#)
-        XCTAssertFalse(ProfileBasicsSheet.patch(name: "Ada", goal: "10000", settings: s).changed)
-        XCTAssertFalse(ProfileBasicsSheet.patch(name: "  Ada ", goal: "10000", settings: s).changed, "trimmed, as the web compares it")
-        XCTAssertFalse(ProfileBasicsSheet.patch(name: "Ada", goal: "", settings: s).changed, "an empty goal isn't sent")
-        XCTAssertEqual(ProfileBasicsSheet.patch(name: "Ada L", goal: "10000", settings: s).fields, ["name": "Ada L"])
-        let goal = ProfileBasicsSheet.patch(name: "Ada", goal: "8000", settings: s)
-        XCTAssertEqual(goal.goal, 8000)
-        XCTAssertTrue(goal.fields.isEmpty)
-        // The server ignores these without saying: the phone says so and sends nothing.
-        for typed in ["499", "100001"] {
-            let p = ProfileBasicsSheet.patch(name: "Ada", goal: typed, settings: s)
-            XCTAssertTrue(p.goalOutOfRange, typed)
-            XCTAssertNil(p.goal)
+        XCTAssertFalse(kept)
+        XCTAssertFalse(saver.busy)
+        XCTAssertEqual(saver.shown("familySharing", false), false)
+        // Nobody's signed in on this dashboard: nothing is said to whoever is here next.
+        XCTAssertNil(saver.error)
+        // A setting being cleared shows as none, not as what's stored.
+        _ = await saver.put(["sex": NSNull()], d) { _ in
+            let sex: String? = saver.shown("sex", "female")
+            XCTAssertNil(sex)
+            throw CancellationError()
         }
-        // Too long for a number at all: refused too, never closed as if nothing changed.
-        let huge = ProfileBasicsSheet.patch(name: "Ada", goal: "12345678901234567890", settings: s)
-        XCTAssertTrue(huge.goalOutOfRange)
-        XCTAssertTrue(huge.changed, "the sheet stays up to say so")
-        XCTAssertNil(huge.goal)
-        XCTAssertEqual(ProfileBasicsSheet.patch(name: "Ada", goal: "500", settings: s).goal, 500)
-        XCTAssertEqual(ProfileBasicsSheet.patch(name: "Ada", goal: "100000", settings: s).goal, 100_000)
-        // No name yet on the server: a blank one is no change.
-        XCTAssertFalse(ProfileBasicsSheet.patch(name: "", goal: "10000", settings: try settings(#"{"stepGoal":10000}"#)).changed)
-    }
-
-    func testTargetsTheServerWouldIgnoreAreRefusedHere() {
-        let protein = NutritionTargetField.all[1]
-        XCTAssertNil(protein.problem(nil), "blank clears it")
-        XCTAssertNil(protein.problem(120))
-        XCTAssertEqual(protein.problem(5), "Protein: between 10 and 500 g, or blank for none.")
     }
 
     // MARK: Password

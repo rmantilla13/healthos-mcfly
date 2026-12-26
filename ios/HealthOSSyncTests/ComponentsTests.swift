@@ -234,14 +234,13 @@ final class ComponentsTests: XCTestCase {
         XCTAssertEqual(size.height, 88)
     }
 
-    /// The initial on pale sage, as the web's .avatar, not white on a brown gradient (no photo: the local server).
-    func testAnAvatarWithoutAPhotoIsPaleSage() throws {
-        let at = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36)
-        let fill = at(9, 18) // inside the circle, left of the initial
-        XCTAssertEqual(fill[0], 0xE6, accuracy: 4, "--accent-soft #e6efe3: \(fill)")
-        XCTAssertEqual(fill[1], 0xEF, accuracy: 4, "\(fill)")
-        let dark = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36, scheme: .dark)(9, 18)
-        XCTAssertEqual(dark[0], 0x26, accuracy: 4, "--accent-soft dark #263529: \(dark)")
+    /// The initial on the line grey, as the web's .avatar (no photo: the local server).
+    func testAnAvatarWithoutAPhotoIsPlain() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let fill = try pixels(Avatar(photo: nil, name: "Ricky", size: 32), width: 36, height: 36, scheme: scheme)(9, 18) // left of the initial
+            let line = try pixels(Palette.line, width: 36, height: 36, scheme: scheme)(9, 18)
+            for i in 0..<3 { XCTAssertEqual(fill[i], line[i], accuracy: 4, "\(scheme)") }
+        }
     }
 
     /// A row's icon grows with the text up to about xxLarge, then stops, so it never sits over the name beside it.

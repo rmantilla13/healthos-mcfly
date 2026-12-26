@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// Profile's age-group comparison (Peers/): GET /api/peers read as shared/peers.ts sends it, and shown in
+/// Profile's People your age (Peers/): GET /api/peers read as shared/peers.ts sends it, and shown in
 /// src/pages/Profile.tsx's words and formats. peers-ready.json and peers-demo.json are written by hand as server/peers.ts
 /// compare() would answer (a group of 20 or more can't exist on a local server): testTheFixturesAreAnswersTheServerCanSend
 /// holds them to it. peers-demo.json's group is the server's own sample group (SAMPLE, sampleGroup) for its two
@@ -37,17 +37,11 @@ final class PeersTests: XCTestCase {
             let data = try decode(#"{"participating":false,"reason":"\#(reason)"}"#)
             XCTAssertFalse(data.participating)
             XCTAssertEqual(data.reason, reason)
-            XCTAssertNotNil(PeerWords.notTakingPart(data.reason, editLink: true), reason)
         }
-        // A reason a later server adds says nothing (the web's lookup comes back empty), and the fine print stays.
-        let later = try decode(#"{"participating":false,"reason":"paused"}"#)
-        XCTAssertNil(PeerWords.notTakingPart(later.reason, editLink: true))
     }
 
     func testALocalServersAnswers() throws {
-        // A made-up account on a local server: comparisons off, then on with an age and no readings yet.
-        let off = try decode(#"{"participating":false,"reason":"off"}"#)
-        XCTAssertEqual(PeerWords.notTakingPart(off.reason, editLink: true), "You're not taking part. Turn it on in [Edit preferences](healthos://welcome).")
+        // A made-up account on a local server, taking part with an age and no readings yet.
         let none = try decode(#"{"participating":true,"ageBand":"30–39","window":{"from":"2026-09-27","to":"2026-10-26"},"metrics":[]}"#)
         XCTAssertTrue(none.participating)
         XCTAssertTrue(none.metrics.isEmpty, "shows the no-readings line")
@@ -145,90 +139,44 @@ final class PeersTests: XCTestCase {
     // MARK: Words and numbers, as Profile.tsx has them
 
     func testTheWordsAreProfiles() throws {
-        let profile = try web("src/pages/Profile.tsx")
-        for words in [PeerWords.fine, PeerWords.demo, PeerWords.noReadings, "Peer comparisons are for people aged 18 and over.",
-                      "There's no one to compare with here: this healthOS runs on this Mac without accounts.",
-                      "Waiting for enough people in your age group to compare with.",
-                      PeerWords.title, PeerWords.meta, "Couldn't load your comparison: {error.message}"] {
+        let profile = try web("src/pages/Profile.tsx").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "{PEER_MIN_OTHERS}", with: "\(Peers.minOthers)").replacingOccurrences(of: "{PEER_MIN_DAYS}", with: "\(Peers.minDays)")
+        for words in [PeerWords.noAccounts, PeerWords.takingPart, PeerWords.needsAge, PeerWords.underAge, PeerWords.demo, PeerWords.gathering, PeerWords.noReadings,
+                      PeerWords.waiting, PeerWords.closing, "Compare me with people my age", "People your age", "Add your age", "your comparison"] {
             XCTAssertTrue(profile.contains(words), words)
         }
-        XCTAssertEqual(PeerWords.loadFailed("Something went wrong"), "Couldn't load your comparison: Something went wrong")
-        // The two with a link to Edit preferences.
-        XCTAssertTrue(profile.contains("You're not taking part. Turn it on in <a href={href('welcome')}>Edit preferences</a>."))
-        XCTAssertTrue(profile.contains("Add your age in <a href={href('welcome')}>Edit preferences</a> to take part."))
-        XCTAssertEqual(PeerWords.notTakingPart("off", editLink: true), "You're not taking part. Turn it on in [Edit preferences](healthos://welcome).")
-        XCTAssertEqual(PeerWords.notTakingPart("no_age", editLink: false), "Add your age in Edit preferences to take part.",
-                       "no link where the server has no welcome steps")
-        XCTAssertEqual(AppRoute(url: URL(string: "healthos://welcome")!)?.page, .welcome, "the link opens the welcome's steps")
         // The templates.
-        XCTAssertTrue(profile.contains("Not enough people in your age group yet. Results appear once at least {PEER_MIN_OTHERS} others have {PEER_MIN_DAYS} recorded days."))
-        XCTAssertEqual(PeerWords.gathering, "Not enough people in your age group yet. Results appear once at least 20 others have 7 recorded days.")
-        XCTAssertTrue(profile.contains("Ages {data.ageBand} · your averages for {fmtDate(data.window.from)} – {fmtDate(data.window.to)}"))
-        XCTAssertTrue(profile.contains("Group median {show(m.group.median)} · middle half {range(m.group.p25, m.group.p75)} · {m.group.size} people"))
-        XCTAssertTrue(profile.contains("{m.yourDays} of {PEER_MIN_DAYS} recorded days so far: your result appears after {PEER_MIN_DAYS}."))
-        XCTAssertTrue(profile.contains("`Your average ${show(m.you)} over ${m.yourDays} ${m.yourDays === 1 ? 'day' : 'days'}`"))
-        XCTAssertTrue(profile.contains("{yours && `${yours}. `}Waiting for enough people"))
-        // The quarters and the sources.
-        for band in Peers.Band.allCases {
-            XCTAssertTrue(profile.contains("\(band.rawValue): \(band == .belowP25 ? "\"" : "'")\(PeerWords.bandLabel(band))"), band.rawValue)
-        }
-        XCTAssertTrue(profile.contains("const SOURCE_LABEL: Record<string, string> = { whoop: 'WHOOP', apple: 'Apple Health', demo: 'Sample' };"))
-        XCTAssertEqual(["whoop", "apple", "demo", "garmin"].map(PeerWords.sourceLabel), ["WHOOP", "Apple Health", "Sample", "garmin"])
-    }
-
-    func testValuesReadAsTheWebsRows() throws {
-        let data = try JSONDecoder().decode(PeerData.self, from: fixture("peers-ready"))
-        let rhr = try metric("resting_hr|whoop", in: data)
-        XCTAssertEqual(PeerWords.heading(rhr), "Resting heart rate · WHOOP")
-        XCTAssertEqual(PeerWords.yours(rhr), "Your average 54 bpm over 28 days")
-        XCTAssertEqual(PeerWords.group(try XCTUnwrap(rhr.group), rhr), "Group median 60 bpm · middle half 56–65 bpm · 50+ people")
-        // Sleep in hours and minutes, the range without a unit.
-        let sleep = try metric("sleep_hours|apple", in: data)
-        XCTAssertEqual(PeerWords.yours(sleep), "Your average 7h 24m over 21 days")
-        XCTAssertEqual(PeerWords.group(try XCTUnwrap(sleep.group), sleep), "Group median 7h 06m · middle half 6h 30m–7h 36m · 100+ people")
-        // Steps with the thousands separator, the unit after a space; % right after the number, one day singular.
-        let steps = try metric("steps|apple", in: data)
-        XCTAssertEqual(PeerWords.value(8412, steps), Fmt.number(8412) + " steps")
-        XCTAssertEqual(PeerWords.range(5100, 8100, steps), "\(Fmt.number(5100))–\(Fmt.number(8100)) steps")
-        let spo2 = try metric("spo2|apple", in: data)
-        XCTAssertEqual(PeerWords.yours(spo2), "Your average \(Fmt.number(96.8, 1))% over 26 days")
-        XCTAssertEqual(PeerWords.range(96.1, 97.4, spo2), "\(Fmt.number(96.1, 1))–\(Fmt.number(97.4, 1))%")
-        // One day reads singular (a row that isn't ready can have one day of yours).
-        let oneDay = PeerMetric(metric: "spo2", source: "apple", you: 96.8, yourDays: 1, status: "not_enough_days")
-        XCTAssertEqual(PeerWords.yours(oneDay), "Your average \(Fmt.number(96.8, 1))% over 1 day")
-        XCTAssertEqual(PeerWords.notEnoughDays(oneDay), "1 of 7 recorded days so far: your result appears after 7.")
-        // Waiting and not enough days.
-        XCTAssertEqual(PeerWords.waiting(try metric("hrv_rmssd|whoop", in: data)),
-                       "Your average 61 ms over 12 days. Waiting for enough people in your age group to compare with.")
-        XCTAssertEqual(PeerWords.waiting(try metric("resp_rate|whoop", in: data)),
-                       "Your average \(Fmt.number(15.2, 1)) breaths/min over 9 days. Waiting for enough people in your age group to compare with.")
-        // Without an average of your own (the type allows it), only the waiting words.
-        let noAverage = PeerMetric(metric: "resp_rate", source: "whoop", you: nil, yourDays: 9, status: "gathering")
-        XCTAssertNil(PeerWords.yours(noAverage))
-        XCTAssertEqual(PeerWords.waiting(noAverage), "Waiting for enough people in your age group to compare with.")
-        XCTAssertEqual(PeerWords.notEnoughDays(try metric("recovery|whoop", in: data)), "3 of 7 recorded days so far: your result appears after 7.")
-        // The demo sample uses its metric's first pair; one the app doesn't know shows its id and no unit.
-        let demo = PeerMetric(metric: "resp_rate", source: "demo", you: 14.8, yourDays: 30, status: "ready")
-        XCTAssertEqual(PeerWords.heading(demo), "Respiratory rate · Sample")
-        XCTAssertEqual(PeerWords.value(14.8, demo), "\(Fmt.number(14.8, 1)) breaths/min")
-        let unknown = PeerMetric(metric: "vo2max", source: "apple", you: 41.6, yourDays: 9, status: "gathering")
-        XCTAssertEqual(PeerWords.heading(unknown), "vo2max · Apple Health")
-        XCTAssertEqual(PeerWords.value(41.6, unknown), "42")
-    }
-
-    func testHoursAndMinutesRoundTheMinutesFirst() {
-        // src/lib.ts duration: Math.round(minutes), then hours and two-digit minutes; under an hour, minutes alone.
-        XCTAssertEqual(PeerWords.hoursMinutes(7.5), "7h 30m")
-        XCTAssertEqual(PeerWords.hoursMinutes(0.75), "45m")
-        XCTAssertEqual(PeerWords.hoursMinutes(7.999), "8h 00m", "never 7h 60m")
-        XCTAssertEqual(PeerWords.hoursMinutes(6.05), "6h 03m")
-    }
-
-    func testTheWindowsDatesAreTheDaysAsWritten() {
+        XCTAssertTrue(profile.contains("Ages {data.ageBand}, with your averages from {fmtDate(data.window.from)} to {fmtDate(data.window.to)}."))
         // fmtDate reads a day as UTC midnight, so the window never moves a day with the phone's time zone.
         XCTAssertEqual(PeerWords.window(ageBand: "30–39", from: "2026-09-27", to: "2026-10-26"),
-                       "Ages 30–39 · your averages for \(Fmt.day("2026-09-27")) – \(Fmt.day("2026-10-26"))")
+                       "Ages 30–39, with your averages from \(Fmt.day("2026-09-27")) to \(Fmt.day("2026-10-26")).")
         XCTAssertTrue(Fmt.day("2026-09-27").contains("27"))
+        XCTAssertTrue(profile.contains("{m.yourDays} of 7 days so far. Your result shows after 7."))
+        XCTAssertTrue(profile.contains("Half the group is between {write(group.p25)} and {write(group.p75)}, with the middle at {write(group.median)}."))
+        XCTAssertTrue(profile.contains(" of {group.size} people"))
+        for band in Peers.Band.allCases { XCTAssertTrue(profile.contains("\(band.rawValue): '\(PeerWords.quarter(band))'"), band.rawValue) }
+        XCTAssertTrue(profile.contains("const SOURCE: Record<string, string> = { whoop: 'WHOOP', apple: 'Apple Health', demo: 'Sample' };"))
+        XCTAssertEqual(["whoop", "apple", "demo", "garmin"].map { PeerWords.source(PeerMetric(metric: "steps", source: $0, you: nil, yourDays: 0, status: "")) },
+                       ["WHOOP", "Apple Health", "Sample", "garmin"])
+    }
+
+    func testValuesReadAsTheWebs() throws {
+        let data = try JSONDecoder().decode(PeerData.self, from: fixture("peers-ready"))
+        let rhr = try metric("resting_hr|whoop", in: data)
+        XCTAssertEqual([PeerWords.name(rhr), PeerWords.write(54, rhr), PeerWords.unit(rhr)], ["Resting heart rate", "54", "bpm"])
+        // Sleep in hours and minutes, the minutes rounded first.
+        let sleep = try metric("sleep_hours|apple", in: data)
+        XCTAssertEqual(PeerWords.write(7.4, sleep), "7h 24m")
+        XCTAssertEqual(PeerWords.write(7.999, sleep), "8h 00m", "never 7h 60m")
+        XCTAssertEqual(PeerWords.spoken(try XCTUnwrap(sleep.group), sleep), "Half the group is between 6h 30m and 7h 36m, with the middle at 7h 06m.")
+        XCTAssertEqual(PeerWords.write(8412, try metric("steps|apple", in: data)), Fmt.number(8412))
+        // The pair's own digits, a decimal for blood oxygen.
+        XCTAssertEqual(PeerWords.write(96.8, try metric("spo2|apple", in: data)), Fmt.number(96.8, 1))
+        XCTAssertEqual(PeerWords.notEnoughDays(try metric("recovery|whoop", in: data)), "3 of 7 days so far. Your result shows after 7.")
+        // The demo sample uses its metric's first pair; one the app doesn't know shows its id and no unit.
+        XCTAssertEqual(PeerWords.write(14.8, PeerMetric(metric: "resp_rate", source: "demo", you: 14.8, yourDays: 30, status: "ready")), Fmt.number(14.8, 1))
+        let unknown = PeerMetric(metric: "made_up", source: "apple", you: 41.6, yourDays: 9, status: "gathering")
+        XCTAssertEqual([PeerWords.name(unknown), PeerWords.write(41.6, unknown), PeerWords.unit(unknown)], ["made_up", "42", ""])
     }
 
     // MARK: Reading, and what a failed read says
@@ -255,7 +203,6 @@ final class PeersTests: XCTestCase {
         let failed = refusal(500, #"{"error":"Something went wrong"}"#)
         await reader.read { throw failed }
         XCTAssertEqual(reader.error, "Something went wrong", "no \"Server answered 500\"")
-        XCTAssertEqual(PeerWords.loadFailed(try XCTUnwrap(reader.error)), "Couldn't load your comparison: Something went wrong")
         XCTAssertFalse(reader.missing, "a failure isn't an older server: the card stays")
         // A proxy's page with no words of ours: the web's plain fallback.
         let bare = refusal(502, "<html>Bad Gateway</html>")
@@ -313,14 +260,14 @@ final class PeersTests: XCTestCase {
     }
 
     func testItReadsAgainWhenTakingPartOrTheAgeChanges() {
-        // The welcome's Edit preferences saves these without a load (no new generation): the open card reads again.
-        let now = PeersSection.readKey(generation: 4, peerComparison: false, age: nil)
-        XCTAssertNotEqual(PeersSection.readKey(generation: 4, peerComparison: true, age: nil), now, "turned on")
-        XCTAssertNotEqual(PeersSection.readKey(generation: 4, peerComparison: false, age: 35), now, "an age given")
-        XCTAssertNotEqual(PeersSection.readKey(generation: 4, peerComparison: true, age: 35),
-                          PeersSection.readKey(generation: 4, peerComparison: true, age: 36), "a birthday")
-        XCTAssertNotEqual(PeersSection.readKey(generation: 5, peerComparison: false, age: nil), now, "after a load")
-        XCTAssertEqual(PeersSection.readKey(generation: 4, peerComparison: false, age: nil), now, "nothing changed: no read")
+        // These are saved before the load that follows (no new generation yet): it reads again.
+        let now = AgeGroupPanel.readKey(generation: 4, peerComparison: false, age: nil)
+        XCTAssertNotEqual(AgeGroupPanel.readKey(generation: 4, peerComparison: true, age: nil), now, "turned on")
+        XCTAssertNotEqual(AgeGroupPanel.readKey(generation: 4, peerComparison: false, age: 35), now, "an age given")
+        XCTAssertNotEqual(AgeGroupPanel.readKey(generation: 4, peerComparison: true, age: 35),
+                          AgeGroupPanel.readKey(generation: 4, peerComparison: true, age: 36), "a birthday")
+        XCTAssertNotEqual(AgeGroupPanel.readKey(generation: 5, peerComparison: false, age: nil), now, "after a load")
+        XCTAssertEqual(AgeGroupPanel.readKey(generation: 4, peerComparison: false, age: nil), now, "nothing changed: no read")
     }
 
     // MARK: Where it shows
@@ -329,62 +276,46 @@ final class PeersTests: XCTestCase {
         let withSwitch = try JSONDecoder().decode(ServerStatus.self, from: Data(#"{"settings":{"peerComparison":false,"perspective":"portrait"}}"#.utf8))
         let older = try JSONDecoder().decode(ServerStatus.self, from: fixture("status"))
         XCTAssertNil(older.settings?.peerComparison, "the fixture is from a server before comparisons")
-        XCTAssertTrue(PeersSection.shown(phase: .ready, status: withSwitch))
-        XCTAssertFalse(PeersSection.shown(phase: .ready, status: older), "an older server: nothing")
-        XCTAssertFalse(PeersSection.shown(phase: .signIn, status: withSwitch), "never behind the sign-in screen")
-        XCTAssertFalse(PeersSection.shown(phase: .ready, status: nil))
+        XCTAssertTrue(AgeGroupPanel.shown(phase: .ready, status: withSwitch))
+        XCTAssertFalse(AgeGroupPanel.shown(phase: .ready, status: older), "an older server: nothing")
+        XCTAssertFalse(AgeGroupPanel.shown(phase: .signIn, status: withSwitch), "never behind the sign-in screen")
+        XCTAssertFalse(AgeGroupPanel.shown(phase: .ready, status: nil))
     }
 
     // MARK: Look
 
-    func testTheBarsColoursAreProfileCss() throws {
-        let css = try web("src/styles/profile.css")
-        func value(_ name: String, in block: Substring) throws -> String {
-            try XCTUnwrap(block.firstMatch(of: try Regex("--\(name): (#[0-9a-f]{6});"))?.output[1].substring.map(String.init), name)
-        }
-        let light = try XCTUnwrap(css.firstMatch(of: /:root \{[^}]*\}/)).output[...]
-        let dark = try XCTUnwrap(css.firstMatch(of: /:root:not\(\[data-theme='light'\]\) \{[^}]*\}/)).output[...]
-        for (name, token) in [("peer-track", PeerColors.trackValue), ("peer-band", PeerColors.bandValue), ("peer-you", PeerColors.youValue)] {
-            XCTAssertEqual(try value(name, in: light), token.light.description, name)
-            XCTAssertEqual(try value(name, in: dark), token.dark.description, name)
-        }
-    }
-
-    func testYourQuarterIsLitAndTheMiddleHalfShaded() {
-        XCTAssertEqual(PeerColors.quarter(.p25Median, yours: .p25Median), PeerColors.you)
-        XCTAssertEqual(PeerColors.quarter(.medianP75, yours: .belowP25), PeerColors.band)
-        XCTAssertEqual(PeerColors.quarter(.aboveP75, yours: .belowP25), PeerColors.track)
-        XCTAssertEqual(PeerColors.quarter(.belowP25, yours: .aboveP75), PeerColors.track)
-    }
-
     /// Each state draws, light and dark, at the default and the largest text size. With HOS_SNAPSHOTS set (xcodebuild's
     /// TEST_RUNNER_HOS_SNAPSHOTS), each is saved there as a PNG to look at; nothing is written otherwise.
-    func testEachStateDraws() throws {
+    func testEachStateDraws() async throws {
         let ready = try JSONDecoder().decode(PeerData.self, from: fixture("peers-ready"))
         let demo = try JSONDecoder().decode(PeerData.self, from: fixture("peers-demo"))
-        let states: [(String, PeerData?, String?)] = [
-            ("loading", nil, nil),
-            ("error", nil, "Something went wrong"),
-            ("off", PeerData(participating: false, reason: "off"), nil),
-            ("no-age", PeerData(participating: false, reason: "no_age"), nil),
-            ("under-age", PeerData(participating: false, reason: "under_age"), nil),
-            ("no-accounts", PeerData(participating: false, reason: "no_accounts"), nil),
-            ("no-readings", PeerData(participating: true, ageBand: "30–39", window: ready.window), nil),
-            ("gathering", PeerData(participating: true, ageBand: "30–39", window: ready.window, metrics: ready.metrics.filter { $0.status != "ready" }), nil),
-            ("ready", ready, nil),
-            ("demo", demo, nil),
+        let states: [(String, Int?, PeerData?)] = [
+            ("loading", 34, nil),
+            ("no-age", nil, PeerData(participating: false, reason: "no_age")),
+            ("under-age", 15, PeerData(participating: false, reason: "under_age")),
+            ("no-accounts", 34, PeerData(participating: false, reason: "no_accounts")),
+            ("no-readings", 34, PeerData(participating: true, ageBand: "30–39", window: ready.window)),
+            ("gathering", 34, PeerData(participating: true, ageBand: "30–39", window: ready.window, metrics: ready.metrics.filter { $0.status != "ready" })),
+            ("ready", 34, ready),
+            ("demo", 34, demo),
         ]
-        for (name, data, error) in states {
+        for (name, age, data) in states {
+            let d = Dashboard(), draft = ProfileDraft()
+            d.phase = .ready
+            d.apply(status: try JSONDecoder().decode(ServerStatus.self, from: Data(#"{"settings":{"peerComparison":true,"age":\#(age.map(String.init) ?? "null")}}"#.utf8)))
+            if let data { await draft.peers.read { data } }
+            let settings = try XCTUnwrap(d.status?.settings)
             for scheme in [ColorScheme.light, .dark] {
                 for size in [DynamicTypeSize.large, .accessibility5] {
-                    let view = PeerContent(data: data, error: error)
-                        .padding(18)
-                        .frame(width: 343)
+                    let view = AgeGroupPanel(settings: settings, draft: draft) {}
+                        .environment(d)
+                        .padding(16)
+                        .frame(width: 375)
                         .background(Palette.page)
                         .environment(\.colorScheme, scheme)
                         .dynamicTypeSize(size)
                     let image = try XCTUnwrap(Snapshot.render(view, scale: size == .large ? 3 : 1.5), name)
-                    XCTAssertGreaterThan(image.size.height, 20, name)
+                    XCTAssertGreaterThan(image.size.height, 60, name)
                     Snapshot.save(image, "peers-\(name)-\(scheme == .dark ? "dark" : "light")\(size == .large ? "" : "-ax5")")
                 }
             }

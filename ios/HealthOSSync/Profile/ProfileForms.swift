@@ -82,7 +82,6 @@ final class ProfileDraft {
     var choosingPhoto = false
     var askingRemove = false
     let portraits = PortraitStudioModel()
-    var portraitsReadFor: String?
 
     init() {}
 }

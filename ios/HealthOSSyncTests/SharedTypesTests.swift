@@ -35,12 +35,6 @@ final class SharedTypesTests: XCTestCase {
         // The camera and barcode reader, for onboarding, portraits, lab reports and Nutrition.
         _ = CameraPicker { _ in }
         _ = BarcodeScanner { _ in }
-        // "Use a photo as is", and Profile's sections for slices to fill.
-        _ = PhotoSection()
-        let preview: (PhotoCutout, @escaping () async -> Void) -> PhotoPreview = PhotoPreview.init
-        _ = preview
-        _ = PeersSection()
-        _ = PortraitPhotosSection()
         // Signal cards compact on Vitals and Sleep, opening their metric's sheet.
         _ = MetricCard(title: "HRV", route: .vitals, tint: .lavender, variant: .compact, metric: .hrv, section: "Your signals") { Text("62 ms") }
         // What the shell shows over the app, for slices to fill.

@@ -34,8 +34,8 @@ enum Fmt {
 
     /// 445 minutes -> "7h 25m"; 45 -> "45m".
     static func duration(minutes: Double) -> String {
-        let h = Int(minutes / 60)
-        let m = Int((minutes.truncatingRemainder(dividingBy: 60)).rounded())
+        // Whole minutes first, so 59.6 reads 1h 00m, never 60m.
+        let (h, m) = Int(minutes.rounded()).quotientAndRemainder(dividingBy: 60)
         return h > 0 ? "\(h)h \(String(format: "%02d", m))m" : "\(m)m"
     }
 

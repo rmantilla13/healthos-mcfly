@@ -178,8 +178,7 @@ final class WelcomeDuoTests: XCTestCase {
         }
     }
 
-    /// Closed (the outer display), the keyboard bar's Done sat over "years" beside the field. The age's own Done comes
-    /// after the field and its unit, inside the window, at every text size.
+    /// Closed (the outer display), the age's own Done comes after its field, inside the window, at every text size.
     func testTheAgesDoneStandsClearOfItsFieldClosed() async throws {
         for typeSize in SignInDuoTests.sizes {
             let (host, done, field) = try await focusedAge(.outer, typeSize: typeSize)
