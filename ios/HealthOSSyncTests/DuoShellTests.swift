@@ -94,7 +94,7 @@ private struct DuoInSheetReader: View {
 
 /// The foundation's own pages (design §7's Insights and Live heart rate, the shell stage's F5), drawn in the
 /// Duo's states from the fixtures, with the fold checked in the folded states at default text and AX3. On the open Duo
-/// held sideways Insights follows decisions.md Q5: its lead in the leading pane, the rest in the trailing one.
+/// held sideways Insights (the weekly digest) keeps to the leading side.
 @MainActor
 final class DuoFoundationPagesTests: XCTestCase {
     private func fixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
@@ -104,10 +104,7 @@ final class DuoFoundationPagesTests: XCTestCase {
     }
 
     private func insights() throws -> some View {
-        let digest = try fixture("digest", as: DigestReply.self)
-        let patterns = try fixture("patterns", as: Patterns.self)
-        let trends = try fixture("trends-vitals", as: Trends.self)
-        return InsightsPage(digest: digest, patterns: patterns, trends: trends, trendsError: nil, end: patterns.end, stepGoal: 10_000)
+        DigestPage(reply: try fixture("digest", as: DigestReply.self), loaded: true)
             .environment(Dashboard(tokenStore: MemoryTokenStore()))
             .background(Palette.page)
     }

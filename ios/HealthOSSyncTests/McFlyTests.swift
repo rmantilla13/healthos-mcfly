@@ -1,8 +1,7 @@
 import XCTest
 @testable import HealthOSSync
 
-/// Ask McFly's page and pill (Dashboard/McFly.swift, AI/McFlyPage.swift) against the web's src/pages/McFly.tsx and
-/// src/components/shell/AskPill.tsx: its words, whose key answers or how many questions are left, why it can't answer
+/// Ask McFly's page (Dashboard/McFly.swift, AI/McFlyPage.swift) against the web's src/pages/McFly.tsx: its words, whose key answers or how many questions are left, why it can't answer
 /// here and what to do about it, every step it read, Stop, and its answers' little Markdown.
 @MainActor
 final class McFlyTests: XCTestCase {
@@ -18,39 +17,49 @@ final class McFlyTests: XCTestCase {
 
     func testThePagesWordsAreTheWebs() throws {
         let page = try web("src/pages/McFly.tsx")
-        var words = [McFlyWords.sub, McFlyWords.tryThese, McFlyWords.thinking, McFlyWords.steps, McFlyWords.stopped, McFlyWords.noAnswer,
-                     McFlyWords.couldNotAnswer, McFlyWords.connect, "New chat", "Stop", "Ask", "Your question",
+        var words = [McFlyWords.tryThese, McFlyWords.thinking, McFlyWords.steps, McFlyWords.stopped, McFlyWords.noAnswer,
+                     McFlyWords.couldNotAnswer, McFlyWords.unreachable, McFlyWords.connect, "New chat", "Stop", "Ask", "Your question", "Change AI", "Use your own key",
                      "You've reached today's question limit.", "Ask about your health data…", "You've reached today's limit on your own key.",
-                     "Set a daily question limit above 0 in Admin → Settings.",
-                     "Add ANTHROPIC_API_KEY (from the Claude Console) to the Vercel project, then redeploy.",
-                     "The shared assistant is off right now.", "There's no shared assistant on this server.", "Ask the admin to turn it on.",
-                     " You can connect your own AI key in Profile → Chatbot: OpenAI, Claude or Gemini.",
-                     McFlyWords.title(.off), McFlyWords.title(.notSetUp)]
-        words += McFlyWords.suggestions
+                     "No sleep, heart or activity readings yet", "McFly answers from your own data. Connect a watch, WHOOP or another source to ask about it.", "Connect a device",
+                     McFlyWords.title(.off), McFlyWords.title(.notSetUp), " You can connect your own AI key: OpenAI, Claude or Gemini."]
+        words += McFlyWords.starters.map(\.ask)
+        for off in [McFlyUnavailable.off, .notSetUp] {
+            for (admin, byok) in [(true, false), (false, true), (false, false)] {
+                words.append(McFlyWords.text(off, admin: admin, byok: byok).replacingOccurrences(of: " You can connect your own AI key: OpenAI, Claude or Gemini.", with: ""))
+            }
+        }
         for w in words { XCTAssertTrue(page.contains(w), "“\(w)” isn't in McFly.tsx") }
-        XCTAssertEqual(McFlyWords.suggestions.count, 5)
+        XCTAssertEqual(McFlyWords.starters.count, 5)
         XCTAssertTrue(page.contains("const PROVIDER = { anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' } as const;"))
+        // The web has no button for it over Home any more.
+        XCTAssertFalse(try web("src/App.tsx").contains("AskPill"))
+    }
 
-        let pill = try web("src/components/shell/AskPill.tsx")
-        XCTAssertTrue(pill.contains("<b>Ask McFly</b>"))
-        XCTAssertTrue(pill.contains("<small>A little more clarity</small>"))
-        // The web shows the pill on Home always; nothing hides it when McFly can't answer.
-        XCTAssertTrue(try web("src/App.tsx").contains("{page === 'home' && <AskPill />}"))
+    /// What McFly may read, in the web's sentence, naming food and cycle only while that person has them on.
+    func testWhatMcFlyReadsNamesFoodAndCycleOnlyWhileTheyreOn() throws {
+        let rest = " McFly reads your data to answer. It isn't a doctor."
+        XCTAssertTrue(try web("src/pages/McFly.tsx").contains("Questions about your own readings, workouts and blood results, and your food and cycle while those are on.\(rest)"))
+        XCTAssertEqual(McFlyWords.reads(food: false, cycle: false), "Questions about your own readings, workouts and blood results." + rest)
+        XCTAssertEqual(McFlyWords.reads(food: true, cycle: false), "Questions about your own readings, workouts and blood results, and your food." + rest)
+        XCTAssertEqual(McFlyWords.reads(food: false, cycle: true), "Questions about your own readings, workouts and blood results, and your cycle." + rest)
+        XCTAssertEqual(McFlyWords.reads(food: true, cycle: true), "Questions about your own readings, workouts and blood results, and your food and cycle." + rest)
+    }
+
+    /// A question to start with shows only when there are readings to answer it from.
+    func testStartersFollowTheReadingsThereAre() {
+        XCTAssertEqual(McFlyScreen.starters(nil).count, 5, "all of them until it's known")
+        XCTAssertEqual(McFlyScreen.starters([:]), [])
+        let point = [Point(date: "2026-10-18", value: 1)]
+        XCTAssertEqual(McFlyScreen.starters(["steps": point, "sleep_hours": []]), [McFlyWords.starters[3].ask])
+        XCTAssertEqual(McFlyScreen.starters(["sleep_hours": point]), [McFlyWords.starters[0].ask, McFlyWords.starters[4].ask])
     }
 
     func testWhatToDoWhenMcFlyCantAnswerHere() {
-        XCTAssertEqual(McFlyWords.text(.notSetUp, admin: true, byok: false), "Add ANTHROPIC_API_KEY (from the Claude Console) to the Vercel project, then redeploy.")
-        XCTAssertEqual(McFlyWords.text(.off, admin: true, byok: false), "Set a daily question limit above 0 in Admin → Settings.")
         XCTAssertEqual(McFlyWords.text(.off, admin: false, byok: false), "Ask the admin to turn it on.")
         XCTAssertEqual(McFlyWords.text(.notSetUp, admin: false, byok: true),
-                       "There's no shared assistant on this server. You can connect your own AI key in Profile → Chatbot: OpenAI, Claude or Gemini.")
-        XCTAssertEqual(McFlyWords.text(.off, admin: false, byok: true),
-                       "The shared assistant is off right now. You can connect your own AI key in Profile → Chatbot: OpenAI, Claude or Gemini.")
-        // The local servers: no Claude key, keys can be stored, the owner is the admin.
-        XCTAssertEqual(McFlyWords.text(.notSetUp, admin: true, byok: true),
-                       "Add ANTHROPIC_API_KEY (from the Claude Console) to the Vercel project, then redeploy. You can connect your own AI key in Profile → Chatbot: OpenAI, Claude or Gemini.")
-        XCTAssertEqual(McFlyWords.title(.notSetUp), "Ask McFly isn't set up yet")
-        XCTAssertEqual(McFlyWords.title(.off), "Ask McFly is turned off")
+                       "There's no shared assistant on this server. You can connect your own AI key: OpenAI, Claude or Gemini.")
+        XCTAssertEqual(McFlyWords.text(.off, admin: true, byok: true),
+                       "Set a daily question limit above 0 in Admin → Settings. You can connect your own AI key: OpenAI, Claude or Gemini.")
     }
 
     // MARK: Status
@@ -76,68 +85,62 @@ final class McFlyTests: XCTestCase {
 
     func testAnOwnKeyNamesItsProviderNeverTheCapAsQuestionsLeft() throws {
         let own = try status(#"{"configured":true,"limit":200,"usedToday":3,"provider":"openai","source":"own","limited":false}"#)
-        XCTAssertEqual(McFlyWords.composerLine(own), "On your OpenAI key")
+        XCTAssertEqual(McFlyWords.leftLine(own), "Answers come from your OpenAI key.")
         XCTAssertNil(own.questionsLeft)
-        XCTAssertEqual(McFlyWords.composerLine(try status(#"{"configured":true,"limit":200,"usedToday":0,"provider":"anthropic","source":"own"}"#)), "On your Claude key")
-        XCTAssertEqual(McFlyWords.composerLine(try status(#"{"configured":true,"limit":200,"usedToday":0,"source":"own"}"#)), "On your key")
+        XCTAssertEqual(McFlyWords.leftLine(try status(#"{"configured":true,"limit":200,"usedToday":0,"provider":"anthropic","source":"own"}"#)), "Answers come from your Claude key.")
+        XCTAssertEqual(McFlyWords.leftLine(try status(#"{"configured":true,"limit":200,"usedToday":0,"source":"own"}"#)), "Answers come from your key.")
         let capped = try status(#"{"configured":true,"limit":200,"usedToday":200,"provider":"gemini","source":"own","limited":false}"#)
         XCTAssertEqual(capped.questionsLeft, 0)
-        XCTAssertEqual(McFlyWords.composerLine(capped), "You've reached today's limit on your own key.")
+        XCTAssertEqual(McFlyWords.leftLine(capped), "You've reached today's limit on your own key.")
         XCTAssertEqual(McFlyWords.placeholder(capped), "You've reached today's question limit.")
-        XCTAssertFalse(McFlyWords.composerLine(own).contains("question"), "never “197 questions left today”")
+        XCTAssertFalse(McFlyWords.leftLine(own).contains("question"), "never “197 questions left today”")
     }
 
     func testTheSharedKeyCountsDownTodaysQuestions() throws {
         let s = try status(#"{"configured":true,"limit":30,"usedToday":4,"provider":"anthropic","source":"shared","limited":true}"#)
-        XCTAssertEqual(McFlyWords.composerLine(s), "26 questions left today")
-        XCTAssertEqual(McFlyWords.composerLine(try status(#"{"configured":true,"limit":30,"usedToday":29}"#)), "1 question left today")
+        XCTAssertEqual(McFlyWords.leftLine(s), "26 questions left today.")
+        XCTAssertEqual(McFlyWords.leftLine(try status(#"{"configured":true,"limit":30,"usedToday":29}"#)), "1 question left today.")
         let out = try status(#"{"configured":true,"limit":30,"usedToday":31}"#)
         XCTAssertEqual(out.questionsLeft, 0)
-        XCTAssertEqual(McFlyWords.composerLine(out), "0 questions left today")
+        XCTAssertEqual(McFlyWords.leftLine(out), "0 questions left today.")
         XCTAssertEqual(McFlyWords.placeholder(out), "You've reached today's question limit.")
         XCTAssertEqual(McFlyWords.placeholder(s), "Ask about your health data…")
-        XCTAssertEqual(McFlyWords.composerLine(nil), "", "nothing said until the server says")
         XCTAssertNil(try status(#"{"configured":true,"limit":0,"usedToday":0}"#).questionsLeft)
     }
 
     // MARK: An answer
 
-    func testEveryStepIsListedAndTheOneMcFlyIsOnShows() {
+    func testTheMarkSaysWhatMcFlyIsDoing() {
         var m = McFlyMessage(role: .assistant, content: "", pending: true)
-        XCTAssertTrue(m.thinking, "nothing read or said yet: thinking")
+        XCTAssertEqual(m.working, McFlyWords.thinking, "nothing read or said yet")
         m.apply(.tool("Looking at your sleep"))
-        XCTAssertFalse(m.thinking)
-        XCTAssertEqual(m.workingStep, 0)
         m.apply(.tool("Comparing with the week before"))
         XCTAssertEqual(m.steps, ["Looking at your sleep", "Comparing with the week before"])
-        XCTAssertEqual(m.workingStep, 1, "the last step shimmers")
+        XCTAssertEqual(m.working, "Comparing with the week before", "the one it's on")
         m.apply(.text("You slept"))
-        XCTAssertNil(m.workingStep, "once words come, every step is done")
+        XCTAssertEqual(m.working, "", "once words come, the mark alone says there's more")
         m.finishAnswer()
         XCTAssertFalse(m.pending)
         XCTAssertNil(m.error)
     }
 
-    func testStopKeepsWhatArrivedOrSaysStopped() {
-        var nothing = McFlyMessage(role: .assistant, content: "", pending: true)
-        nothing.apply(.tool("Looking at your steps"))
-        nothing.stop()
-        nothing.finishAnswer()
-        XCTAssertEqual(nothing.error, "Stopped.")
-
+    func testStopKeepsWhatArrivedAndSaysStopped() {
+        for words in ["", "Your steps were up", "\n\n"] {
+            var m = McFlyMessage(role: .assistant, content: "", pending: true)
+            m.apply(.tool("Looking at your steps"))
+            if !words.isEmpty { m.apply(.text(words)) }
+            m.stop()
+            m.finishAnswer()
+            XCTAssertNil(m.error, "stopping isn't a failure")
+            XCTAssertEqual(m.note, "Stopped.")
+            XCTAssertEqual(m.content, words)
+        }
         var partly = McFlyMessage(role: .assistant, content: "", pending: true)
         partly.apply(.text("Your steps were up"))
         partly.stop()
         partly.finishAnswer()
-        XCTAssertNil(partly.error, "what arrived stands as the answer")
         let turns = McFlyMessage.history([McFlyMessage(role: .user, content: "Steps?"), partly], question: "And sleep?")
         XCTAssertEqual(turns.map(\.content), ["Steps?", "Your steps were up", "And sleep?"], "and McFly reads it back, as the web's does")
-
-        var blank = McFlyMessage(role: .assistant, content: "", pending: true)
-        blank.apply(.text("\n\n"))
-        blank.stop()
-        blank.finishAnswer()
-        XCTAssertEqual(blank.error, "McFly had no answer. Try asking another way.")
     }
 
     func testStopEndsTheRequestAndTheConversationCarriesOn() async throws {
@@ -152,7 +155,8 @@ final class McFlyTests: XCTestCase {
         for _ in 0..<200 where chat.streaming { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(chat.streaming)
         XCTAssertEqual(chat.messages.map(\.content), ["How did I sleep?", ""], "a second tap while it streams sends nothing")
-        XCTAssertEqual(chat.messages.last?.error, "Stopped.")
+        XCTAssertEqual(chat.messages.last?.note, "Stopped.")
+        XCTAssertNil(chat.messages.last?.error)
         XCTAssertEqual(chat.messages.last?.pending, false)
 
         // Not stopped: a server that can't be reached says so under the question.
@@ -160,7 +164,8 @@ final class McFlyTests: XCTestCase {
         for _ in 0..<500 where chat.streaming { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(chat.streaming)
         XCTAssertEqual(chat.messages.count, 4)
-        XCTAssertTrue(chat.messages.last?.error?.hasPrefix("Can't reach 127.0.0.1") == true, chat.messages.last?.error ?? "")
+        XCTAssertEqual(chat.messages.last?.error, McFlyWords.unreachable)
+        XCTAssertEqual(chat.draft, "And my steps?", "the question goes back in the box, to send again")
 
         // Forgotten (signed out) while asking: the request ends and nothing is left.
         chat.send("One more?")
@@ -286,7 +291,7 @@ final class McFlyTests: XCTestCase {
         use(server)
         let chat = McFlyChat()
         chat.status = McFlyStatus(configured: true, limit: 30, usedToday: 29, provider: "anthropic", source: "shared", limited: true)
-        XCTAssertEqual(McFlyWords.composerLine(chat.status), "1 question left today")
+        XCTAssertEqual(McFlyWords.leftLine(try XCTUnwrap(chat.status)), "1 question left today.")
         chat.send("How did I sleep?")
         await expect("the answer is streaming") { chat.messages.last?.content == "Your sleep was" }
         XCTAssertTrue(chat.streaming)
@@ -296,7 +301,7 @@ final class McFlyTests: XCTestCase {
         XCTAssertNil(chat.messages.last?.error, "what arrived stands as the answer")
         await expect("read again after Stop, as the web's reload() after an abort") { chat.status?.usedToday == 30 }
         XCTAssertEqual(server.requests("GET /api/mcfly").count, 1)
-        XCTAssertEqual(McFlyWords.composerLine(chat.status), "0 questions left today")
+        XCTAssertEqual(McFlyWords.leftLine(try XCTUnwrap(chat.status)), "0 questions left today.")
         XCTAssertEqual(McFlyWords.placeholder(chat.status), "You've reached today's question limit.")
     }
 
@@ -315,10 +320,12 @@ final class McFlyTests: XCTestCase {
         XCTAssertEqual(McFlyAnswer.blocks("Hello\nthere\n\n- one\n* two\n• three\n\n1. first\n2) second\n\n## Sleep\nok\n\n\n"), [
             .paragraph(["Hello", "there"]),
             .bullets(["one", "two", "three"]),
-            .numbered(["first", "second"]),
+            .numbered(1, ["first", "second"]),
             .paragraph(["Sleep", "ok"]),
         ])
-        XCTAssertEqual(McFlyAnswer.blocks("- one\nnot a list"), [.paragraph(["- one", "not a list"])], "a list only when every line is one")
+        XCTAssertEqual(McFlyAnswer.blocks("Two things:\n- one\nthen"), [.paragraph(["Two things:"]), .bullets(["one"]), .paragraph(["then"])], "line by line")
+        XCTAssertEqual(McFlyAnswer.blocks("1. first\n\n2. second\n- why\n3. third"), [.numbered(1, ["first", "second"]), .bullets(["why"]), .numbered(3, ["third"])],
+                       "an empty line doesn't end a list, and one cut in two goes on counting")
         XCTAssertEqual(McFlyAnswer.blocks("  \n "), [])
     }
 

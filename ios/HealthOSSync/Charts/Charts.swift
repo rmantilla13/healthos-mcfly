@@ -428,20 +428,26 @@ struct ChartTable {
 struct DataTable: View {
     let table: ChartTable
     @Environment(\.duoTableWindow) private var window
+    /// Room for "Recovery" or "10,400" on one line. More columns than fit scroll sideways, as the web's do.
+    @ScaledMetric private var column = 70.0
 
     init(_ table: ChartTable) { self.table = table }
 
     var body: some View {
-        VStack(spacing: 0) {
-            line(table.columns, head: true)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in line(row, head: false) }
+        ScrollView(.horizontal) {
+            VStack(spacing: 0) {
+                line(table.columns, head: true)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in line(row, head: false) }
+                    }
                 }
+                .frame(maxHeight: window)
+                .fixedSize(horizontal: false, vertical: table.rows.count < 8)
             }
-            .frame(maxHeight: window)
-            .fixedSize(horizontal: false, vertical: table.rows.count < 8)
+            .containerRelativeFrame(.horizontal) { width, _ in max(width, (column + 12) * CGFloat(table.columns.count) - 12) }
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .monospacedDigit()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(table.columns.joined(separator: ", "))

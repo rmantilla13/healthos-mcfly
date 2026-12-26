@@ -149,7 +149,7 @@ final class McFlyVisualTests: XCTestCase {
         XCTAssertTrue(s.partialToday)
         XCTAssertEqual(s.goal, 10000)
         XCTAssertFalse(s.weekly)
-        XCTAssertEqual(s.note, "average of 2 days · today isn't counted until it's over", "the web's words")
+        XCTAssertEqual(s.note, "10,175 steps on average over 2 days. Today isn't over, so it isn't counted.", "the web's words")
     }
 
     func testAnUnknownOrBrokenVisualIsSkippedAndTheStreamCarriesOn() {
@@ -173,21 +173,21 @@ final class McFlyVisualTests: XCTestCase {
         XCTAssertTrue(s.weekly)
         XCTAssertFalse(s.partialToday, "absent means a whole day")
         XCTAssertNil(s.goal)
-        XCTAssertEqual(s.note, "daily average over 24 days · shown as weekly averages")
+        XCTAssertEqual(s.note, "57 bpm on average over 24 days, shown week by week.")
     }
 
     func testEveryKindDecodes() {
         let compare = visual(#"{"visual":{"kind":"compare","title":"Sleep: this week vs last","unit":"h","periods":[{"label":"This week","from":"2026-10-13","to":"2026-10-19","mean":7.5,"days":7,"partialToday":false},{"label":"Last week","from":"2026-10-06","to":"2026-10-12","mean":6.25,"days":6}]}}"#)
         guard case .compare(let c)? = compare else { return XCTFail("compare") }
         XCTAssertEqual(c.periods.map(\.label), ["This week", "Last week"])
-        XCTAssertEqual(c.change ?? 0, 20, accuracy: 0.001)
-        XCTAssertEqual(c.periods[1].caption, "Oct 6 – Oct 12 · 6 days with data")
+        XCTAssertEqual(c.note, "Up 20%")
+        XCTAssertEqual(c.periods[1].note, "Average of 6 days, Oct 6 to Oct 12")
 
         let stats = visual(#"{"visual":{"kind":"stats","title":"Your numbers","items":[{"label":"HRV","value":48,"unit":"ms","note":"average of 7 days","from":"2026-10-13","to":"2026-10-19"},{"label":"Weight","value":72.4,"unit":"kg","note":"2026-10-18"},{"label":"VO2 max","value":null,"unit":"mL/kg/min","note":"No data"}]}}"#)
         guard case .stats(let st)? = stats else { return XCTFail("stats") }
         XCTAssertEqual(st.items.count, 3)
         XCTAssertNil(st.items[2].value)
-        XCTAssertEqual(st.items[0].caption, "average of 7 days, Oct 13 – Oct 19")
+        XCTAssertEqual(st.items[0].caption, "Average of 7 days, Oct 13 to Oct 19")
         XCTAssertEqual(st.items[1].caption, "Sun, Oct 18", "a latest reading's note is its day")
         XCTAssertEqual(st.items[2].caption, "No data")
 
@@ -295,8 +295,7 @@ final class McFlyVisualTests: XCTestCase {
         XCTAssertEqual(McFlyFormat(unit: "°F", values: [100.4]).value(100.4), "100.4 °F")
         XCTAssertEqual(McFlyFormat(unit: "steps", values: [8000.4]).value(8000.4), "8,000 steps")
         XCTAssertEqual(McFlyFormat(unit: "", values: [12.5]).value(12.5), "12.5")
-        XCTAssertEqual(McFlyFormat(unit: "steps", values: [4000, 12_000]).tick(12_000), "12K")
-        XCTAssertEqual(McFlyVisual.Series.runs([Point(date: "2026-10-01", value: 1), Point(date: "2026-10-03", value: 2), Point(date: "2026-10-09", value: 3)], gapDays: 3).map(\.count), [2, 1])
+        XCTAssertEqual(McFlyFormat(unit: "steps", values: [4000, 12_000]).tick(12_000, 4000), "12K")
     }
 }
 

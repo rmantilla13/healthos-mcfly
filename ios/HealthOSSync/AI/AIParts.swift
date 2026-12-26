@@ -1,9 +1,9 @@
 import SwiftUI
 
-// What the two key sheets share (src/components/ai/AiSheets.tsx and src/styles/ai.css): the status they read and
-// write, and the pieces drawn alike in both. Built on the theme's tokens only, so dark mode follows them.
+// What the two key sheets share (src/components/ai/AiSheets.tsx): the status they read and write (useKeys), the sheet
+// itself (KeySheet), and a provider's key (KeyPart).
 
-/// A line under a sheet's form: what went through, or what went wrong (note-good / note-bad).
+/// A line under a sheet's form: what went through, or what went wrong.
 struct AINote: Equatable {
     let ok: Bool
     let text: String
@@ -80,6 +80,8 @@ final class AIKeysModel {
         } catch {
             // Answered for a session that's over: nothing to say to whoever is here now.
             guard dashboard.stillCurrent(asked) else { return false }
+            // A key can be in even when the choice after it wasn't: show what's stored.
+            if let stored = try? await dashboard.fetchForThisSession({ try await $0.aiStatus() }), dashboard.stillCurrent(asked) { status = stored }
             note = AINote(ok: false, text: APIClient.isCancellation(error) ? "Something went wrong. Try again in a moment." : error.aiMessage)
             return false
         }
@@ -115,332 +117,149 @@ extension Dashboard {
     var personID: String? { status?.user?.id ?? account?.id }
 }
 
-/// What Ask McFly uses right now: the orb, then the words and the model in small type (.ai-using).
-struct AIStatusLine: View {
-    let status: AiStatus
-
-    var body: some View {
-        HStack(spacing: 12) {
-            BrandMark().frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(AIWords.using(status))
-                    .font(.app(.text, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if status.chat != nil, let model = status.chat?.model, !model.isEmpty {
-                    Text(model).font(.app(.small)).foregroundStyle(Palette.muted)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// This server can't store keys: what happens instead (.ai-not-here).
-struct AINotHere: View {
-    var detail: String?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "checkmark.shield")
-                .font(.app(.reading))
-                .foregroundStyle(Palette.accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(AIWords.notHere).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
-                if let detail, !detail.isEmpty {
-                    Text(detail).font(.app(.small)).foregroundStyle(Palette.muted)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// A field's label above it (.ai-field span).
-private struct AIFieldLabel: View {
-    let text: String
-    var optional = false
-
-    var body: some View {
-        (Text(text).foregroundStyle(Palette.muted) + Text(optional ? " (optional)" : "").foregroundStyle(Palette.muted))
-            .font(.app(.small, weight: .medium))
-    }
-}
-
-/// A soft white input (.ai-field input).
-private struct FieldBox: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .font(.app(.text))
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(minHeight: 44)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
-    }
-}
-
-/// The masked field a key is pasted into. Never suggested by, or saved to, a password manager or the Keychain; no
-/// autocorrection, capitals or spelling, and redacted where the system hides private things.
-struct AIKeyField: View {
-    let provider: AIProvider
-    @Binding var key: String
-    var focused: FocusState<Bool>.Binding
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AIFieldLabel(text: "Your \(provider.label) API key")
-            SecureField("", text: $key, prompt: Text("Paste your key").foregroundStyle(Palette.muted))
-                .textContentType(nil)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.asciiCapable)
-                .submitLabel(.go)
-                .privacySensitive()
-                .focused(focused)
-                .modifier(FieldBox())
-                .accessibilityLabel("Your \(provider.label) API key")
-                .accessibilityIdentifier("aiKey")
-        }
-    }
-}
-
-/// The optional model for a provider's key (the server checks it's one of that provider's ids).
-struct AIModelField: View {
-    @Binding var model: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AIFieldLabel(text: "Model", optional: true)
-            TextField("", text: $model, prompt: Text("The default model").foregroundStyle(Palette.muted))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.asciiCapable)
-                .modifier(FieldBox())
-                .onChange(of: model) { _, value in if value.count > 100 { model = String(value.prefix(100)) } }
-                .accessibilityLabel("Model, optional")
-                .accessibilityIdentifier("aiModel")
-        }
-    }
-}
-
-/// A stored key: its last four characters, what the server last saw of it, and Replace / Remove (.ai-connected).
-struct AIConnectedKey: View {
-    let info: AiStatus.Key
-    let busy: Bool
-    let onReplace: () -> Void
-    let onRemove: () -> Void
+/// A dialog about a key: how the last change went, and the one button that saves (KeySheet). Signed out underneath, it
+/// forgets what it shows and closes: nothing of the person stays, not even while the sheet slides away.
+struct AIKeySheet<Content: View>: View {
+    let title: String
+    let size: SheetSize
+    let model: AIKeysModel
+    /// Something typed that isn't saved.
+    let typed: Bool
+    /// What it says where keys can't be stored.
+    let instead: (AiStatus) -> String
+    let action: (title: String, enabled: Bool, run: () -> Void)?
+    let close: () -> Void
+    let forget: () -> Void
+    @ViewBuilder var content: (AiStatus) -> Content
+    @Environment(Dashboard.self) private var dashboard
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) {
-                    words
-                    Spacer(minLength: 0)
-                    actions
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    words
-                    actions
-                }
-            }
-            if info.lastError != nil, let problem = AIWords.problem(info.lastError) {
-                Text(problem)
-                    .font(.app(.small))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.leading, 14)
-        .padding([.vertical, .trailing], 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
-    }
-
-    private var words: some View {
-        HStack(spacing: 8) {
-            if info.lastError != nil {
-                Chip("Needs attention")
-                    // The key's own label says it ("…, needs attention"): VoiceOver reads it once.
-                    .accessibilityHidden(true)
+        SheetScaffold(title: title, size: size, unsaved: .when(changed: typed, saving: model.busy), onClose: close) {
+            if model.missing {
+                Notice("\(AIWords.notHere) \(AIWords.ask)", icon: "checkmark.shield")
+            } else if let status = model.status {
+                if status.byok { content(status) } else { Notice("\(AIWords.notHere) \(instead(status))", icon: "checkmark.shield") }
             } else {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Palette.accent)
-                    .frame(width: 20, height: 20)
-                    .background(Palette.hover, in: Circle())
-                    .accessibilityHidden(true)
+                Loading(error: model.loadError, what: "your AI settings") { Task { await model.load(dashboard) } }
             }
-            (Text(info.lastError != nil ? "Key ending " : "Connected · key ending ")
-                + Text(info.last4).fontWeight(.semibold).monospacedDigit())
-                .font(.app(.small))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(info.lastError != nil ? "Key ending \(spelled), needs attention" : "Connected, key ending \(spelled)")
-        }
-    }
-
-    /// The last four read one character at a time.
-    private var spelled: String { info.last4.map(String.init).joined(separator: " ") }
-
-    /// Side by side; one above the other at the accessibility text sizes, so neither is cut short.
-    private var actions: some View {
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
-        return row {
-            Button(action: onReplace) { AIButtonLabel("Replace") }.buttonStyle(.btn(small: true)).accessibilityIdentifier("aiReplace")
-            Button(action: onRemove) { AIButtonLabel("Remove key") }
-                .buttonStyle(.btnDanger(small: true))
-                .accessibilityIdentifier("aiRemove")
-        }
-        .disabled(busy)
-    }
-}
-
-/// "Remove your key?" in place of the stored key, on the soft red wash (.ai-confirm). VoiceOver lands on the safe
-/// choice, as the web's focus does.
-struct AIConfirmRemove: View {
-    let text: String
-    let provider: AIProvider
-    let busy: Bool
-    let onRemove: () -> Void
-    let onKeep: () -> Void
-    @AccessibilityFocusState private var keepFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(text)
-                .font(.app(.small))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            // One above the other at the accessibility text sizes, so neither is cut short.
-            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            if let note = model.note {
+                if note.ok {
+                    Text(note.text).font(.app(.small)).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("aiFeedback")
+                } else {
+                    Problem(note.text).accessibilityIdentifier("aiFeedback")
+                }
+            }
+        } footer: {
+            let save = model.status?.byok == true ? action : nil
+            // One above the other at the accessibility text sizes, so neither is squeezed.
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             row {
-                Button(action: onRemove) { AIButtonLabel(busy ? "Removing…" : "Remove key") }
-                    .buttonStyle(.btnDanger)
-                    .accessibilityIdentifier("aiRemoveConfirm")
-                Button(action: onKeep) { AIButtonLabel("Keep it") }
-                    .accessibilityIdentifier("aiKeep")
-                    .buttonStyle(.btnPlain)
-                    .accessibilityFocused($keepFocused)
+                Button(save == nil ? "Done" : "Close", action: close).buttonStyle(.btn)
+                if let save {
+                    Button(save.title, action: save.run).buttonStyle(.btnPrimary).disabled(!save.enabled)
+                        .accessibilityIdentifier("aiSave")
+                }
             }
-            .disabled(busy)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.errorSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Remove your \(provider.label) key")
-        .onAppear { keepFocused = true }
-    }
-}
-
-/// Where questions and photos go (.ai-where): the shield, then the lines.
-struct AIWherePanel<Lines: View>: View {
-    @ViewBuilder var lines: Lines
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "checkmark.shield")
-                .font(.app(.text))
-                .foregroundStyle(Palette.accent)
-                .padding(.top, 1)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) { lines }
-                .font(.app(.small))
-                .lineSpacing(3)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        .task {
+            guard dashboard.phase == .ready else { return forget() }
+            await model.load(dashboard)
         }
-        .padding(.top, 2)
-        .accessibilityElement(children: .combine)
+        .onChange(of: dashboard.phase) { _, phase in if phase != .ready { forget() } }
+        .onChange(of: model.note) { _, note in if let note, note.ok { AccessibilityNotification.Announcement(note.text).post() } }
     }
 }
 
-/// What went through or what went wrong (.ai-feedback), read out by VoiceOver as it changes.
-struct AIFeedback: View {
-    let note: AINote?
+/// One provider's key: the one that's stored, or the field to paste one into (KeyPart).
+struct AIKeyPart: View {
+    let provider: AIProvider
+    let model: AIKeysModel
+    @Binding var key: String
+    @Binding var replacing: Bool
+    /// What removing it does.
+    let removing: String
+    let save: () -> Void
+    /// It's gone: nothing typed for it stays.
+    let removed: () -> Void
+    @Environment(Dashboard.self) private var dashboard
+    @State private var asking = false
+    @FocusState private var focused: Bool
 
     var body: some View {
-        if let note {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: note.ok ? "checkmark" : "exclamationmark.triangle").accessibilityHidden(true)
-                Text(note.text).fixedSize(horizontal: false, vertical: true)
+        if let info = model.status?.key(provider.rawValue), !replacing {
+            let problem = AIWords.problem(info.lastError)
+            VStack(alignment: .leading, spacing: 0) {
+                PanelRow("Your key ending \(info.last4)", note: problem == nil ? AIWords.added(info) : nil) {
+                    HStack(spacing: 8) {
+                        Button("Replace") {
+                            replacing = true
+                            // The field appears, focused, as the web's autoFocus does.
+                            Task { @MainActor in focused = true }
+                        }
+                        .buttonStyle(.btn(small: true))
+                        .accessibilityLabel("Replace your \(provider.label) key")
+                        .accessibilityIdentifier("aiReplace")
+                        Button("Remove") { asking = true }
+                            .buttonStyle(.btnDanger(small: true))
+                            .accessibilityLabel("Remove your \(provider.label) key")
+                            .accessibilityIdentifier("aiRemove")
+                    }
+                    .disabled(model.busy)
+                }
+                Problem(problem)
             }
-            .font(.app(.small))
-            .foregroundStyle(note.ok ? Palette.accent : Palette.error)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("aiFeedback")
-        }
-    }
-}
-
-/// Loading, or why it couldn't load.
-struct AILoading: View {
-    let error: String?
-
-    var body: some View {
-        if let error {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                Text(error).fixedSize(horizontal: false, vertical: true)
-            }
-            .font(.app(.small))
-            .foregroundStyle(Palette.error)
-        } else {
-            Text("Loading…").font(.app(.text)).foregroundStyle(Palette.muted)
-        }
-    }
-}
-
-/// A sheet's two buttons, the quiet one then the main one, side by side; at the accessibility text sizes the main one
-/// goes first, above, so neither is cut short.
-struct AIFooterButtons<Quiet: View, Primary: View>: View {
-    @ViewBuilder var quiet: Quiet
-    @ViewBuilder var primary: Primary
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .trailing, spacing: 8) {
-                primary
-                quiet
+            .alert("Remove your \(provider.label) key?", isPresented: $asking) {
+                Button("Cancel", role: .cancel) {}
+                Button("Remove key", role: .destructive) {
+                    Task { if await model.run(dashboard, done: "Your \(provider.label) key is removed.", { try await $0.removeAIKey(provider) }) { removed() } }
+                }
+            } message: {
+                Text(removing)
             }
         } else {
-            HStack(spacing: 10) {
-                quiet
-                primary
+            VStack(alignment: .leading, spacing: 8) {
+                AIField(label: "Your \(provider.label) API key") {
+                    // Never suggested by, or saved to, a password manager or the Keychain, and hidden where the system
+                    // hides private things.
+                    SecureField("", text: $key, prompt: Text("Paste your key").foregroundStyle(Palette.muted))
+                        .textContentType(nil)
+                        .submitLabel(.go)
+                        .privacySensitive()
+                        .focused($focused)
+                        .onSubmit(save)
+                        .accessibilityIdentifier("aiKey")
+                }
+                if replacing {
+                    Button("Keep the key you have") {
+                        key = ""
+                        replacing = false
+                        model.note = nil
+                    }
+                    .buttonStyle(.btnPlain(small: true))
+                }
             }
+            .disabled(model.busy)
         }
     }
 }
 
-/// A button's words, on as many lines as they need: the pill styles keep a label to one line, which at the
-/// accessibility text sizes cut "Use the shared assistant" to "Use the share…". Its own line limit wins over the style's.
-struct AIButtonLabel: View {
-    let text: String
-
-    init(_ text: String) { self.text = text }
+/// A field with its name above it, for something copied from a provider: no capitals, spelling or correction.
+struct AIField<Field: View>: View {
+    let label: String
+    @ViewBuilder var field: Field
 
     var body: some View {
-        Text(text)
-            .lineLimit(nil)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            // Room above and below once it takes two lines; one line stays inside the pill's own height.
-            .padding(.vertical, 4)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.app(.small, weight: .medium)).accessibilityHidden(true)
+            field
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+                .inputBox()
+                .accessibilityLabel(label)
+        }
     }
 }
