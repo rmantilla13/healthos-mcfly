@@ -33,33 +33,35 @@ struct ProfileField<Control: View>: View {
     }
 }
 
-/// A setting with a switch (.settings .cycle-switch-row): its name at 500 and a muted line under it on the left, the
-/// web's green switch at the top right. VoiceOver reads it as one switch, the line after the name.
+/// A setting with a switch (SwitchRow in src/ui/ui.tsx): its name and a quiet line under it on the left, the switch at
+/// the right. `strong` comes first in the line, in ink: why it can't be turned on.
 struct ProfileSwitch: View {
     let title: String
+    var strong: String?
     var text: String?
     @Binding var isOn: Bool
 
-    init(_ title: String, text: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, strong: String? = nil, text: String? = nil, isOn: Binding<Bool>) {
         self.title = title
+        self.strong = strong
         self.text = text
         _isOn = isOn
     }
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
-                if let text, !text.isEmpty {
-                    Text(text)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.app(.text)).foregroundStyle(Palette.ink)
+                if strong != nil || text != nil {
+                    (Text(strong.map { "\($0) " } ?? "").foregroundStyle(Palette.ink).fontWeight(.medium) + Text(text ?? "").foregroundStyle(Palette.muted))
                         .font(.app(.small))
-                        .lineSpacing(2)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.appSwitch)
+        .padding(.vertical, 10)
+        .frame(minHeight: 56)
     }
 }
 

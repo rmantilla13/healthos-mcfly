@@ -23,7 +23,7 @@ struct SignInUnavailable: View {
                         trying = false
                     }
                 } label: {
-                    Text(trying ? "Trying again…" : "Try again")
+                    Text(trying ? "Trying again…" : SignInWords.tryAgain)
                 }
                 .buttonStyle(.btn)
                 .disabled(trying)

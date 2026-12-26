@@ -91,7 +91,7 @@ struct TodayContent: View {
         }
         .refreshable { await sync.syncAll(force: true) }
         // Ask McFly's pill floats over this, from the shell (Shell/AppShell.swift).
-        .sheet(isPresented: $editing) { EditWidgetsSheet { dashboard.open(.profile) } }
+        .sheet(isPresented: $editing) { EditWidgetsSheet() }
         .sheet(isPresented: $figure.liveOpen) { LiveHeartRateView() }
         // Newer endpoints: a server without them, or a failed fetch, just hides the card.
         .task(id: "\(summary.date)|\(dashboard.generation)") {

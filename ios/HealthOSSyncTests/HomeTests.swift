@@ -706,19 +706,20 @@ final class HomeOtherCardsTests: XCTestCase {
 final class HomeChromeTests: XCTestCase {
     func testEditWidgetsGroupsHomesCards() throws {
         let tsx = try web("src/components/shell/EditWidgets.tsx"), choices = try web("src/components/CardChoices.tsx")
-        XCTAssertTrue(tsx.contains(EditWidgetsSheet.intro))
-        for words in ["eyebrow=\"Home\"", "title=\"Edit widgets\"", "Every page's cards", "Done"] { XCTAssertTrue(tsx.contains(words), words) }
-        for words in ["On this page", "More you can add"] { XCTAssertTrue(choices.contains(words), words) }
+        for words in [EditWidgetsSheet.intro, "title=\"Choose what Home shows\"", "Every page's choices", "Done"] { XCTAssertTrue(tsx.contains(words), words) }
+        XCTAssertTrue(choices.contains("More you can add"))
+        let gone = try XCTUnwrap(choices.firstMatch(of: /ON_THE_IPHONE = new Set\(\[([^\]]*)\]/)?.output.1)
+        XCTAssertEqual(Set(gone.matches(of: /'([^']+)'/).map { String($0.output.1) }), Cards.gone)
 
-        let with = EditWidgetsSheet.groups(nutrition: true, optionalCards: true)
+        let with = CardChoices.groups(.home, nutrition: true, optionalCards: true)
         XCTAssertEqual(with.onPage.map(\.id), ["home.rhr", "home.spo2", "home.hrv", "home.sleep", "home.readiness", "home.resp", "home.nutrition", "home.journal"])
-        XCTAssertEqual(with.more.map(\.id), ["home.week", "home.timeline", "home.insights", "home.load", "home.activity", "home.food"])
-        // Food totals only with Nutrition on.
-        XCTAssertFalse(EditWidgetsSheet.groups(nutrition: false, optionalCards: true).more.map(\.id).contains("home.food"))
+        XCTAssertEqual(with.more.map(\.id), ["home.week", "home.timeline", "home.insights", "home.load", "home.activity"])
         // A server older than optional cards: only the cards it knows, and none of them optional.
-        let older = EditWidgetsSheet.groups(nutrition: false, optionalCards: false)
+        let older = CardChoices.groups(.home, nutrition: false, optionalCards: false)
         XCTAssertTrue(older.more.isEmpty)
         XCTAssertEqual(older.onPage.map(\.id), ["home.spo2", "home.hrv", "home.sleep", "home.readiness", "home.timeline", "home.insights", "home.load", "home.activity"])
+        XCTAssertTrue(CardChoices.groups(.nutrition, nutrition: false, optionalCards: true).onPage.isEmpty)
+        XCTAssertFalse(CardChoices.groups(.body, nutrition: true, optionalCards: true).onPage.contains { $0.id == "body.story" })
     }
 
     func testTheGreetingAndTheTopBar() throws {
@@ -926,23 +927,6 @@ final class HomeFitsTests: XCTestCase {
         XCTAssertGreaterThan(narrow.height, wide.height + 1, "on two lines, not one cut short")
     }
 #endif
-
-    /// Edit widgets' buttons fit the sheet (18pt sides) at every size: Done goes under Every page's cards when they don't
-    /// fit side by side.
-    func testEditWidgetsFooterFits() {
-        let sheet = width + 32 - 36
-        for size in sizes {
-            let footer = EditWidgetsSheet.Footer(everyPage: {}, done: {}).environment(\.dynamicTypeSize, size)
-            let fitted = UIHostingController(rootView: footer).sizeThatFits(in: CGSize(width: sheet, height: .greatestFiniteMagnitude))
-            XCTAssertLessThanOrEqual(fitted.width, sheet + 0.5, "Edit widgets' buttons run off the sheet at \(size)")
-        }
-        let large = UIHostingController(rootView: EditWidgetsSheet.Footer(everyPage: {}, done: {}).environment(\.dynamicTypeSize, .large))
-            .sizeThatFits(in: CGSize(width: sheet, height: .greatestFiniteMagnitude))
-        let ax5 = UIHostingController(rootView: EditWidgetsSheet.Footer(everyPage: {}, done: {}).environment(\.dynamicTypeSize, .accessibility5))
-            .sizeThatFits(in: CGSize(width: sheet, height: .greatestFiniteMagnitude))
-        XCTAssertLessThan(large.height, 60, "side by side at the default size")
-        XCTAssertGreaterThan(ax5.height, large.height * 2, "one under the other at the largest")
-    }
 
     /// The journal card with a long check-in: the line wraps inside the card, which grows to hold it, rather than running
     /// over its button.

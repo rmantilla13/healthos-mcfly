@@ -801,9 +801,12 @@ final class Dashboard {
     /// Shows or hides one card (Profile → Cards). Throws when the server refuses, after the switch went back.
     func setCard(_ id: String, shown: Bool) async throws { try await changeCards(.card(id, shown: shown)) }
 
-    /// Every default card back on (the web's Show all). The optional cards stay as they are: the list sent keeps the
-    /// ones that are off.
-    func showAllCards() async throws { try await changeCards(.list(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))) }
+    /// Every default card back on (the web's Show all). The optional cards stay as they are, and the ones no longer
+    /// offered: the list sent keeps the ones that are off.
+    func showAllCards() async throws {
+        let kept = Cards.gone.union(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))
+        try await changeCards(.list(hiddenCards.filter(kept.contains)))
+    }
 
     /// Shows a change at once, then sends it after any still on their way (the web's useCardEditor). When the last
     /// one is answered the screens follow the server's lists, so a refused change goes back. `send` is PUT
