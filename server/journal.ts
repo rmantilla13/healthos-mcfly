@@ -126,7 +126,7 @@ export function journalRouter(db: Db, hosted: boolean) {
     res.json({ deleted: 1 });
   });
 
-  /** Every check-in, gone (Profile → Privacy & data). */
+  /** Every check-in, gone (Profile, Data). */
   router.post('/delete', async (_req, res) => {
     const userId = currentUser(res).id;
     const gone = await db.query('DELETE FROM journal_entries WHERE user_id = $1 RETURNING 1', [userId]);

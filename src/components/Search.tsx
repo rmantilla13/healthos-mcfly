@@ -1,7 +1,7 @@
-// ⌘K: search pages, tabs, metrics and a few actions from anywhere. ⌘K on a Mac, Ctrl+K elsewhere, or the search
-// button in the shell's top bar (openSearch); not while you're typing in a field. A dialog with a combobox and its listbox of results (the ARIA
-// combobox pattern): arrow keys move, Enter opens, Escape closes and focus goes back where it was. The catalogue
-// and its ranking live in shared/search.ts. What's typed stays on the page: it never goes into the address.
+// Search: pages, tabs, readings and a few actions from anywhere. ⌘K on a Mac, Ctrl+K elsewhere, or the button in the
+// bar (openSearch); not while you're typing in a field. A dialog with a combobox and its listbox of results (the ARIA
+// combobox pattern): arrow keys move, Enter opens, Escape closes and focus goes back where it was. The catalogue and
+// its ranking live in shared/search.ts. What's typed stays on the page: it never goes into the address.
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { type SearchAccess, type SearchItem, isPaletteShortcut, isTypingTarget, rank, searchItems } from '../../shared/search.ts';
@@ -15,10 +15,7 @@ export const openSearch = () => window.dispatchEvent(new Event(OPEN_EVENT));
 
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
-/**
- * Listens for the shortcut and the button, and shows the palette. Renders nothing while closed (it sits in the
- * app's grid, where anything in the flow would take a cell); when open, the dialog goes to the end of the page.
- */
+/** Listens for the shortcut and the button. The open dialog goes to the end of the page. */
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -194,7 +191,7 @@ function Palette({ onClose }: { onClose: (to?: string) => void }) {
   return (
     <dialog
       ref={dialog}
-      className="palette"
+      className="sheet search"
       aria-label="Search healthOS"
       onCancel={(e) => {
         e.preventDefault();
@@ -203,83 +200,66 @@ function Palette({ onClose }: { onClose: (to?: string) => void }) {
       // A click on the backdrop (the dialog itself, outside its panel) closes it.
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="palette-panel">
-        <div className="palette-field">
-          <Icon name="search" />
-          <input
-            ref={input}
-            type="text"
-            role="combobox"
-            aria-label="Search pages, tabs, metrics and actions"
-            aria-expanded={flat.length > 0}
-            aria-controls={`${base}-list`}
-            aria-autocomplete="list"
-            aria-activedescendant={flat.length ? optionId(current) : undefined}
-            placeholder="Search pages, metrics and actions"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={onKeyDown}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            enterKeyHint="go"
-          />
-          <button type="button" className="palette-close" onClick={() => onClose()} aria-label="Close search">
-            <span className="palette-close-key">Esc</span>
-            <span className="palette-close-word">Close</span>
-          </button>
-        </div>
-        <div id={`${base}-list`} role="listbox" aria-label="Results" className="palette-list">
-          {sections.map((s) => (
-            <div key={s.group} role="group" aria-labelledby={`${base}-${s.group}`} className="palette-group">
-              <div id={`${base}-${s.group}`} role="presentation" className="palette-group-label">
-                {s.label}
-              </div>
-              {s.items.map((it) => {
-                i++;
-                const at = i;
-                return (
-                  <div
-                    key={it.id}
-                    id={optionId(at)}
-                    role="option"
-                    aria-selected={at === current}
-                    className={at === current ? 'palette-option is-active' : 'palette-option'}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseMove={() => at !== current && setActive(at)}
-                    onClick={() => choose(it)}
-                  >
-                    <span className="palette-option-icon">
-                      <Icon name={iconOf(it)} size={16} />
-                    </span>
-                    <span className="palette-option-label">{it.label}</span>
-                    {it.hint && <span className="palette-option-hint">{it.hint}</span>}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <p className="palette-foot" aria-hidden="true">
-          <span>
-            <kbd>↑</kbd>
-            <kbd>↓</kbd> to move
-          </span>
-          <span>
-            <kbd>Enter</kbd> to open
-          </span>
-          <span>
-            <kbd>Esc</kbd> to close
-          </span>
-        </p>
-        <p className="sr-only" aria-live="polite">
-          {query.trim() ? `${flat.length} ${flat.length === 1 ? 'result' : 'results'}` : ''}
-        </p>
+      <div className="search-field">
+        <Icon name="search" />
+        <input
+          ref={input}
+          type="text"
+          role="combobox"
+          aria-label="Search pages, tabs, readings and actions"
+          aria-expanded={flat.length > 0}
+          aria-controls={`${base}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={flat.length ? optionId(current) : undefined}
+          placeholder="Search pages, readings and actions"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="go"
+        />
+        <button type="button" className="icon-btn" onClick={() => onClose()} aria-label="Close search">
+          <Icon name="x" />
+        </button>
       </div>
+      <div id={`${base}-list`} role="listbox" aria-label="Results" className="search-list">
+        {sections.map((s) => (
+          <div key={s.group} role="group" aria-labelledby={`${base}-${s.group}`}>
+            <div id={`${base}-${s.group}`} role="presentation" className="small quiet">
+              {s.label}
+            </div>
+            {s.items.map((it) => {
+              i++;
+              const at = i;
+              return (
+                <div
+                  key={it.id}
+                  id={optionId(at)}
+                  role="option"
+                  aria-selected={at === current}
+                  className="menu-item"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={() => at !== current && setActive(at)}
+                  onClick={() => choose(it)}
+                >
+                  <Icon name={iconOf(it)} />
+                  {it.label}
+                  {it.hint && <small className="quiet push">{it.hint}</small>}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {query.trim() ? `${flat.length} ${flat.length === 1 ? 'result' : 'results'}` : ''}
+      </p>
     </dialog>
   );
 }

@@ -1,7 +1,6 @@
-// A popover menu (the ARIA menu pattern) under or over the button that opens it, and a sheet from the bottom on a
-// phone. Arrow keys, Home and End move between its items; Escape closes it and puts focus back on the button; Tab or a
-// click outside closes it. One menu is open at a time across the shell (MenuContext), so the avatar, the sidebar's
-// "Your profile" chip and the phone's More button never leave two open.
+// A popover menu (the ARIA menu pattern) under or over the button that opens it. Arrow keys, Home and End move between
+// its items; Escape closes it and puts focus back on the button; Tab or a click outside closes it. One menu is open at
+// a time across the app (MenuContext).
 import { type ReactNode, type RefObject, createContext, useContext, useEffect, useId, useRef } from 'react';
 
 export const MenuContext = createContext<{ open: string | null; setOpen: (id: string | null) => void }>({ open: null, setOpen: () => {} });
@@ -84,44 +83,34 @@ function Menu({ id, label, trigger, onClose, children }: { id: string; label: st
   };
 
   return (
-    <>
-      <div className="menu-scrim" aria-hidden="true" />
-      <div
-        ref={ref}
-        id={id}
-        className="menu"
-        role="menu"
-        aria-label={label}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') move((i, n) => (i + 1) % n);
-          else if (e.key === 'ArrowUp') move((i, n) => (i - 1 + n) % n);
-          else if (e.key === 'Home') move(() => 0);
-          else if (e.key === 'End') move((_, n) => n - 1);
-          else if (e.key === 'Escape') {
-            e.stopPropagation();
-            close.current();
-            trigger.current?.focus();
-          } else if (e.key === 'Tab') close.current();
-          else return;
-          if (e.key !== 'Tab') e.preventDefault();
-        }}
-        // Choosing an item closes the menu (a link still opens: an <a> follows its href after it's gone). Focus goes back
-        // to the button first, before React renders, so a sheet the item opens records the button as what to return to.
-        onClick={(e) => {
-          if (!(e.target as Element).closest('[role="menuitem"]')) return;
-          trigger.current?.focus({ preventScroll: true });
+    <div
+      ref={ref}
+      id={id}
+      className="menu"
+      role="menu"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown') move((i, n) => (i + 1) % n);
+        else if (e.key === 'ArrowUp') move((i, n) => (i - 1 + n) % n);
+        else if (e.key === 'Home') move(() => 0);
+        else if (e.key === 'End') move((_, n) => n - 1);
+        else if (e.key === 'Escape') {
+          e.stopPropagation();
           close.current();
-        }}
-      >
-        {children}
-      </div>
-    </>
+          trigger.current?.focus();
+        } else if (e.key === 'Tab') close.current();
+        else return;
+        if (e.key !== 'Tab') e.preventDefault();
+      }}
+      // Choosing an item closes the menu (a link still opens: an <a> follows its href after it's gone). Focus goes back
+      // to the button first, before React renders, so a sheet the item opens records the button as what to return to.
+      onClick={(e) => {
+        if (!(e.target as Element).closest('[role="menuitem"]')) return;
+        trigger.current?.focus({ preventScroll: true });
+        close.current();
+      }}
+    >
+      {children}
+    </div>
   );
 }
-
-/** A menu's heading line ("YOUR WORKSPACE"). */
-export const MenuEyebrow = ({ children }: { children: ReactNode }) => (
-  <p className="menu-eyebrow eyebrow" aria-hidden="true">
-    {children}
-  </p>
-);

@@ -18,7 +18,7 @@ export const PLATFORM_DEFAULTS = {
   invite_days: '7',
   mcfly_model: 'claude-opus-5-5',
   mcfly_daily_limit: '50',
-  // The models used on a person's own OpenAI or Gemini key unless they choose one (Profile → Chatbot). Checked against
+  // The models used on a person's own OpenAI or Gemini key unless they choose one (in Profile). Checked against
   // the providers' model pages in October 2026: GPT-6.1 Sol (OpenAI's balanced model: tools, structured outputs,
   // images), gpt-transcribe (its recommended speech-to-text), Gemini 3.8 Flash (Google's recommended stable model).
   openai_model: 'gpt-6.1-sol',

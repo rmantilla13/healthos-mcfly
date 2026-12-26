@@ -1,0 +1,18 @@
+/* Vitals: each signal's words beside its chart, or above it on a phone. The charts share one time axis. */
+.lane { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 0 24px; padding-block: 10px; }
+.lane + .lane { border-top: 1px solid var(--line); }
+/* As tall where the name isn't a button, so every lane's number sits alike. */
+.lane h3 { display: grid; align-items: center; justify-items: start; min-height: var(--control); }
+/* Kept for the day and the chip, so pointing along a chart never moves the ones below it. */
+.lane-words > .line { min-height: 22px; }
+/* Wraps beside the chart and table switch, rather than sending it to a line of its own. */
+.together h2 { flex: 1 1 0; text-wrap: pretty; }
+.together select { width: auto; max-width: 100%; }
+
+@media (max-width: 35em) {
+  .lane { grid-template-columns: minmax(0, 1fr); }
+  .lane-words { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto); align-items: center; column-gap: 12px; }
+  .lane-words > .line { grid-column: 1 / -1; }
+  .together .line > .line { width: 100%; }
+  .together select { flex: 1; }
+}

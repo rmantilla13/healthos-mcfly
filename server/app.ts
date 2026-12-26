@@ -162,7 +162,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
       .split(',')
       .filter((m) => /^[a-z0-9_]+$/.test(m))
       .slice(0, 20);
-    res.json(await trends(scopeOf(res), hosted, metrics, days(req), asOf(req)));
+    res.json(await trends(scopeOf(res), hosted, metrics, days(req), asOf(req), req.query.usual === '1'));
   });
 
   api.get('/day', async (req, res) => {
@@ -250,7 +250,7 @@ export function createApp({ db, hosted, ingestToken, mcflyClient = defaultClient
   });
 
   /**
-   * The onboarding and Profile → "Your profile & perspective" fields, as the user_settings to write (null deletes),
+   * Onboarding's and Profile's fields about you, as the user_settings to write (null deletes),
    * or the reason they're refused. Gender never changes `sex`, which is for health calculations only. Peer
    * comparisons need an age of 18 or over; an age under 18 turns them off.
    */

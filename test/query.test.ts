@@ -149,6 +149,21 @@ test('no flag from stale readings or without two weeks of baseline, and flags ne
   }
 });
 
+test("the week's steps leave out today until it reaches the goal", async () => {
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  const rows = (now: number): DailyRow[] => Array.from({ length: 15 }, (_, i) => ({ date: ago(i), metric: 'steps', source: 'apple', value: i === 0 ? now : 12_000 }));
+  await upsertDaily(flagDb, 'week-steps', rows(300));
+  const early = await summary({ db: flagDb, userId: 'week-steps' }, false);
+  const average = weekday ? 12_000 : null;
+  assert.deepEqual(early.week!.steps, { avg: average, prev: average, goalDays: weekday, daysWithData: weekday });
+  assert.equal(early.insights.find((i) => i.id === 'steps')?.text, 'Step goal reached 7 of the last 7 days');
+  // Days without a count aren't called days.
+  await upsertDaily(flagDb, 'few-steps', rows(300).filter((_, i) => i % 2 === 1));
+  assert.equal((await summary({ db: flagDb, userId: 'few-steps' }, false)).insights.find((i) => i.id === 'steps')?.text, 'Step goal reached 4 of the 4 days with a reading in the last week');
+  await upsertDaily(flagDb, 'week-steps', rows(11_000));
+  assert.deepEqual((await summary({ db: flagDb, userId: 'week-steps' }, false)).week!.steps, { avg: average, prev: average, goalDays: weekday + 1, daysWithData: weekday + 1 });
+});
+
 /**
  * WHOOP's sleeping resting heart rate around 52 and the Watch's daytime one around 59, on the same days for 40
  * days, except the most recent `appleOnly` days, when the strap stayed off. WHOOP's most recent `whoopUp`

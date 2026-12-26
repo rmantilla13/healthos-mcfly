@@ -205,7 +205,7 @@ test("a key that stops working says so plainly (never a 401), isn't counted, and
   const res = await bob.ask('Still there?');
   assert.equal(res.status, 200, 'the stream opened; the failure is an event in it');
   const ev = events(res.text);
-  assert.deepEqual(ev.at(-1), { event: 'error', data: { error: "Your OpenAI key isn't working. Check it in your Profile → Chatbot." } });
+  assert.deepEqual(ev.at(-1), { event: 'error', data: { error: "Your OpenAI key isn't working. Check it in your Profile." } });
   assert.ok(!res.text.includes('sk-proj'));
   assert.equal((await usage(bobId)).own_questions, 1, 'given back');
   assert.equal((await bob.call('GET', '/api/ai')).json.keys[0].lastError, 'auth');

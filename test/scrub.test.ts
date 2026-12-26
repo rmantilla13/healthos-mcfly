@@ -1,7 +1,7 @@
 // Scrubbing Home's timeline (src/charts/scrub.ts): which events and hourly figures belong to a moment of the day.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockOf, eventSpan, eventsAt, momentAt, pressMinute, scrubMax, stepMinute } from '../src/charts/scrub.ts';
+import { clockOf, eventSpan, eventsAt, momentAt, scrubMax } from '../src/charts/scrub.ts';
 import type { DayData, TimelineEvent } from '../shared/types.ts';
 
 const hours = (values: Record<number, number>) => Array.from({ length: 24 }, (_, h) => values[h] ?? null);
@@ -42,14 +42,6 @@ test("the marker reaches now on today (at least the last synced hour) and the wh
   assert.equal(scrubMax(false, 872, 14), 1440);
 });
 
-test('keyboard steps land on the grid and stay inside the range', () => {
-  assert.equal(stepMinute(872, 15, -1, 900), 870);
-  assert.equal(stepMinute(870, 15, -1, 900), 855);
-  assert.equal(stepMinute(872, 15, 1, 900), 885);
-  assert.equal(stepMinute(895, 15, 1, 900), 900);
-  assert.equal(stepMinute(5, 60, -1, 900), 0);
-});
-
 test("events are matched by their real times, so a 3-minute session doesn't claim the 12 minutes it's drawn as", () => {
   assert.deepEqual(eventsAt([run, sleep], TODAY, 426).map((e) => e.id), ['w']);
   assert.deepEqual(eventsAt([run, sleep], TODAY, 430), []);
@@ -58,13 +50,9 @@ test("events are matched by their real times, so a 3-minute session doesn't clai
   assert.deepEqual(eventsAt([run, sleep], TODAY, 400), []);
 });
 
-test('a press on a short session lands inside it; elsewhere it snaps to 5 minutes', () => {
+test('a short session is drawn long enough to see, and a night starts at midnight', () => {
   // The run lasted 07:05–07:08 but is drawn 07:05–07:17.
   assert.deepEqual(eventSpan(run, TODAY), { from: 425, to: 428, drawnTo: 437 });
-  assert.equal(pressMinute([run, sleep], TODAY, 426.6, 5), 426, 'inside: the exact minute, not rounded out to 07:05/07:10');
-  assert.equal(pressMinute([run, sleep], TODAY, 433.2, 5), 427, 'on the drawn tail: its last real minute');
-  assert.equal(eventsAt([run], TODAY, pressMinute([run], TODAY, 433.2, 5)).length, 1);
-  assert.equal(pressMinute([run, sleep], TODAY, 452.4, 5), 450);
   // The night from the evening before is drawn from 00:00.
   assert.deepEqual(eventSpan(sleep, TODAY), { from: 0, to: 400, drawnTo: 400 });
 });

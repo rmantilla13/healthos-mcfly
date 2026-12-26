@@ -1,0 +1,42 @@
+/* The 3D body and the points on it (BodyMap.tsx places them). A name is measured before it's placed, and mustn't widen the page meanwhile. */
+.body-map { position: relative; width: 100%; height: 100%; min-height: 420px; overflow-x: clip; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.body-map:active { cursor: grabbing; }
+.body-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; --above: 0%; --below: 0%; mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-composite: intersect; transition: opacity 0.6s var(--ease), --above 0.6s var(--ease), --below 0.6s var(--ease); }
+.body-map[data-near='upper'] canvas { --below: 18%; }
+.body-map[data-near='lower'] canvas { --above: 18%; }
+.body-map[data-ready] canvas { opacity: 1; }
+.body-none { display: grid; place-items: center; min-height: 160px; }
+
+@property --above { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --below { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+
+/* 44px to press, 12px to see. */
+.body-point { position: absolute; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px 0 0 -22px; opacity: 0; cursor: pointer; }
+.body-point .dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent); transition: scale 0.2s var(--ease); }
+/* Its name goes over the points beside it, and wraps rather than run past the picture. */
+.body-point:is(:focus-visible, [data-lit]) { z-index: 3; }
+.body-point[data-lit] .dot { scale: 1.35; }
+.body-point > span { position: absolute; left: calc(50% + 14px); width: max-content; padding: 3px 9px; border-radius: var(--r-panel); background: var(--surface); box-shadow: 0 2px 10px var(--shadow); font-size: var(--small); line-height: 1.125rem; font-weight: 500; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.body-point[data-side='left'] > span { left: auto; right: calc(50% + 14px); }
+.body-point small { display: inline-block; color: var(--muted); font-weight: 400; }
+.body-point:is(:focus-visible, [data-lit]) > span { opacity: 1; }
+
+/* Heartbeats at the person's own pace (Beats.tsx), written over and over as fast as they would come. */
+.beats { display: grid; gap: 6px; margin: 0; }
+.beats > div { position: relative; }
+.beats > div:has(small) { padding-bottom: 20px; }
+.beats svg { display: block; width: 100%; height: 44px; }
+.beats path { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.beats .whole { opacity: 0.35; }
+.beats .now { position: absolute; top: 0; animation: beats 6.6s linear infinite; }
+.beats > div > small { position: absolute; bottom: 0; translate: -50%; color: var(--muted); line-height: 1.125rem; font-variant-numeric: tabular-nums; }
+@keyframes beats { from { clip-path: inset(0 100% 0 0); } 91% { clip-path: inset(0); opacity: 1; } to { clip-path: inset(0); opacity: 0; } }
+
+/* What a measurement means (Explain.tsx). */
+.explain { display: grid; gap: 18px; container-type: inline-size; }
+.explain h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.explain-sides { display: grid; gap: 12px; }
+.explain-sides .small { margin-top: 8px; }
+.explain-sides ul { padding-left: 1.1em; list-style: disc; }
+.explain-sides li::marker { color: var(--mark); }
+@container (min-width: 520px) { .explain-sides { grid-template-columns: 1fr 1fr; } }

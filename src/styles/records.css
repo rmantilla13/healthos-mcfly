@@ -1,240 +1,32 @@
-/* ---------- Blood records (src/pages/Labs.tsx) ---------- */
-/* Two cards, Blood results and Lab documents, each with its title on the left and a count on the right, a centred
-   first-run state, and a small footnote under both. The results tables, the forms and the marker detail keep their
-   own styles (styles.css, .labs-*); this lays them out inside the cards. */
+/* Layout of Blood records (src/pages/Labs.tsx) and the fields that add results (src/components/labs/AddResults.tsx). */
 
-.page.records {
-  gap: 20px;
-}
-.records .labs-notice {
-  margin: -8px 0 -6px;
-}
-.card.records-card {
-  display: flex;
-  flex-direction: column;
-  padding: 22px 26px 24px;
-}
-.records-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.card.records-card .records-card-head h2 {
-  font-size: 14px;
-  font-weight: 500;
-}
-.records-loading {
-  padding: 28px 0 8px;
-}
+/* One grid for the column heads and every marker, so they line up from group to group. */
+.lab-line { display: grid; grid-template-columns: minmax(0, 1.2fr) 120px 200px minmax(0, 1fr) 16px; align-items: center; gap: 4px 24px; }
+.lab-group { margin-top: 20px; }
+.lab-group > h3 { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.lab-group > h3 > span { font-weight: 400; }
+.lab-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+th.lab-panel { padding-top: 20px; color: var(--ink); }
 
-/* the first-run state: an icon, a line, a white pill */
-.records-empty {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 250px;
-  padding: 24px 12px 12px;
-  text-align: center;
-}
-.records-empty > .icon {
-  margin-bottom: 14px;
-  color: var(--ink-3);
-}
-.records-empty h3 {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-.records-empty p {
-  max-width: 560px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-.records-empty .btn {
-  margin-top: 18px;
-}
+/* The remove button, when there is one, adds a column of its own. */
+.lab-fields { display: grid; grid-auto-flow: column; grid-template-columns: 1.9fr 0.8fr 0.8fr 1.2fr 1.2fr; align-items: start; gap: 12px; }
+/* Beside the inputs, below their labels. */
+.lab-fields > .icon-btn { margin-top: 28px; }
 
-/* Blood results, filled: the latest results, then every result by date, both inside the card */
-.records-card .labs-demo {
-  margin-top: 16px;
+@media (max-width: 67.5em) {
+  /* Name and latest, then the strip and the change since the last test, under their own heads. */
+  .lab-line { grid-template-columns: repeat(6, minmax(0, 1fr)) 16px; column-gap: 8px; }
+  .lab-line > * { grid-column: span 3; }
+  .lab-line > .lab-name { grid-column: span 4; }
+  .lab-line > .lab-value { grid-column: span 2; }
+  .lab-line > .icon { grid-area: 1 / 7 / span 2; }
+  .lab-value, .lab-since, .lab-head > :last-child { text-align: right; }
+  .lab-head > :nth-child(-n + 2) { display: none; }
 }
-.records-card .labs-latest {
-  margin-top: 18px;
-}
-.records-card .labs-bydate {
-  margin-top: 28px;
-}
-.records-card .labs-card-head h3 {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-}
-/* The column headings stick to the top as the page scrolls; above the rows' range bars and dots (positioned, so
-   they'd otherwise paint over them), on the card's own solid colour. */
-.records-card .labs-table thead th {
-  z-index: 1;
-  background: var(--surface);
-}
-
-/* Lab documents: what happened, then one row per file */
-.records-status:empty {
-  position: absolute;
-}
-.records-status > p {
-  margin-top: 12px;
-}
-.records-status .note-good:focus,
-.records-offer-title:focus {
-  outline: none;
-}
-.records-status .note-good:focus-visible,
-.records-offer-title:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.records-error {
-  margin-top: 12px;
-}
-.records-docs {
-  display: flex;
-  flex-direction: column;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.records-doc {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-.records-doc:last-child {
-  padding-bottom: 2px;
-  border-bottom: 0;
-}
-.records-doc-main {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.records-doc-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--r-tile);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.records-doc-text {
-  flex: 1;
-  min-width: 0;
-}
-.records-doc-name {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.records-doc-meta {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.records-doc-read {
-  color: var(--accent-text);
-}
-.records-doc-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-}
-.records-doc-actions .btn {
-  min-height: 32px;
-  padding: 0 11px;
-}
-.records-doc .records-error {
-  margin-left: 52px;
-}
-
-/* "Read the results from this report?", under its row */
-.records-offer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 14px 0 0 52px;
-  padding: 16px 18px 12px;
-  border-radius: var(--r-field);
-  background: var(--choice-wash);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.records-offer-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-.records-offer-notes {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-.records-offer-off {
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-.records-offer .btn-row {
-  margin-top: 4px;
-}
-.records-offer > p.muted:empty {
-  display: none;
-}
-
-.records-foot {
-  margin-top: -6px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-/* a phone: the row's actions go under its name, and the offer uses the full width */
-@media (max-width: 640px) {
-  .card.records-card {
-    padding: 18px 16px 18px;
-  }
-  .records-empty {
-    min-height: 210px;
-  }
-  .records-doc-main {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  .records-doc-actions {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    padding-left: 35px;
-  }
-  .records-offer,
-  .records-doc .records-error {
-    margin-left: 0;
-  }
-  .records-doc-icon {
-    width: 32px;
-    height: 32px;
-  }
+@media (max-width: 51.25em) {
+  .lab-fields { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-top: 16px; border-top: 1px solid var(--line); }
+  /* The marker takes the line, up to its remove button. */
+  .lab-fields > :first-child { grid-area: 1 / 1 / auto / -1; }
+  .lab-fields:has(> .icon-btn) > :first-child { margin-right: 56px; }
+  .lab-fields > .icon-btn { grid-area: 1 / 2; justify-self: end; }
 }
