@@ -327,7 +327,6 @@ final class AvailabilityTests: XCTestCase {
             XCTAssertTrue(sheets.contains(words), words)
         }
         XCTAssertTrue(try web("src/components/portraits/PortraitStudio.tsx").contains(ServerWords.portraitNeedsKeyNotHere))
-        XCTAssertTrue(try web("src/pages/Home.tsx").contains(ServerWords.homePortraitNotHere))
         XCTAssertTrue(try web("src/pages/Labs.tsx").contains(ServerWords.labReadingNotHere))
         let mcfly = try web("src/pages/McFly.tsx")
         XCTAssertTrue(mcfly.contains(ServerWords.mcflyNotSetUp))

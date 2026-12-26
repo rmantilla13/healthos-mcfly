@@ -313,10 +313,8 @@ enum ServerWords {
     static let mcflyNotOnServer = "Ask McFly isn't set up on this server yet."
     /// AiSheets.tsx usingLine, when nothing can answer yet but a key can be connected.
     static let mcflyNeedsKey = "Ask McFly needs a key before it can answer."
-    /// src/components/portraits/PortraitStudio.tsx keyNote (the web's curly apostrophe kept).
-    static let portraitNeedsKeyNotHere = "Making a portrait needs an OpenAI key, and storing your own key isn’t available on this server."
-    /// src/pages/Home.tsx PortraitNote.
-    static let homePortraitNotHere = "Portraits aren't available on this server yet, so the digital human stands in."
+    /// src/components/portraits/PortraitStudio.tsx keyNote.
+    static let portraitNeedsKeyNotHere = "Making a portrait needs an OpenAI key, and storing your own key isn't available on this server."
     /// src/pages/Labs.tsx NOT_SET_UP.
     static let labReadingNotHere = "Reading reports isn't set up on this server yet. You can still type results in."
     /// src/pages/McFly.tsx, the unavailable card's titles.
