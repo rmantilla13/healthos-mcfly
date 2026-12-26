@@ -8,21 +8,14 @@ import XCTest
 /// tappable on the fold, flat or active, at default text and AX3, and what Profile keeps (a sheet it opened, the password
 /// form and what's typed in it) stays across a fold.
 ///
-/// The person is made up (Sam, sam@example.test); nothing here reaches a server: the server is a port nothing listens
-/// on, so Profile's own reads (keys, portraits, the comparison) fail at once and change nothing.
+/// The person is made up (Sam, sam@example.test); nothing here reaches a server: MadeUp answers Profile's reads.
 ///
 /// TEST_RUNNER_DUO_SHOTS=<folder> writes the pictures (`d-<tab>-<state>-<light|dark>[-<size>].png`).
 @MainActor
-final class ProfileDuoTests: XCTestCase {
-    private var savedServer: String?
-
+final class ProfileDuoTests: MadeUpCase {
     override func setUp() async throws {
-        savedServer = UserDefaults.standard.string(forKey: "serverURL")
-        Config.serverText = "http://127.0.0.1:9"
-    }
-
-    override func tearDown() async throws {
-        if let savedServer { UserDefaults.standard.set(savedServer, forKey: "serverURL") } else { UserDefaults.standard.removeObject(forKey: "serverURL") }
+        try await super.setUp()
+        MadeUp.answers = ["/api/ai": try MadeUp.fixture("ai-own-key"), "/api/peers": try MadeUp.fixture("peers-ready")]
     }
 
     /// Sam, signed in on a server with everything Profile can show: how they're shown, the comparison, cards, the
@@ -56,6 +49,13 @@ final class ProfileDuoTests: XCTestCase {
                 for dark in [false, true] { try await DuoSnapshot.draw(try page(tab), as: state, dark: dark, name: "d-\(tab)") }
             }
         }
+    }
+
+    func testTheAITabNamesTheModel() async throws {
+        let host = try await host(try page(.ai), as: .outer)
+        defer { host.close() }
+        let labels = try await host.elements().compactMap(\.accessibilityLabel)
+        XCTAssertTrue(labels.contains("Using your OpenAI key ending Q7xa (gpt-5.1)"), "\(labels)")
     }
 
     func testEachTabAtAX3() async throws {
@@ -275,13 +275,6 @@ final class ProfileDuoTests: XCTestCase {
             if Date() > end { XCTFail("timed out"); return }
             try await Task.sleep(for: .milliseconds(100))
         }
-    }
-
-    /// An element's accessibility identifier: SwiftUI's elements answer it without saying they conform.
-    static func identifier(_ element: NSObject) -> String? {
-        if let id = (element as? UIAccessibilityIdentification)?.accessibilityIdentifier { return id }
-        guard element.responds(to: NSSelectorFromString("accessibilityIdentifier")) else { return nil }
-        return element.value(forKey: "accessibilityIdentifier") as? String
     }
 
     static func secureField(_ label: String, in view: UIView) -> UITextField? {

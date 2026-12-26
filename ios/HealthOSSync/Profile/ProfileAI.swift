@@ -10,7 +10,7 @@ struct AskMcFlyPanel: View {
         Panel("Ask McFly") {
             if let ai = dashboard.availability.ai.value {
                 VStack(alignment: .leading, spacing: 4) {
-                    (Text(AIWords.using(ai)).foregroundStyle(Palette.ink) + Text(ai.chat.map { " (\($0.model))" } ?? "").font(.app(.small)).foregroundStyle(Palette.muted))
+                    (Text(AIWords.using(ai)).foregroundStyle(Palette.ink) + Text(ai.chat?.model.map { " (\($0))" } ?? "").font(.app(.small)).foregroundStyle(Palette.muted))
                     if let chat = ai.chat, let choice = ChatChoice(chat.source == "shared" ? "shared" : chat.provider) { ProfileFine(AIWords.whereQuestionsGo(choice)) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
