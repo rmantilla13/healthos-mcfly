@@ -35,8 +35,8 @@ struct Unsaved: Equatable {
     static func when(changed: Bool, saving: Bool) -> Unsaved? { saving ? .saving : changed ? .changes : nil }
 }
 
-/// A sheet laid out as the web's dialogs (Sheet in src/ui/ui.tsx): its title, a close button, the body, and its buttons
-/// after it on the right, scrolling as one. It opens at full height. While there's something `unsaved` it asks before it
+/// A sheet laid out as the web's dialogs (Sheet in src/ui/ui.tsx): its title and a close button, which stay in place, and
+/// under them the body and its buttons on the right, scrolling as one. It opens at full height. While there's something `unsaved` it asks before it
 /// closes, and a swipe down doesn't close it.
 ///
 /// On iOS 27.1 and later it always sits in a NavigationStack with its bar hidden (DuoSheetStack), so its structure never
@@ -83,8 +83,11 @@ struct SheetScaffold<Content: View, Footer: View>: View {
             DuoScope(.sheet(maxWidth: size.maxWidth, padding: Self.padding)) { scope in
                 // Close goes in the sheet's own bar only where there is one: a vertical bar, in the stack (27.1).
                 let inBar = scope.barEdge != nil && DuoSheetStack<Content>.closesInBar
-                ScrollView { column(closeInBar: inBar, side: scope.margins.leading) }
-                    .scrollDismissesKeyboard(.interactively)
+                VStack(spacing: 0) {
+                    head(closeInBar: inBar, side: scope.margins.leading)
+                    ScrollView { column(side: scope.margins.leading) }
+                        .scrollDismissesKeyboard(.interactively)
+                }
                     .font(.app(.text))
                     .foregroundStyle(Palette.ink)
                     .tint(Palette.accent)
@@ -126,15 +129,22 @@ struct SheetScaffold<Content: View, Footer: View>: View {
         if let onClose { onClose() } else { dismiss() }
     }
 
+    /// The title and Close, which stay put while the rest scrolls (.sheet-head in src/ui/ui.css).
+    private func head(closeInBar: Bool, side: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            PanelTitle(title)
+            Spacer(minLength: 0)
+            // Its picture lines up with the sheet's edge, not its 44 points.
+            if !closeInBar { IconButton("xmark", "Close", action: close).padding(.trailing, -12) }
+        }
+        .padding(.horizontal, side)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+    }
+
     /// The sheet's column, `side` in from each edge: 16 on every iPhone; more on a sheet wider than its SheetSize.
-    private func column(closeInBar: Bool, side: CGFloat) -> some View {
+    private func column(side: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .center, spacing: 12) {
-                PanelTitle(title)
-                Spacer(minLength: 0)
-                // Its picture lines up with the sheet's edge, not its 44 points.
-                if !closeInBar { IconButton("xmark", "Close", action: close).padding(.trailing, -12) }
-            }
             VStack(alignment: .leading, spacing: 14) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
             if hasFooter {
@@ -148,7 +158,7 @@ struct SheetScaffold<Content: View, Footer: View>: View {
             }
         }
         .padding(.horizontal, side)
-        .padding(.top, 14)
+        .padding(.top, 10)
         .padding(.bottom, 20)
     }
 }
