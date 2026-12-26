@@ -213,7 +213,7 @@ private struct PatternRow: View {
     }
 
     private func row(chevron: Bool) -> some View {
-        let symbol = HomeInsightsCard.symbol(pattern.icon ?? "")
+        let symbol = HomeWeek.symbol(pattern.icon ?? "")
         return HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
