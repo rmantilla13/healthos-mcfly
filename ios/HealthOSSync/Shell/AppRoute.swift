@@ -4,11 +4,10 @@ import Foundation
 // them) by the web's own route ids, so a link from the server (an insight's page, a flag's) opens the same page here.
 
 /// A page of the app. The web's ids ('labs' is Blood records, 'mcfly' is Ask McFly, 'welcome' is the welcome steps again,
-/// shown over the app rather than pushed), plus two only the iPhone has: Insights (the weekly digest, patterns, scatter
-/// plots and the year heatmap) and one day by hour, opened from Home.
+/// shown over the app rather than pushed), plus one only the iPhone has: Insights (the weekly digest and patterns).
 enum AppPage: String, CaseIterable, Hashable {
     case home, family, vitals, sleep, body, nutrition, journal, labs, cycle, mcfly, integrations, profile, admin, welcome
-    case insights, day
+    case insights
 
     /// The header's title (PAGE_META in nav.ts).
     var title: String {
@@ -28,7 +27,6 @@ enum AppPage: String, CaseIterable, Hashable {
         case .admin: "Admin"
         case .welcome: "Welcome"
         case .insights: "Insights"
-        case .day: "Day"
         }
     }
 
@@ -39,7 +37,7 @@ enum AppPage: String, CaseIterable, Hashable {
         case .family: "person.2"
         case .vitals: "waveform.path.ecg"
         case .sleep: "moon"
-        // The web's standing figure stands for both: Body in the navigation, Profile in the account menu.
+        // The web's standing figure stands for both: Body in the tab bar, Profile under More.
         case .body, .profile: "figure.stand"
         case .nutrition: "fork.knife"
         case .journal: "doc.text"
@@ -51,15 +49,14 @@ enum AppPage: String, CaseIterable, Hashable {
         case .admin: "person.2.badge.gearshape"
         case .welcome: "sparkles"
         case .insights: "lightbulb"
-        case .day: "clock"
         }
     }
 
-    /// The tab that shows it: Home, Vitals, Body and Nutrition have their own (TAB_PAGES in nav.ts), one day opens over
-    /// Home, and everything else is under More.
+    /// The tab that shows it: Home, Vitals, Body and Nutrition have their own (TAB_PAGES in nav.ts), and everything else
+    /// is under More.
     var tab: AppTab {
         switch self {
-        case .home, .day: .home
+        case .home: .home
         case .vitals: .vitals
         case .body: .body
         case .nutrition: .nutrition
@@ -67,15 +64,14 @@ enum AppPage: String, CaseIterable, Hashable {
         }
     }
 
-    /// More's pages for this person, in the web's order (TabBar in MobileNav.tsx: the main navigation's pages the tab
-    /// bar has no room for, then Ask McFly, Profile and Integrations), then Insights, which only the iPhone has. Family
-    /// and Cycle only when the web's mainNav() lists them (Dashboard.morePages says when).
+    /// More's pages for this person, in the web's order (nav.ts mainNav, less TAB_PAGES), then Insights, which only the
+    /// iPhone has. Family and Cycle only when the web's mainNav() lists them (Dashboard.morePages says when).
     static func more(family: Bool, cycle: Bool) -> [AppPage] {
-        (family ? [.family] : []) + (cycle ? [.cycle] : []) + [.journal, .sleep, .labs, .mcfly, .profile, .integrations, .insights]
+        (family ? [.family] : []) + (cycle ? [.cycle] : []) + [.sleep, .labs, .journal, .mcfly, .insights]
     }
 }
 
-/// The tab bar: the web's phone layout (TabBar in MobileNav.tsx), Home, Vitals, Body, Nutrition and More.
+/// The tab bar: the web's phone layout (TabBar in Shell.tsx), Home, Vitals, Body, Nutrition and More.
 ///
 /// `settings` isn't a tab: asking for it opens Profile under More, as the web's #/settings opens Profile. The app's
 /// "Open Profile", "Change server" and similar buttons ask for it.
@@ -138,8 +134,6 @@ struct AppRoute: Hashable {
     static let welcome = AppRoute(.welcome)
     static let insights = AppRoute(.insights)
 
-    /// One day by hour; nil is today.
-    static func day(_ date: String?) -> AppRoute { AppRoute(.day, query: date.map { ["date": $0] } ?? [:]) }
     /// One person's last 30 days on the Family board.
     static func familyMember(_ id: String) -> AppRoute { AppRoute(.family, query: ["member": id]) }
 

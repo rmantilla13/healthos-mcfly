@@ -80,19 +80,15 @@ final class VoiceNote {
 
     var byKey: Bool { via == .toggle }
 
-    /// "Hold to talk", "Recording 0:05", "Writing it down…", "Starting the microphone…". On a phone the web leaves out
-    /// the rest of the recording line (`more`), which VoiceOver still reads.
+    /// The talk button's words, in the web's.
     var label: String {
         switch state {
-        case .recording: "Recording \(seconds / 60):\(String(format: "%02d", seconds % 60))"
-        case .transcribing: "Writing it down…"
-        case .starting: "Starting the microphone…"
+        case .recording: "\(byKey ? "Press" : "Let go") to stop, 0:\(String(format: "%02d", seconds))"
+        case .transcribing: "Writing it down"
+        case .starting: "Starting"
         case .idle: "Hold to talk"
         }
     }
-
-    /// " · let go to stop", " · press again to stop" while recording.
-    var more: String { state == .recording ? (byKey ? " · press again to stop" : " · let go to stop") : "" }
 
     func clearError() { error = nil }
 
@@ -247,7 +243,7 @@ final class VoiceNote {
     }
 
     private func written(_ audio: Data, _ id: Int) async {
-        // Only this note's own answer ends its "Writing it down…": a note given up on leaves the next one alone.
+        // Only this note's own answer ends its "Writing it down": a note given up on leaves the next one alone.
         defer { if id == note, state == .transcribing { state = .idle; writing = nil } }
         do {
             let words = try await transcribe(audio).trimmingCharacters(in: .whitespacesAndNewlines)

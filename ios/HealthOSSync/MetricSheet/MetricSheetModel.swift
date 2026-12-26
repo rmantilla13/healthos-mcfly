@@ -9,12 +9,16 @@ import Observation
 @MainActor
 @Observable
 final class MetricSheetModel {
-    /// The server's sheet for a range; nil when it has none for this metric.
-    typealias FromServer = (MetricRange) async throws -> MetricSheetData?
+    /// The server's sheet for a range ending on a day (today when nil); nil when it has none for this metric.
+    typealias FromServer = (MetricRange, String?) async throws -> MetricSheetData?
     /// The sheet built on the phone from what the server has (MetricSheetFallback).
-    typealias OnPhone = (MetricRange) async throws -> MetricSheetData
+    typealias OnPhone = (MetricRange, String?) async throws -> MetricSheetData
 
     let key: MetricKey
+    /// The page's day, which the longer ranges end on; today when nil.
+    let date: String?
+    /// The day the hours are of: they can be looked at a day at a time.
+    var day: String?
     private(set) var ranges: SheetRanges
     /// The last sheet that arrived, of any range.
     private(set) var data: MetricSheetData?
@@ -24,20 +28,26 @@ final class MetricSheetModel {
     private(set) var error: String?
     /// The server has no sheet for this metric: built on the phone from then on.
     private(set) var onPhone = false
-    /// This sheet's answers by range, so going back to a range shows it at once; read again after a sync.
-    private var answers: [MetricRange: MetricSheetData] = [:]
+    /// This sheet's answers by range and day, so going back to one shows it at once; read again after a sync.
+    private var answers: [String: MetricSheetData] = [:]
     private var answersFor: Int?
 
-    init(key: MetricKey, range: MetricRange?) {
+    init(key: MetricKey, range: MetricRange?, date: String? = nil) {
         self.key = key
+        (self.date, day) = (date, date)
         ranges = SheetRanges(key: key, asked: range)
     }
 
     var range: MetricRange { ranges.range }
+    private var until: String? { range == .day ? day : date }
+    /// What's asked for: another of these is another read.
+    var asked: String { "\(range.rawValue)|\(until ?? "")" }
 
-    /// The sheet on screen: not one about to move to a longer range, nor another range's empty one.
+    /// The sheet on screen: not one about to move to a longer range, nor another range's empty one, nor, when what was
+    /// asked for failed, another range's or another day's numbers.
     var shown: MetricSheetData? {
-        guard let data, data.key == key, data.shows(asked: ranges.range, picked: ranges.picked) else { return nil }
+        guard let data, data.key == key, data.shows(asked: range, picked: ranges.picked),
+              error == nil || (data.range == range && data.to == until ?? data.today) else { return nil }
         return data
     }
 
@@ -49,11 +59,11 @@ final class MetricSheetModel {
     /// Loads the range on screen. `generation` is the dashboard's: after new data every range is read again, and what's on
     /// screen stays up until it is. A load the range moved on from, or one cancelled, changes nothing.
     func load(generation: Int, fromServer: FromServer, onPhone phone: OnPhone) async {
-        let range = ranges.range
+        let (range, until, asked) = (range, until, asked)
         if answersFor != generation {
             answers = [:]
             answersFor = generation
-        } else if let hit = answers[range] {
+        } else if let hit = answers[asked] {
             data = hit
             current = true
             error = nil
@@ -67,25 +77,25 @@ final class MetricSheetModel {
         do {
             var sheet: MetricSheetData?
             if !onPhone {
-                sheet = try await fromServer(range)
+                sheet = try await fromServer(range, until)
                 if sheet == nil { onPhone = true }
             }
             let answer: MetricSheetData
-            if let sheet { answer = sheet } else { answer = try await phone(range) }
-            guard !Task.isCancelled, range == ranges.range else { return }
-            answers[range] = answer
+            if let sheet { answer = sheet } else { answer = try await phone(range, until) }
+            guard !Task.isCancelled, asked == self.asked else { return }
+            answers[asked] = answer
             data = answer
             current = true
             loading = false
             ranges.heard(answer, current: true)
         } catch {
-            guard !Task.isCancelled, !APIClient.isCancellation(error), range == ranges.range else { return }
+            guard !Task.isCancelled, !APIClient.isCancellation(error), asked == self.asked else { return }
             self.error = Self.message(error)
             loading = false
         }
     }
 
-    /// The server's own words, as the web shows them after "Couldn't load this: ".
+    /// The server's own words, as the web shows them after "Couldn't load these readings."
     static func message(_ error: Error) -> String {
         switch error as? APIError {
         case .server(_, let message)?: message.isEmpty ? SheetWords.somethingWrong : message

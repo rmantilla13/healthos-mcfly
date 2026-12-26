@@ -580,19 +580,3 @@ final class McFlyFollow {
 
     func sent() { following = true }
 }
-
-/// Mounted at the bottom of Home by the shell. It shows nothing (the web's pill is gone; Ask McFly is a page under More):
-/// it ties a 401 from McFly's status, which the shell reads after every load, to the sign-in screen.
-struct AskMcFlyEntry: View {
-    @Environment(Dashboard.self) private var dashboard
-
-    var body: some View {
-        Color.clear.frame(height: 0)
-            .onChange(of: dashboard.phase == .ready, initial: true) { _, ready in if ready { dashboard.mcfly.attach(to: dashboard) } }
-            .accessibilityHidden(true)
-            #if targetEnvironment(simulator)
-            .modifier(AISheetLaunchHook())
-            .modifier(McFlyLaunchHook())
-            #endif
-    }
-}

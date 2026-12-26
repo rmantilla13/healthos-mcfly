@@ -116,7 +116,7 @@ final class FamilyBoardTests: XCTestCase {
         let r = FamilyReading.of(odd)
         XCTAssertEqual(r.map(\.name), ["Sleep", "Recovery", "Resting heart rate", "Steps"])
         XCTAssertNil(r[1].value, "a kind the app doesn't know isn't shown as another")
-        XCTAssertEqual(r[3].note, "So far, by \(SheetFormat.hourLabel(9)), usually about 3,000", "2,950 rounds half up to 3,000, as on the web")
+        XCTAssertEqual(r[3].note, "So far, by \(DayMath.hourLabel(9)), usually about 3,000", "2,950 rounds half up to 3,000, as on the web")
         // Off, for a reason only a newer app knows.
         let newer = try member(#"{"id":"n","name":"N","isYou":false,"today":"2026-10-17","status":"off","reasons":["stress"]}"#)
         XCTAssertEqual(FamilyText.standing(newer), "Outside their usual")
@@ -148,9 +148,9 @@ final class FamilyBoardTests: XCTestCase {
         XCTAssertEqual(row(sam), ["Sleep|6h 24m|Usual 7h 30m|false", "Recovery|41%|Usual 68%|true", "Resting heart rate|57 bpm|Usual 55 bpm|false",
                                   "Steps|5,234|So far today, since waking|false", "Strain|6.1 of 21|So far today|false"])
         XCTAssertEqual(row(ana), ["Sleep|7h 12m|Usual 7h 00m|false", "Heart rate variability|48 ms|Usual 45 ms|false", "Resting heart rate|52 bpm|Usual 56 bpm|false",
-                                  "Steps|8,120|So far, by \(SheetFormat.hourLabel(16))|false", "Active energy|380 kcal|So far today|false"])
+                                  "Steps|8,120|So far, by \(DayMath.hourLabel(16))|false", "Active energy|380 kcal|So far today|false"])
         XCTAssertEqual(row(leo), ["Time in bed|7h 54m|From the iPhone|false", "Heart rate variability|—||false", "Resting heart rate|—||false",
-                                  "Steps|9,800|So far, by \(SheetFormat.hourLabel(17)), usually about 7,400|false", "Active energy|260 kcal|So far today|false"])
+                                  "Steps|9,800|So far, by \(DayMath.hourLabel(17)), usually about 7,400|false", "Active energy|260 kcal|So far today|false"])
         XCTAssertEqual(FamilyReading.of(leo).prefix(4).filter(\.known).map(\.name), ["Time in bed", "Steps"], "one with nothing in the 30 days isn't shown")
         // Nothing today: the last of the 30 days, with its day, and no usual to go with it.
         XCTAssertEqual(row(maria), ["Sleep|—|None for last night|false", "Heart rate variability|41 ms|5 days ago|false", "Resting heart rate|59 bpm|5 days ago|false",

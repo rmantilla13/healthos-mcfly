@@ -519,7 +519,7 @@ struct FamilyReading: Identifiable {
             if s.source == "whoop" { steps.note = "So far today, since waking" }
             else if let hour = s.asOfHour {
                 // Math.round: halves go up, as on the web.
-                steps.note = "So far, by \(SheetFormat.hourLabel(hour + 1))" + (s.usualByNow.map { ", usually about \(Fmt.number(($0 / 100 + 0.5).rounded(.down) * 100))" } ?? "")
+                steps.note = "So far, by \(DayMath.hourLabel(hour + 1))" + (s.usualByNow.map { ", usually about \(Fmt.number(($0 / 100 + 0.5).rounded(.down) * 100))" } ?? "")
             } else { steps.note = "So far today" }
         }
 

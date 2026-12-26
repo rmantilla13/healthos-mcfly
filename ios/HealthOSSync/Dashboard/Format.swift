@@ -34,8 +34,8 @@ enum Fmt {
 
     /// 445 minutes -> "7h 25m"; 45 -> "45m".
     static func duration(minutes: Double) -> String {
-        let h = Int(minutes / 60)
-        let m = Int((minutes.truncatingRemainder(dividingBy: 60)).rounded())
+        // Whole minutes first, so 59.6 reads 1h 00m, never 60m.
+        let (h, m) = Int(minutes.rounded()).quotientAndRemainder(dividingBy: 60)
         return h > 0 ? "\(h)h \(String(format: "%02d", m))m" : "\(m)m"
     }
 
@@ -56,8 +56,10 @@ enum Fmt {
 
     private static var dateFormatters: [String: DateFormatter] = [:]
 
-    /// Formats a "YYYY-MM-DD" day with a template such as "MMMd" or "EEEEMMMMd".
-    static func day(_ day: String, _ template: String = "MMMd") -> String {
+    /// Formats a "YYYY-MM-DD" day with a template such as "MMMd" or "EEEEMMMMd"; without one, "Dec 23", with its year
+    /// when that isn't this one: a year back, "since Dec 22" would read as two days ago.
+    static func day(_ day: String, _ template: String? = nil) -> String {
+        let template = template ?? (day.prefix(4) == Day.today().prefix(4) ? "MMMd" : "MMMdyyyy")
         let f = dateFormatters[template] ?? {
             let f = DateFormatter()
             f.timeZone = TimeZone(identifier: "UTC")
@@ -81,10 +83,23 @@ enum Fmt {
     }
 
     /// Wall-clock time as recorded: the ISO strings carry the wearer's own offset, so slice, don't convert.
-    static func clock(_ iso: String) -> String { String(iso.dropFirst(11).prefix(5)) }
+    static func clock(_ iso: String) -> String { clockTime(String(iso.dropFirst(11).prefix(5))) }
+
+    /// "07:30" in the phone's own form: "7:30 AM", or "07:30".
+    static func clockTime(_ time: String) -> String {
+        let p = time.split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? timeFormatter.string(from: Date(timeIntervalSince1970: Double(p[0] * 3600 + p[1] * 60))) : time
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("jmm")
+        return f
+    }()
 
     static func minutesOfDay(_ iso: String) -> Int {
-        let c = clock(iso).split(separator: ":").compactMap { Int($0) }
+        let c = iso.dropFirst(11).prefix(5).split(separator: ":").compactMap { Int($0) }
         return c.count == 2 ? c[0] * 60 + c[1] : 0
     }
 

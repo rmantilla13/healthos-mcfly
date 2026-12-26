@@ -77,10 +77,10 @@ struct FoodLog: Codable {
     var mode: NutritionMode { NutritionMode(rawValue: numbers ?? "") ?? .none }
 }
 
-/// One day of the food log (POST /api/nutrition/log/day {date}, shared/foodday.ts FoodDay): the Nutrition page's Today
-/// view, for any day in the last year. Named apart from FoodDay, which is one day of GET /api/nutrition's totals. The
-/// date goes in the body, never the address. nil from a server older than it (APIClient.foodLogDay): fall back to the
-/// Log tab's GET /api/nutrition/log.
+/// One day of the food log (POST /api/nutrition/log/day {date}, shared/foodday.ts FoodDay): the Nutrition page's Log
+/// tab, for any day in the last year. Named apart from FoodDay, which is one day of GET /api/nutrition's totals. The
+/// date goes in the body, never the address. nil from a server older than it (APIClient.foodLogDay), which
+/// the page says.
 struct FoodLogDay: Codable {
     /// "all" | "no_energy" | "none".
     let numbers: String?
@@ -92,7 +92,7 @@ struct FoodLogDay: Codable {
     @LossyArray var entries: [FoodEntry]
     /// McFly's estimate waiting for review, whichever day it's for (one waits at a time).
     @LossyArray var drafts: [FoodEntry]
-    let draftBatch: String?
+    var draftBatch: String?
     /// The day's saved entries added up, filtered like each entry: never energy in "no_energy", empty in "none".
     @Lossy var balance: [String: Double]?
     /// The app whose totals count for this day ("healthOS" for this log, or a Health app such as MyFitnessPal); nil when
@@ -134,111 +134,135 @@ struct FoodEstimate: Codable {
 
 // MARK: - Words and numbers
 
-/// How an entry reads, in the web's words (src/pages/FoodLog.tsx).
+extension NutritionMode {
+    /// Whether an amount shows for this person. The server has already taken out what they chose not to see; this is the
+    /// one place the app says it too, for what it asks to be typed, adds up or draws.
+    func shows(_ key: String) -> Bool { self == .all || (self == .noEnergy && key != "energy_kcal") }
+
+    /// Totals, water, typed amounts and patterns: nothing with an amount in it for "none".
+    var showsAmounts: Bool { self != .none }
+    /// Everything, calories included: only then is an old entry's copy whole, so it can be logged again.
+    var showsAll: Bool { self == .all }
+}
+
+/// How amounts and entries read, in the web's words and by its rules (the top of src/pages/FoodLog.tsx).
 enum FoodText {
     static let flOzML = 29.5735
 
-    /// Grams: a decimal only for small amounts that have one (0.5 g, not 6.0 g).
-    static func grams(_ v: Double) -> String {
-        Fmt.number(v, v < 10 && Int((v * 10).rounded()) % 10 != 0 ? 1 : 0)
+    /// Every amount a day can have, in the order a label lists them: one name and unit wherever it's shown (AMOUNTS).
+    static let amounts: KeyValuePairs<String, (name: String, unit: String)> = [
+        "energy_kcal": ("Calories", "kcal"), "protein_g": ("Protein", "g"), "carbs_g": ("Carbs", "g"), "fat_g": ("Fat", "g"),
+        "fiber_g": ("Fiber", "g"), "sugar_g": ("Sugar", "g"), "sat_fat_g": ("Saturated fat", "g"), "sodium_mg": ("Sodium", "mg"),
+        "caffeine_mg": ("Caffeine", "mg"), "alcohol_drinks": ("Alcohol", "drinks"), "water_ml": ("Water", "mL"),
+    ]
+
+    static func name(_ key: String) -> String { amounts.first { $0.key == key }?.value.name ?? key }
+
+    static func unit(_ key: String, _ units: Units) -> String {
+        key == "water_ml" && units == .imperial ? "fl oz" : amounts.first { $0.key == key }?.value.unit ?? ""
     }
 
-    static func water(_ ml: Double, units: Units) -> String {
-        units == .imperial ? "\(Fmt.number(ml / flOzML)) fl oz" : "\(Fmt.number(ml)) mL"
+    /// How many of the stored unit are in one of the person's: water is kept in mL.
+    static func perUnit(_ key: String, _ units: Units) -> Double { key == "water_ml" && units == .imperial ? flOzML : 1 }
+
+    /// A decimal only for a small amount that has one: 0.5, not 6.0. A trace, or one drink in a month, isn't 0.
+    static func number(_ v: Double) -> String {
+        v > 0 && v < 0.05 ? "<0.1" : Fmt.number(v, v < 10 && Int((v * 10).rounded()) % 10 != 0 ? 1 : 0)
     }
 
-    /// An entry's amounts in one line, in the order people read a label. Only what the server sent.
-    static func amounts(_ v: [String: Double], units: Units) -> String {
-        var parts: [String] = []
-        if let e = v["energy_kcal"] { parts.append("\(Fmt.number(e)) kcal") }
-        if let p = v["protein_g"] { parts.append("\(grams(p)) g protein") }
-        if let c = v["carbs_g"] { parts.append("\(grams(c)) g carbs") }
-        if let f = v["fat_g"] { parts.append("\(grams(f)) g fat") }
-        if let a = v["alcohol_drinks"], a > 0 {
-            let n = (a * 10).rounded() / 10
-            parts.append("\(n == n.rounded() ? String(Int(n)) : String(n)) \(a == 1 ? "drink" : "drinks")")
-        }
-        if let w = v["water_ml"] { parts.append("\(water(w, units: units)) water") }
-        return parts.joined(separator: " · ")
+    /// A stored amount as the person reads it, its number and its unit: ("320", "kcal"), ("1", "drink").
+    static func parts(_ key: String, _ v: Double, _ units: Units) -> (value: String, unit: String) {
+        let n = number(v / perUnit(key, units))
+        return (n, key == "alcohol_drinks" && n == "1" ? "drink" : unit(key, units))
     }
 
-    static func addUp(_ entries: [FoodEntry]) -> [String: Double] {
-        entries.reduce(into: [:]) { total, e in for (k, v) in e.values { total[k, default: 0] += v } }
+    /// "320 kcal", "17 g", "250 mL". A line never breaks between the two.
+    static func written(_ key: String, _ v: Double, _ units: Units) -> String {
+        let p = parts(key, v, units)
+        return "\(p.value)\u{a0}\(p.unit)"
+    }
+
+    /// "320 kcal, 17 g protein, 9 g carbs, 8 g fat", from what the server sent, so what a person hid stays hidden.
+    static func inWords(_ v: [String: Double], _ units: Units) -> String {
+        ["energy_kcal", "protein_g", "carbs_g", "fat_g", "alcohol_drinks", "water_ml"].compactMap { key in
+            guard let x = v[key], x != 0 || key == "energy_kcal" else { return nil }
+            return written(key, x, units) + (key == "energy_kcal" || key == "alcohol_drinks" ? "" : " \(name(key).lowercased())")
+        }.joined(separator: ", ")
     }
 
     static func scaled(_ v: [String: Double], by: Double) -> [String: Double] { v.mapValues { $0 * by } }
 
+    static func addUp(_ all: [[String: Double]]) -> [String: Double] { all.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) } }
+
     /// "1 cup (245 g)", or "2 × 1 cup (245 g)".
-    static func portion(_ e: FoodEntry) -> String { portion(e.portion, quantity: e.quantity) }
-
-    static func portion(_ label: String, quantity: Double) -> String {
-        quantity == 1 ? label : "\(quantityText(quantity)) × \(label.isEmpty ? "portion" : label)"
+    static func portion(_ e: FoodEntry) -> String {
+        e.quantity == 1 ? e.portion : "\(number(e.quantity)) × \(e.portion.isEmpty ? "portion" : e.portion)"
     }
 
-    /// A typed number, either decimal separator ("1,5" is 1.5); nil when it isn't one.
-    static func number(_ raw: String) -> Double? {
-        Double(raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    static func database(_ ref: String) -> String { ref.hasPrefix("off:") ? "Open Food Facts" : "USDA" }
+
+    /// The databases a search looks in; USDA's only where the server has its key.
+    static func databases(usda: Bool) -> String { "\(usda ? "USDA FoodData Central and " : "")Open Food Facts" }
+
+    /// "17 g protein, 9 g carbs, and 8 g fat".
+    static func listed(_ words: [String]) -> String { words.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))) }
+
+    /// Where an entry's amounts are from, unless they were typed in.
+    static func origin(_ e: FoodEntry) -> String? { e.method == "estimate" ? "McFly's estimate" : e.ref.map { "From \(database($0))" } }
+
+    /// An entry's note: when and how much, its amounts (its energy has the row's end), and where they're from.
+    static func note(_ e: FoodEntry, _ units: Units) -> String {
+        [[clock(e.time), portion(e)].filter { !$0.isEmpty }.joined(separator: ", "),
+         e.isWater ? "" : inWords(e.values.filter { $0.key != "energy_kcal" }, units), origin(e) ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
-    /// 2 -> "2", 1.5 -> "1.5", 0.33333 -> "0.33".
-    static func quantityText(_ q: Double) -> String {
-        let r = (q * 100).rounded() / 100
-        return r == r.rounded() ? String(Int(r)) : String(r)
+    /// What an entry's row ends with: a drink of water's amount, else its energy when the person sees it.
+    static func value(_ e: FoodEntry, _ units: Units) -> String? {
+        let key = e.isWater ? "water_ml" : "energy_kcal"
+        return e.values[key].map { written(key, $0, units) }
     }
 
-    /// The entry's second line: how much, and where it came from.
-    static func detail(_ e: FoodEntry) -> String {
-        let source: String? = e.ref?.hasPrefix("off:") == true ? "Open Food Facts" : e.ref != nil ? "USDA" : nil
-        return [portion(e), e.method == "estimate" ? "estimated by McFly" : nil, source]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    /// "17:57" the way this iPhone's own clock writes it.
+    static func clock(_ time: String) -> String { time.isEmpty ? "" : Fmt.clockTime(time) }
+}
+
+extension FoodEntry {
+    /// A drink of water: water and nothing else (isWater in src/lib.ts).
+    var isWater: Bool { values.count == 1 && values["water_ml"] != nil }
 }
 
 /// An amount a person can type: never calories in "no_energy", none at all in "none" (typedKeys in FoodLog.tsx).
 struct FoodField: Identifiable, Equatable {
     let key: String
-    let label: String
     var id: String { key }
 
-    func unit(_ units: Units) -> String {
-        switch key {
-        case "energy_kcal": "kcal"
-        case "water_ml": units == .imperial ? "fl oz" : "mL"
-        default: "g"
-        }
-    }
+    /// "Calories (kcal)", "Water (fl oz)".
+    func label(_ units: Units) -> String { "\(FoodText.name(key)) (\(FoodText.unit(key, units)))" }
 
     static func typed(_ mode: NutritionMode) -> [FoodField] {
-        if mode == .none { return [] }
-        return (mode == .all ? [FoodField(key: "energy_kcal", label: "Calories")] : []) + [
-            FoodField(key: "protein_g", label: "Protein"),
-            FoodField(key: "carbs_g", label: "Carbs"),
-            FoodField(key: "fat_g", label: "Fat"),
-            FoodField(key: "water_ml", label: "Water"),
-        ]
+        ["energy_kcal", "protein_g", "carbs_g", "fat_g", "water_ml"].filter(mode.shows).map(FoodField.init(key:))
     }
 
-    /// Typed text to a stored amount (water from fl oz when imperial): nil for blank, NaN for nonsense.
-    func amount(_ raw: String, units: Units) -> Double? {
-        let s = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        if s.isEmpty { return nil }
-        let n = Double(s) ?? .nan
-        return key == "water_ml" && units == .imperial ? n * FoodText.flOzML : n
+    /// Typed text to a stored amount (water from fl oz when imperial): nil for blank; throws for what isn't an amount.
+    func amount(_ raw: String, units: Units) throws -> Double? {
+        if raw.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+        guard let n = Fmt.typed(raw), n >= 0 else { throw FoodError("\(FoodText.name(key)) should be a number.") }
+        return n * FoodText.perUnit(key, units)
     }
 
-    /// A stored amount as text in the field's unit, to one decimal.
-    func text(_ v: Double?, units: Units) -> String {
-        guard let v else { return "" }
-        let shown = ((key == "water_ml" && units == .imperial ? v / FoodText.flOzML : v) * 10).rounded() / 10
-        return shown == shown.rounded() ? String(Int(shown)) : String(shown)
+    /// An entry's stored amount as text in the field's unit, to one decimal. It follows how many, as on the server.
+    func text(_ e: FoodEntry?, quantity: Double?, units: Units) -> String {
+        guard let e, let kept = e.values[key] else { return "" }
+        let v = (kept * (quantity.map { $0 / e.quantity } ?? 1) / FoodText.perUnit(key, units) * 10).rounded() / 10
+        return v == v.rounded() ? String(Int(v)) : String(v)
     }
 }
 
-/// A how-many field: decimals with either separator; nil when it isn't a usable amount.
-func foodQuantity(_ raw: String) -> Double? {
-    let q = Double(raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
-    return q.flatMap { $0 > 0 && $0 <= 50 ? $0 : nil }
-}
+/// A how-many field: nil when it isn't a usable amount (the server takes above 0 and up to 50).
+func foodQuantity(_ raw: String) -> Double? { Fmt.typed(raw).flatMap { $0 > 0 && $0 <= 50 ? $0 : nil } }
+
+/// How many, as its field starts: 2 -> "2", 1.5 -> "1.5".
+func foodQuantityText(_ q: Double) -> String { q == q.rounded() ? String(Int(q)) : String(q) }
 
 // MARK: - What the phone sends
 
@@ -270,12 +294,23 @@ enum FoodBody {
         return cal.date(byAdding: .minute, value: (p.first ?? 12) * 60 + (p.count > 1 ? p[1] : 0), to: base) ?? Date()
     }
 
-    static func quick(id: String = newID(), name: String, portion: String? = nil, values: [String: Double], date: String, time: String) -> [String: Any] {
+    static func quick(id: String = newID(), name: String, portion: String? = nil, quantity: Double? = nil, values: [String: Double], date: String, time: String) -> [String: Any] {
         var b: [String: Any] = ["id": id, "method": "quick", "origin": "iphone", "values": values, "date": date, "time": time]
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { b["name"] = trimmed }
         if let portion { b["portion"] = portion }
+        if let quantity { b["quantity"] = quantity }
         return b
+    }
+
+    /// An entry from before, logged again as it was: `values` are for one portion.
+    static func again(_ e: FoodEntry, at when: FoodMoment) -> [String: Any] {
+        quick(name: e.name, portion: e.portion, quantity: e.quantity, values: FoodText.scaled(e.values, by: 1 / e.quantity), date: when.date, time: when.time)
+    }
+
+    /// Water in one tap: `amount` in the person's own unit.
+    static func water(_ amount: Double, units: Units, at when: FoodMoment) -> [String: Any] {
+        quick(name: "Water", values: ["water_ml": amount * FoodText.perUnit("water_ml", units)], date: when.date, time: when.time)
     }
 
     /// A database food: its ref and the portion's index; the server works out the amounts from its own copy.
@@ -284,9 +319,9 @@ enum FoodBody {
          "quantity": quantity, "date": date, "time": time]
     }
 
-    /// Only what changed, as the web does. Typed amounts are for the new quantity; a quantity change alone scales every
+    /// Only what changed. `typed` holds the amounts typed over, for the new quantity; a quantity change alone scales every
     /// amount on the server, hidden ones included, so unchanged amounts are never sent back. nil when nothing changed.
-    static func patch(_ e: FoodEntry, name: String, time: String, quantity: Double?, typed: [String: String], fields: [FoodField], units: Units) throws -> [String: Any]? {
+    static func patch(_ e: FoodEntry, name: String, time: String, quantity: Double?, typed: [String: String], units: Units) throws -> [String: Any]? {
         var b: [String: Any] = [:]
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if n.isEmpty { throw FoodError("Give it a name.") }
@@ -295,15 +330,10 @@ enum FoodBody {
         guard let quantity else { throw FoodError("Choose an amount above 0 and up to 50.") }
         if quantity != e.quantity { b["quantity"] = quantity }
         var values: [String: Any] = [:]
-        for f in fields {
-            let raw = typed[f.key] ?? ""
-            if raw == f.text(e.values[f.key], units: units) { continue }
-            if let v = f.amount(raw, units: units) {
-                guard v.isFinite, v >= 0 else { throw FoodError("\(f.label) should be a number.") }
-                values[f.key] = v
-            } else {
-                values[f.key] = NSNull()
-            }
+        for f in typed.keys.sorted().map(FoodField.init(key:)) {
+            let raw = typed[f.key]!
+            // Null takes an amount away.
+            if raw != f.text(e, quantity: quantity, units: units) { values[f.key] = try f.amount(raw, units: units) ?? NSNull() }
         }
         if !values.isEmpty { b["values"] = values }
         return b.isEmpty ? nil : b
@@ -321,30 +351,6 @@ enum FoodBody {
 
     /// POST /log/discard: that estimate only.
     static func discard(batch: String) -> [String: Any] { ["batch": batch] }
-}
-
-/// Water in one tap, as on the web (WATER in src/pages/FoodLog.tsx): a glass or a bottle in the person's units, logged as
-/// a quick entry. Any other amount goes through Quick add.
-struct FoodWater: Identifiable, Equatable {
-    let label: String
-    let portion: String
-    let ml: Double
-    var id: String { label }
-
-    static func choices(_ units: Units) -> [FoodWater] {
-        units == .imperial
-            ? [.init(label: "Glass, 8 fl oz", portion: "1 glass (8 fl oz)", ml: 8 * FoodText.flOzML),
-               .init(label: "Bottle, 16.9 fl oz", portion: "1 bottle (16.9 fl oz)", ml: 500)]
-            : [.init(label: "Glass, 250 mL", portion: "1 glass (250 mL)", ml: 250),
-               .init(label: "Bottle, 500 mL", portion: "1 bottle (500 mL)", ml: 500)]
-    }
-
-    /// "Added a glass (250 mL)."
-    var added: String { "Added \(portion.replacingOccurrences(of: "^1 ", with: "a ", options: .regularExpression))." }
-
-    func body(id: String = FoodBody.newID(), date: String, time: String) -> [String: Any] {
-        FoodBody.quick(id: id, name: "Water", portion: portion, values: ["water_ml": ml], date: date, time: time)
-    }
 }
 
 /// A message written for the person, shown as it is.

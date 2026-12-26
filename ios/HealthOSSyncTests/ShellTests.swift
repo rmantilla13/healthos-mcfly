@@ -2,7 +2,7 @@ import XCTest
 @testable import HealthOSSync
 
 /// The shell (Shell/): the tab bar and More as on the web's phone layout, where each link opens, the `.settings` alias,
-/// the account menu's items, and what goes with a sign-out.
+/// what's yours under More, and what goes with a sign-out.
 @MainActor
 final class ShellTests: XCTestCase {
     private func status(_ settings: String, user: String = "null") throws -> ServerStatus {
@@ -29,7 +29,7 @@ final class ShellTests: XCTestCase {
 
     /// The web's rule (App.tsx): `family = signedIn && familySharing`, and Cycle while tracking is on.
     func testMoreListsFamilyAndCycleOnlyWhenThePersonHasThem() throws {
-        let rest: [AppPage] = [.journal, .sleep, .labs, .mcfly, .profile, .integrations, .insights]
+        let rest: [AppPage] = [.sleep, .labs, .journal, .mcfly, .insights]
         let d = Dashboard()
         d.authMode = "required"
         d.phase = .ready
@@ -43,7 +43,7 @@ final class ShellTests: XCTestCase {
         d.apply(status: try status(#"{"familySharing":false,"cycleTracking":true}"#))
         XCTAssertEqual(d.morePages, [.cycle] + rest)
         d.apply(status: try status(#"{"familySharing":true,"cycleTracking":false}"#))
-        XCTAssertEqual(d.morePages.prefix(2), [.family, .journal])
+        XCTAssertEqual(d.morePages.prefix(2), [.family, .sleep])
 
         // A server whose status doesn't name the setting, but whose board was read: listed while you share.
         d.apply(status: try status(#"{"cycleTracking":false}"#))
@@ -57,7 +57,7 @@ final class ShellTests: XCTestCase {
         d.authMode = "open"
         d.phase = .ready
         d.apply(status: try status(#"{"familySharing":true,"cycleTracking":true}"#))
-        XCTAssertEqual(d.morePages.prefix(2), [.cycle, .journal])
+        XCTAssertEqual(d.morePages.prefix(2), [.cycle, .sleep])
     }
 
     /// Signed out: nothing in More says what the last person had on (Cycle tracking, Family), even from a status
@@ -66,12 +66,12 @@ final class ShellTests: XCTestCase {
         let d = Dashboard()
         d.authMode = "required"
         d.apply(status: try status(#"{"familySharing":true,"cycleTracking":true}"#))
-        XCTAssertEqual(d.morePages.prefix(1), [.journal], "starting, from a cached status: not yet")
+        XCTAssertEqual(d.morePages.prefix(1), [.sleep], "starting, from a cached status: not yet")
         d.phase = .ready
         XCTAssertEqual(d.morePages.prefix(2), [.family, .cycle])
         d.phase = .signIn
         XCTAssertNil(d.status, "what was loaded for them goes")
-        XCTAssertEqual(d.morePages.prefix(1), [.journal])
+        XCTAssertEqual(d.morePages.prefix(1), [.sleep])
 
         // Already signed out, another server's cached summary put in memory (the address changed): the server's answer
         // that nobody's signed in drops it too.
@@ -82,37 +82,31 @@ final class ShellTests: XCTestCase {
         XCTAssertNil(d.status)
     }
 
-    /// The tab bar and More are the web's phone layout: TAB_PAGES as tabs, then More holds mainNav()'s other pages in
-    /// its order, then MORE_EXTRA (MobileNav.tsx). Insights, which only the iPhone has, comes last.
+    /// The tab bar and More are the web's (nav.ts, Shell.tsx TabBar): TAB_PAGES as tabs, then More holds the rest of the
+    /// menu in its order, then what's yours. Insights, which only the iPhone has, comes last.
     func testTabsAndMoreFollowTheWebsNavigation() throws {
         let nav = try web("src/components/shell/nav.ts")
-        let mobile = try web("src/components/shell/MobileNav.tsx")
-        let navBlock = try XCTUnwrap(nav.range(of: "const NAV: NavItem[] = [").map { String(nav[$0.upperBound...].prefix { $0 != ";" }) })
-        let navPages = try matches(#"\{ page: '(\w+)'"#, in: navBlock).map { $0[0] }
-        let tabPages = try XCTUnwrap(try matches(#"^export const TAB_PAGES: Page\[\] = \[(.+)\];"#, in: nav).first?[0])
+        let pages = try matches(#"^  \{ page: '(\w+)'"#, in: nav).map { $0[0] }
+        let tabs = try XCTUnwrap(try matches(#"^export const TAB_PAGES: Page\[\] = \[(.+)\];"#, in: nav).first?[0])
             .components(separatedBy: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " '")) }
-        let extraBlock = try XCTUnwrap(mobile.range(of: "const MORE_EXTRA: NavItem[] = [").map { String(mobile[$0.upperBound...].prefix { $0 != ";" }) })
-        let extras = try matches(#"\{ page: '(\w+)'"#, in: extraBlock).map { $0[0] }
-        XCTAssertEqual(tabPages, ["home", "vitals", "body", "nutrition"])
-        XCTAssertEqual(AppTab.bar.dropLast().map { $0.title }, tabPages.map { AppPage(rawValue: $0)!.title })
+        XCTAssertEqual(tabs, ["home", "vitals", "body", "nutrition"])
+        XCTAssertEqual(AppTab.bar.dropLast().map { $0.title }, tabs.map { AppPage(rawValue: $0)!.title })
         XCTAssertEqual(AppTab.bar.last, .more)
-
-        // mainNav(): Family after Home, Cycle after Body.
-        let main = navPages.flatMap { $0 == "home" ? [$0, "family"] : $0 == "body" ? [$0, "cycle"] : [$0] }
-        let more = main.filter { !tabPages.contains($0) } + extras
+        let more = pages.filter { !tabs.contains($0) }
         XCTAssertEqual(AppPage.more(family: true, cycle: true).map(\.rawValue), more + ["insights"])
-        for page in AppPage.allCases where page != .insights && page != .day && page != .welcome {
+        let yours = ["profile", "integrations", "admin"]
+        for page in AppPage.allCases where page != .insights && page != .welcome {
             XCTAssertNotEqual(page.tab, .settings)
-            XCTAssertEqual(page.tab == .more, more.contains(page.rawValue) || page == .admin, "\(page) is on its own tab or under More")
+            XCTAssertEqual(page.tab == .more, (more + yours).contains(page.rawValue), "\(page) is on its own tab or under More")
         }
     }
 
-    /// Each page's title is the web's (PAGE_META in nav.ts).
+    /// Each page's title is the web's (PAGE_TITLE in nav.ts).
     func testTitlesAreTheWebs() throws {
         let nav = try web("src/components/shell/nav.ts")
-        let meta = Dictionary(try matches(#"^  (\w+): \{ title: '([^']+)' \},"#, in: nav).map { ($0[0], $0[1]) }) { a, _ in a }
+        let meta = Dictionary(try matches(#"^  (\w+): '([^']+)',"#, in: nav).map { ($0[0], $0[1]) }) { a, _ in a }
         XCTAssertFalse(meta.isEmpty)
-        for page in AppPage.allCases where page != .insights && page != .day {
+        for page in AppPage.allCases where page != .insights {
             XCTAssertEqual(page.title, meta[page.rawValue], page.rawValue)
         }
         XCTAssertEqual(meta["settings"], AppPage.profile.title)
@@ -185,7 +179,7 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(d.tab, .home)
 
         // A tab's own page: that tab, back at its top.
-        d.paths[.vitals] = [.day(nil)]
+        d.paths[.vitals] = [.sleep]
         d.open(.vitals)
         XCTAssertEqual(d.tab, .vitals)
         XCTAssertEqual(d.paths[.vitals], [])
@@ -201,11 +195,6 @@ final class ShellTests: XCTestCase {
         // A Family member over the board, so Back goes to the board.
         d.open(.familyMember("u2"))
         XCTAssertEqual(d.paths[.more], [.family, .familyMember("u2")])
-
-        // One day over Home.
-        d.open(.day("2026-10-20"))
-        XCTAssertEqual(d.tab, .home)
-        XCTAssertEqual(d.paths[.home], [.day("2026-10-20")])
         d.open(.home)
         XCTAssertEqual(d.paths[.home], [])
     }
@@ -413,7 +402,6 @@ final class ShellTests: XCTestCase {
         d.phase = .signIn
         d.tab = .settings
         XCTAssertEqual(d.paths[.more], [.profile])
-        XCTAssertEqual(d.morePages.filter { $0 == .profile }, [.profile])
     }
 
     // MARK: Over the app
@@ -512,44 +500,37 @@ final class ShellTests: XCTestCase {
         XCTAssertFalse(d.signOutOffered)
     }
 
-    // MARK: Account menu
+    // MARK: Yours
 
-    func testTheAccountMenuOffersAdminAndSignOutOnlyWithSignIn() throws {
+    /// Signing out and Admin only with sign-in: a server without it has only you, and nothing to sign out of.
+    func testMoreOffersAdminAndSignOutOnlyWithSignIn() async throws {
         let d = Dashboard()
-        d.authMode = "open"
         d.phase = .ready
-        d.apply(status: try status("{}", user: #"{"id":"owner","role":"admin"}"#))
-        // A server without sign-in: there's only you, and nothing to sign out of (the web's signedIn).
-        XCTAssertFalse(d.signOutOffered)
-        XCTAssertFalse(d.isAdmin)
-
-        d.authMode = "required"
-        XCTAssertTrue(d.signOutOffered)
-        XCTAssertTrue(d.isAdmin)
-        d.apply(status: try status("{}", user: #"{"id":"u2","role":"user"}"#))
-        XCTAssertFalse(d.isAdmin)
-        XCTAssertTrue(d.signOutOffered)
-
+        for (mode, user, admin, signOut) in [("open", "admin", false, false), ("required", "admin", true, true), ("required", "user", false, true)] {
+            d.authMode = mode
+            d.apply(status: try status("{}", user: #"{"id":"u1","role":"\#(user)"}"#))
+            XCTAssertEqual(d.isAdmin, admin)
+            XCTAssertEqual(d.signOutOffered, signOut)
+            try await HostedAccessibility.onScreen(MoreScreen().environment(d), height: 1600) { elements in
+                let rows = elements.compactMap(MadeUpCase.identifier).filter { $0.hasPrefix("more.") || $0 == "signOut" }
+                XCTAssertEqual(Array(rows.drop { $0 != "more.profile" }), ["more.profile", "more.integrations"] + (admin ? ["more.admin"] : []) + ["more.privacy"] + (signOut ? ["signOut"] : []), "\(mode) \(user)")
+            }
+        }
         d.phase = .signIn
         XCTAssertFalse(d.signOutOffered)
     }
 
-    /// Each of the menu's items opens what the web's does: Profile and Integrations under More, Privacy & data as the
-    /// server's page in the app. The shell runs it once the menu has gone, so a page asked for while it closes isn't lost.
-    func testTheAccountMenusItemsOpenTheirPages() {
+    /// Privacy opens as the server's own page, in the app.
+    func testPrivacyOpensTheServersPage() async throws {
         let saved = UserDefaults.standard.string(forKey: "serverURL")
         defer {
             if let saved { UserDefaults.standard.set(saved, forKey: "serverURL") } else { UserDefaults.standard.removeObject(forKey: "serverURL") }
         }
         Config.serverText = "health.example.test"
         let d = Dashboard()
-        d.accountMenuOpen = true
-        AccountMenuItem.profile.run(d)
-        XCTAssertEqual(d.tab, .more)
-        XCTAssertEqual(d.paths[.more], [.profile])
-        AccountMenuItem.integrations.run(d)
-        XCTAssertEqual(d.paths[.more], [.integrations])
-        AccountMenuItem.privacy.run(d)
+        try await HostedAccessibility.onScreen(MoreScreen().environment(d), height: 1600) { elements in
+            XCTAssertTrue(try XCTUnwrap(elements.first { MadeUpCase.identifier($0) == "more.privacy" }).accessibilityActivate())
+        }
         XCTAssertEqual(d.webPage?.url.absoluteString, "https://health.example.test/privacy.html")
     }
 
@@ -582,12 +563,12 @@ final class ShellTests: XCTestCase {
 
     // MARK: What doesn't outlive what it showed
 
-    /// Signed out or the server unreachable: every pushed page goes (a Family member's 30 days, a day), except Profile,
+    /// Signed out or the server unreachable: every pushed page goes (a Family member's 30 days), except Profile,
     /// which has the server address.
     func testPagesGoWhenTheDashboardCantBeShown() {
         let d = Dashboard()
         d.phase = .ready
-        d.paths = [.more: [.family, .familyMember("u2")], .home: [.day(nil)]]
+        d.paths = [.more: [.family, .familyMember("u2")], .home: [.insights]]
         d.phase = .signIn
         XCTAssertEqual(d.paths[.more], [])
         XCTAssertEqual(d.paths[.home], [])
@@ -657,7 +638,7 @@ final class ShellTests: XCTestCase {
         await d.start()
         XCTAssertEqual(d.paths[.more], [.insights], "the first connect keeps what's waiting")
 
-        d.paths = [.more: [.profile], .home: [.day(nil)]]
+        d.paths = [.more: [.profile], .home: [.insights]]
         Config.serverText = "http://127.0.0.1:7"
         await d.start()
         XCTAssertEqual(d.paths[.home], [])

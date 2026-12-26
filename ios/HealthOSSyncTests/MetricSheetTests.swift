@@ -160,34 +160,36 @@ final class MetricSheetTests: XCTestCase {
             parsed[parts[0]] = literal(Substring(parts[1]), constants: [:])
         }
         XCTAssertEqual(parsed, SheetWords.sources)
-        let ownEntry = try XCTUnwrap(literal(tsx[try XCTUnwrap(tsx.range(of: "const OWN_ENTRY = ")).upperBound...], constants: [:]))
-        XCTAssertEqual(ownEntry, SheetWords.ownEntry)
+        let night = try XCTUnwrap(literal(tsx[try XCTUnwrap(tsx.range(of: "const NIGHT = ")).upperBound...], constants: [:]))
         for (name, words) in [("const DAY_NOTE: Partial<Record<MetricKey, string>> = {", SheetWords.dayNotes),
                               ("const EMPTY: Partial<Record<MetricKey, string>> = {", SheetWords.empty)] {
             var found: [MetricKey: String] = [:]
             for (key, body) in entries(try block(name, in: tsx)) {
                 let value = body.drop { $0 != ":" }.dropFirst(2)
-                found[try XCTUnwrap(MetricKey(rawValue: key), key)] = value.hasPrefix("OWN_ENTRY") ? ownEntry : literal(value, constants: [:])
+                found[try XCTUnwrap(MetricKey(rawValue: key), key)] = value.hasPrefix("NIGHT") ? night : literal(value, constants: [:])
             }
             XCTAssertEqual(found, words, name)
         }
         let own = tsx[try XCTUnwrap(tsx.range(of: "const OWN_ENTRIES = new Set<MetricKey>([")).upperBound...].prefix { $0 != "]" }
         XCTAssertEqual(Set(own.components(separatedBy: "'").enumerated().filter { $0.offset % 2 == 1 }.compactMap { MetricKey(rawValue: $0.element) }), SheetWords.ownEntries)
-        // The sheet's sentences, as it writes them.
-        let charts = try web("src/charts/Charts.tsx")
-        for words in [SheetWords.neverTitle, SheetWords.neverText, SheetWords.manageConnections, SheetWords.noHours, SheetWords.nothingRecorded,
-                      SheetWords.loading, SheetWords.couldNotLoad, SheetWords.whatThisMeans, SheetWords.understandYour, SheetWords.byTheHourRunning,
-                      "'\(SheetWords.byTheHour)'", SheetWords.typicalNote, SheetWords.weekly, SheetWords.eachNight, SheetWords.eachDay,
-                      SheetWords.todaySoFar, SheetWords.latestReading, "SDNN, from Apple Watch", "RMSSD, measured during sleep",
-                      ", and added by you", "Week of ", "', weekly averages'", "Open {pageName(to)}", "Median", "Goal "] {
-            XCTAssertTrue(tsx.contains(words) || charts.contains(words), words)
+        XCTAssertTrue(tsx.contains("const NOW_AND_THEN = new Set<MetricKey>([...OWN_ENTRIES, 'vo2max']);"))
+        XCTAssertEqual(SheetWords.nowAndThen.subtracting(SheetWords.ownEntries), [.vo2max])
+        // The sheet's sentences, as the web writes them, are in the iPhone's files too.
+        let mine = try ["MetricSheetView", "MetricSheetChart", "MetricSheetModels", "MetricInfo"].map { try web("ios/HealthOSSync/MetricSheet/\($0).swift") }.joined()
+        for words in ["No measurement yet", SheetWords.neverText, "Add a measurement", "Connect a device", SheetWords.noHours, "Nothing recorded yet today.",
+                      "Nothing recorded on this day.", "these readings", "Measured as SDNN, by Apple Watch", "Measured as RMSSD, during sleep", ", and added by you",
+                      "Added by you", "So far today", "Usually ", " on average", " so far today", "The average of each week", "Every day of the year", "Each reading",
+                      "Each night", "Each day", "Your goal, ", "Week of", "Your usual", "a square for each day", "By the hour, added up", "By the hour",
+                      "Lowest to highest in the hour", "Your usual day", "This hour", "So far", "Usual by then", "Average bpm", "Lowest bpm", "Highest bpm", "Usual bpm", "Goal "] {
+            XCTAssertTrue(tsx.contains(words), "the web: \(words)")
+            XCTAssertTrue(mine.contains(words), "the iPhone: \(words)")
         }
         XCTAssertTrue(try web("src/lib.ts").contains(SheetWords.somethingWrong))
         // The figures the phone builds for a server without the sheet are labelled as the server labels them.
         let server = try web("server/metricsheet.ts")
         for words in ["'Lowest day'", "'Highest day'", "'Daily average'", "'Average a night'", "'Average'", "perDay: 'daily average'",
                       "days with data", "; today isn't counted until it's over", "'so far today'", "'So far today'", "'Whole day'",
-                      "'Latest hour'", "'Last hour with a reading'", "'Today'", "'That day'"] {
+                      "'Latest hour'", "'Last hour with a reading'", "'Today'", "'That day'", "no hourly readings"] {
             XCTAssertTrue(server.contains(words), words)
         }
         XCTAssertTrue(server.contains("error: 'Unknown metric'"), "an older server's 404 for a metric it has no sheet for")
@@ -311,10 +313,12 @@ final class MetricSheetTests: XCTestCase {
         var missing = false
         var failure: Error?
         var asked: [MetricRange] = []
+        var days: [String?] = []
         var whileAsked: ((MetricRange) -> Void)?
 
-        func answer(_ range: MetricRange) async throws -> MetricSheetData? {
+        func answer(_ range: MetricRange, _ day: String?) async throws -> MetricSheetData? {
             asked.append(range)
+            days.append(day)
             whileAsked?(range)
             if let failure { throw failure }
             return missing ? nil : sheets[range]
@@ -322,8 +326,8 @@ final class MetricSheetTests: XCTestCase {
     }
 
     private func load(_ model: MetricSheetModel, _ server: FakeServer, generation: Int = 1, phone: FakeServer? = nil) async {
-        await model.load(generation: generation, fromServer: { try await server.answer($0) }, onPhone: { range in
-            guard let sheet = try await phone?.answer(range) else { throw APIError.network("No phone sheet") }
+        await model.load(generation: generation, fromServer: { try await server.answer($0, $1) }, onPhone: { range, day in
+            guard let sheet = try await phone?.answer(range, day) else { throw APIError.network("No phone sheet") }
             return sheet
         })
     }
@@ -410,7 +414,7 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(phone.asked, [.month, .week])
     }
 
-    func testAFailureIsSaidUnlessAnotherRangeIsUp() async throws {
+    func testAFailureIsSaidRatherThanAnotherRangesNumbers() async throws {
         let server = FakeServer()
         server.failure = APIClient.error(status: 500, message: "Something went wrong", path: "/metric/hrv")
         let model = MetricSheetModel(key: .hrv, range: nil)
@@ -418,19 +422,38 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertNil(model.shown)
         XCTAssertEqual(model.error, "Something went wrong")
         XCTAssertFalse(model.loading)
-        // With the month up, a failed week leaves the month on screen, as the web's does.
+        // With the month up, a failed week says so: the month's numbers would stand under "Week".
         server.failure = nil
         server.sheets[.month] = try fixture("metric-hrv-month")
         await load(model, server)
         model.pick(.week)
         server.failure = APIError.network("Can't reach localhost.")
         await load(model, server)
-        XCTAssertEqual(model.shown?.range, .month)
+        XCTAssertNil(model.shown)
+        XCTAssertEqual(model.error, "Can't reach localhost.")
         // A load cut short (the sheet closed, the range changed) isn't a failure.
         server.failure = CancellationError()
         model.pick(.year)
         await load(model, server)
         XCTAssertNil(model.error)
+    }
+
+    /// The hours go a day at a time; the longer ranges still end on the page's day.
+    func testTheHoursOfAnotherDay() async throws {
+        let server = FakeServer()
+        server.sheets[.day] = sheet(.steps, range: .day, ranges: [.day, .week], value: 4000, to: "2026-10-22")
+        server.sheets[.week] = sheet(.steps, range: .week, ranges: [.day, .week], value: 4000, to: "2026-10-22")
+        let model = MetricSheetModel(key: .steps, range: .day, date: "2026-10-22")
+        await load(model, server)
+        XCTAssertNotNil(model.shown)
+        model.day = "2026-10-21"
+        server.failure = APIError.network("Can't reach localhost.")
+        await load(model, server)
+        XCTAssertNil(model.shown, "the 22nd's numbers never stand under the 21st")
+        server.failure = nil
+        model.pick(.week)
+        await load(model, server)
+        XCTAssertEqual(server.days, ["2026-10-22", "2026-10-21", "2026-10-22"])
     }
 
     func testAnAnswerForARangeThePersonLeftIsDropped() async throws {
@@ -445,150 +468,136 @@ final class MetricSheetTests: XCTestCase {
 
     // MARK: - Words and numbers
 
-    func testTheSourceLine() {
+    func testWhereItCameFrom() {
         var s = sheet(.weight, range: .month, value: 70)
-        s.from = "2026-09-23"
         s.sources = ["apple", "manual"]
-        XCTAssertEqual(s.sourceLine, "From Apple Health, and added by you · each day is that day's last weigh-in · Sep 23 – Oct 22, 2026")
+        XCTAssertEqual(s.sourceText, "From Apple Health, and added by you. Each day is that day's last weigh-in.")
         s.sources = ["manual"]
-        XCTAssertTrue(s.sourceLine.hasPrefix("Added by you · "))
-        s.sources = ["apple", "whoop"]
-        XCTAssertTrue(s.sourceLine.hasPrefix("From Apple Health and WHOOP · "))
-        s.sources = ["oura"]
-        XCTAssertTrue(s.sourceLine.hasPrefix("From oura · "), "a device the sheet doesn't know is named as sent")
-        // A year across two calendar years names both; a Day is its one day.
-        var year = sheet(.restingHr, range: .year, value: 52)
-        year.from = "2025-10-23"
-        year.sources = []
-        XCTAssertEqual(year.sourceLine, "Oct 23, 2025 – Oct 22, 2026")
-        var day = sheet(.steps, range: .day, value: 4000)
-        day.from = "2026-10-26"
-        day.to = "2026-10-26"
-        XCTAssertEqual(day.sourceLine, "Mon, Oct 26, 2026")
+        XCTAssertEqual(s.sourceText, "Added by you. Each day is that day's last weigh-in.")
+        var steps = sheet(.steps, range: .week, value: 4000)
+        steps.sources = ["apple", "whoop"]
+        steps.headline.note = "6 of 6 days with data; today isn't counted until it's over"
+        XCTAssertEqual(steps.sourceText, "From Apple Health and WHOOP. 6 of 6 days with data. Today isn't counted until it's over.")
+        steps.sources = ["oura"]
+        XCTAssertTrue(steps.sourceText.hasPrefix("From oura. "), "a device the sheet doesn't know is named as sent")
+        // A day's own note stands beside its number instead.
+        var day = steps
+        day.range = .day
+        XCTAssertEqual(day.sourceText, "From oura.")
         // HRV says how it was measured.
         var hrv = sheet(.hrv, range: .month, value: 52)
         hrv.metric = "hrv_sdnn"
-        XCTAssertEqual(hrv.sourceLine, "SDNN, from Apple Watch · Thu, Oct 22, 2026")
+        XCTAssertEqual(hrv.sourceText, "Measured as SDNN, by Apple Watch.")
         hrv.metric = "hrv_rmssd"
-        XCTAssertEqual(hrv.sourceLine, "RMSSD, measured during sleep · Thu, Oct 22, 2026")
-        // Nothing to say about a window with no days, rather than a crash.
+        XCTAssertEqual(hrv.sourceText, "Measured as RMSSD, during sleep.")
+        // A window with no days, rather than a crash.
         var bad = sheet(range: .month)
         bad.to = ""
-        XCTAssertEqual(bad.sourceLine, "each day is that day's last weigh-in")
         XCTAssertTrue(bad.stillEmpty(from: .month))
     }
 
     func testWhatAnEmptyWindowSays() {
         XCTAssertEqual(sheet(.weight, range: .month).emptyMessage, "Nothing in the last 30 days. Year shows the last 12 months.")
-        XCTAssertEqual(sheet(.weight, range: .year).emptyMessage, SheetWords.ownEntry)
+        XCTAssertEqual(sheet(.weight, range: .year).emptyMessage, "Add a measurement on Body, or connect a smart scale through Apple Health.")
         XCTAssertEqual(sheet(.recovery, range: .year).emptyMessage, "Recovery comes from WHOOP.")
-        XCTAssertEqual(sheet(.restingHr, range: .year).emptyMessage, "Nothing recorded in this range.")
         XCTAssertEqual(sheet(.steps, range: .day, ranges: [.day, .week, .month, .year]).emptyMessage, SheetWords.noHours)
+        // The hours came, with nothing in them.
+        var steps = sheet(.steps, range: .day)
+        steps.day = DayData(date: steps.to, today: steps.to, asOf: 0, metrics: ["steps": DaySeries(hours: [], typical: [])])
+        steps.today = steps.to
+        XCTAssertEqual(steps.emptyMessage, "Nothing recorded yet today.")
+        steps.today = "2026-10-26"
+        XCTAssertEqual(steps.emptyMessage, "Nothing recorded on this day.")
     }
 
-    func testTheCardsPageIsNamed() {
-        XCTAssertEqual(SheetPage.name(.vitals), "Vitals")
-        XCTAssertEqual(SheetPage.name(.home), "Home")
-        XCTAssertEqual(SheetPage.name(AppRoute(.body, query: ["tab": "recovery"])), "Recovery on Body")
-        XCTAssertEqual(SheetPage.name(AppRoute(.sleep, query: ["tab": "trends"])), "Trends on Sleep")
-        XCTAssertEqual(SheetPage.name(AppRoute(.body, query: ["tab": "recovery"]), over: .home), "Recovery on Body", "only Activity has two addresses")
-    }
-
-    /// Body's Activity tab has two addresses on the web, named apart: Home's cards link #/activity, "Open Activity", and
-    /// Body's own card #/body?tab=activity, "Open Activity on Body". Both are `.activity` here, told apart by the page under the sheet.
-    func testActivityIsNamedAsTheWebsCardsLinkIt() throws {
-        let home = try web("src/pages/Home.tsx"), body = try web("src/pages/Body.tsx")
-        for card in ["title=\"Strain\" to={href('activity')} metric=\"strain\"", "metric={strain ? 'strain' : 'active_energy'}",
-                     "title=\"Activity\" to={href('activity')} metric=\"steps\""] {
-            XCTAssertTrue(home.contains(card), card)
+    func testValuesAreWrittenAsEveryPageWritesThem() {
+        let written = { (key: MetricKey, unit: String, v: Double) in
+            key.writing(MetricSheetData(key: key, unit: unit, range: .month, headline: MetricFigure(label: "Average", value: v, unit: unit))).format(v)
         }
-        XCTAssertTrue(home.contains("title={strain ? 'Strain' : 'Active energy'} to={href('activity')}"))
-        XCTAssertTrue(body.contains("metric=\"steps\" title=\"activity level\" date={s.date} section=\"Body\" to={bodyHref('activity')}"))
-        XCTAssertTrue(try web("src/components/MetricSheet.tsx").contains("return tab ? `${tab[0].toUpperCase()}${tab.slice(1)} on ${page}` : page;"))
-
-        XCTAssertEqual(SheetPage.name(.activity, over: .home), "Activity", "Home's cards: #/activity")
-        XCTAssertEqual(SheetPage.name(.activity, over: .body), "Activity on Body", "Body's card: #/body?tab=activity")
-        XCTAssertEqual(SheetPage.name(.activity, over: AppRoute(.body, query: ["tab": "activity"])), "Activity on Body")
-        XCTAssertEqual(SheetPage.name(.activity), "Activity on Body", "under no page")
-        // The same-page check names the page under the sheet over itself: Body's Activity tab hides Body's card's link.
-        let under = AppRoute.activity
-        XCTAssertEqual(SheetPage.name(under, over: under), SheetPage.name(.activity, over: under))
-        XCTAssertNotEqual(SheetPage.name(.home, over: .home), SheetPage.name(.activity, over: .home))
+        XCTAssertEqual(written(.restingHr, "bpm", 54.4), "54 bpm")
+        XCTAssertEqual(written(.steps, "steps", 8400), "8,400", "the name says steps")
+        XCTAssertEqual(written(.sleepHours, "h", 7.42), "7h 25m")
+        XCTAssertEqual(written(.weight, "lb", 154.33), "154.3 lb", "the sheet's own unit, not turned again")
+        XCTAssertEqual(written(.sleepEfficiency, "%", 91.6), "92%")
+        XCTAssertEqual(MetricKey.hrv.name, "Heart rate variability")
     }
 
-    func testThePageUnderTheSheet() {
-        let d = Dashboard()
-        XCTAssertEqual(d.pageOnScreen, .home)
-        d.open(AppRoute(.body, query: ["tab": "recovery"]))
-        XCTAssertEqual(d.pageOnScreen.map { SheetPage.name($0) }, "Recovery on Body")
-        d.open(.sleep)
-        XCTAssertEqual(d.pageOnScreen, .sleep, "pushed under More")
-        d.paths[.more] = []
-        XCTAssertNil(d.pageOnScreen, "More's own list is no page")
+    // MARK: - The figures and the tables
+
+    private func figures(_ s: MetricSheetData, last: Point? = nil) -> [Stats.Item] {
+        SheetFigures(sheet: s, writing: s.key.writing(s), last: last).items
     }
 
-    func testValuesAreWrittenAsTheCardsWriteThem() {
-        XCTAssertEqual(SheetFormat(key: .restingHr, unit: "bpm", digits: 0).value(54.4), "54 bpm")
-        XCTAssertEqual(SheetFormat(key: .spo2, unit: "%", digits: 1).value(96.54), "96.5%")
-        XCTAssertEqual(SheetFormat(key: .strain, unit: "", digits: 1).value(12.36), "12.4")
-        XCTAssertEqual(SheetFormat(key: .steps, unit: "steps", digits: 0).value(8400), "8,400 steps")
-        XCTAssertEqual(SheetFormat(key: .sleepHours, unit: "h", digits: 1).value(7.42), "7h 25m")
-        XCTAssertEqual(SheetFormat.hoursMinutes(59.6 / 60), "1h 00m", "rounded to the minute first")
-        XCTAssertEqual(SheetFormat.hoursMinutes(0.75), "45m")
-        XCTAssertEqual(SheetFormat(key: .weight, unit: "lb", digits: 1).value(154.33), "154.3 lb", "the sheet's own unit")
-        // The big number: its unit set apart, none for sleep, a dash for nothing.
-        let weight = SheetFormat(key: .weight, unit: "kg", digits: 1)
-        XCTAssertEqual(weight.big(MetricFigure(label: "Average", value: 70.04, unit: "kg")).value, "70.0")
-        XCTAssertEqual(weight.big(MetricFigure(label: "Average", value: 70.04, unit: "kg")).unit, "kg")
-        XCTAssertEqual(SheetFormat(key: .recovery, unit: "%", digits: 0).big(MetricFigure(label: "Average", value: 55, unit: "%")).unit, "%")
-        XCTAssertNil(SheetFormat(key: .sleepHours, unit: "h", digits: 1).big(MetricFigure(label: "Average a night", value: 7, unit: "h")).unit)
-        XCTAssertEqual(weight.big(MetricFigure(label: "Average", value: nil, unit: "kg")).value, "—")
-        // A tile in another unit is written in its own ("5 hours").
-        let energy = SheetFormat(key: .activeEnergy, unit: "kcal", digits: 0)
-        XCTAssertEqual(energy.tile(MetricFigure(label: "Hours with activity", value: 5, unit: "hours")), "5 hours")
-        XCTAssertEqual(energy.tile(MetricFigure(label: "Busiest hour", value: 120, unit: "kcal")), "120 kcal")
-        XCTAssertEqual(energy.tile(MetricFigure(label: "Typical by now", value: nil, unit: "kcal")), "—")
+    func testTheLatestComesFirstAgainstTheUsual() throws {
+        let month = try fixture("metric-hrv-month")
+        let items = figures(month, last: Point(date: "2026-10-26", value: 77.47, low: 60, high: 72))
+        XCTAssertEqual(items.map(\.name), ["Latest", "Average", "Lowest", "Highest"])
+        XCTAssertEqual([items[0].value, items[0].unit], ["77", "ms"])
+        XCTAssertEqual(items[0].note, "Today\nUsually 60 to 72 ms")
+        XCTAssertEqual(items[0].at?.isAbove, true)
+        XCTAssertEqual(items[1].note, "66 ms in the 30 days before")
+        XCTAssertEqual(items[2].note, Fmt.day("2026-09-30", "MMMd"))
+        XCTAssertNil(items[1].at, "an average is never held against a usual")
+        XCTAssertEqual(figures(month, last: Point(date: "2026-10-26", value: 77)).first?.note, "Today\nNo usual yet")
+        // Today's total is still growing: said, and not compared.
+        let week = figures(try fixture("metric-steps-week"))
+        XCTAssertEqual(week[0].note, "So far today")
+        XCTAssertNil(week[0].at)
     }
 
-    func testAxisLabelsTakeTheirStepsDecimals() {
-        XCTAssertEqual(SheetFormat.stepDigits(0.5), 1)
-        XCTAssertEqual(SheetFormat.stepDigits(0.25), 2)
-        XCTAssertEqual(SheetFormat.stepDigits(5), 0)
-        XCTAssertEqual(SheetFormat.stepDigits(nil), 0)
-        let spo2 = SheetFormat(key: .spo2, unit: "%", digits: 1)
-        XCTAssertEqual(spo2.tick(96.5, step: 0.5), "96.5")
-        XCTAssertEqual(spo2.tick(97, step: 0.5), "97.0")
-        XCTAssertEqual(spo2.tick(96.25, step: 0.25), "96.25")
-        XCTAssertEqual(spo2.tick(96, step: 1), "96.0", "a metric with decimals keeps one under 100")
-        XCTAssertEqual(SheetFormat(key: .weight, unit: "lb", digits: 1).tick(150, step: 5), "150")
-        XCTAssertEqual(SheetFormat(key: .restingHr, unit: "bpm", digits: 0).tick(55, step: 5), "55")
-        XCTAssertEqual(SheetFormat(key: .steps, unit: "steps", digits: 0).tick(12_500, step: 2500), "12.5K")
-        XCTAssertEqual(SheetFormat(key: .sleepHours, unit: "h", digits: 1).tick(8, step: 1), "8h")
-        XCTAssertEqual(SheetFormat(key: .sleepHours, unit: "h", digits: 1).tick(7.5, step: 0.5), "7.5h", "never 8h twice")
-        // A half rounds away from zero, as the server's sentence does.
-        XCTAssertEqual(SheetFormat(key: .hrv, unit: "ms", digits: 0).value(68.5), "69 ms")
-        XCTAssertEqual(SheetFormat(key: .spo2, unit: "%", digits: 1).value(96.25), "96.3%")
-        // niceTicks, as src/charts/core.tsx draws them.
-        XCTAssertEqual(SheetMath.niceTicks(0, 10_000), [0, 2500, 5000, 7500, 10_000])
-        XCTAssertEqual(SheetMath.niceTicks(48, 61), [45, 50, 55, 60, 65])
-        XCTAssertEqual(SheetMath.niceTicks(96.1, 97.9), [96, 96.5, 97, 97.5, 98])
-        XCTAssertEqual(SheetMath.niceTicks(5, 5), [4, 4.5, 5, 5.5, 6])
-        XCTAssertEqual(SheetMath.niceTicks(.nan, 1), [])
-        XCTAssertEqual(SheetMath.median([3, 1, 2]), 2)
-        XCTAssertEqual(SheetMath.median([4, 1, 2, 3]), 2.5)
-        XCTAssertNil(SheetMath.median([]))
+    func testReadingsThatAreAllTheSameAreSaidOnce() {
+        var s = sheet(.weight, range: .month, value: 70)
+        s.tiles = ["Lowest", "Highest", "Latest"].map { MetricFigure(label: $0, value: 70.01, unit: "kg", date: "2026-10-20") }
+        s.change = MetricChange(previous: 71, against: "the 30 days before")
+        XCTAssertEqual(figures(s).map(\.name), ["Latest"])
+        XCTAssertEqual(figures(s)[0].note, "\(Fmt.day("2026-10-20", "MMMd"))\n71.0 kg on average in the 30 days before")
+        // Never measured then: nothing instead of a dash.
+        s.tiles[0].value = nil
+        XCTAssertEqual(figures(s).map(\.name), ["Latest", "Average", "Highest"])
     }
 
-    func testTheDatesUnderTheChart() {
-        let month = (0..<30).map { Day.add("2026-09-23", $0) }
-        let labels = SheetMath.xLabels(month, width: 366)
-        XCTAssertEqual(labels.map(\.index), [0, 10, 19, 29], "one per 90 points of width, spread by index")
-        XCTAssertEqual(labels.first?.text, "Sep 23")
-        XCTAssertEqual(SheetMath.xLabels(month, width: 0).map(\.index), [0, 29], "two at the least")
-        let year = (0..<53).map { Day.add("2025-10-27", 7 * $0) }
-        XCTAssertEqual(SheetMath.xLabels(year, width: 600).first?.text, "Oct 25", "a year by month and year")
-        XCTAssertEqual(SheetMath.runs([Point(date: "2026-10-01", value: 1), Point(date: "2026-10-04", value: 1), Point(date: "2026-10-08", value: 1)], gapDays: 3),
-                       [0, 0, 1], "more than three days apart breaks the line")
+    func testADaysFiguresSayUsualNotTypical() throws {
+        let heart = figures(try fixture("metric-heart-rate-day"))
+        XCTAssertEqual(heart.map(\.name), ["Latest hour", "Lowest", "Highest", "Usual then"])
+        XCTAssertEqual(heart.map(\.note), ["Average since 2 AM", "So far today", "So far today", "Over the last 30 days"])
+        // Another unit's figure is a plain number: the label says what of.
+        var energy = sheet(.activeEnergy, range: .day, value: 400)
+        energy.unit = "kcal"
+        energy.tiles = [MetricFigure(label: "Hours with activity", value: 5, unit: "hours")]
+        XCTAssertEqual(figures(energy).last?.unit, "")
+    }
+
+    func testTheDaysTables() throws {
+        let month = try fixture("metric-hrv-month")
+        let table = SheetDays(sheet: month, writing: month.key.writing(month), daily: [Point(date: "2026-10-25", value: 80, low: 60, high: 72), Point(date: "2026-10-26", value: 70, low: 60, high: 72)])
+        XCTAssertEqual(table.title, "Each day")
+        XCTAssertEqual(table.table.columns, ["Day", "Heart rate variability", "Your usual"])
+        XCTAssertEqual(table.table.rows.map { Array($0.dropFirst()) }, [["80 ms, well above", "60 to 72 ms"], ["70 ms", "60 to 72 ms"]])
+        // Today's unfinished total is held against nothing.
+        let week = try fixture("metric-steps-week")
+        let days = SheetDays(sheet: week, writing: week.key.writing(week), daily: nil).table
+        XCTAssertEqual(days.columns, ["Day", "Steps"])
+        XCTAssertEqual(days.rows.last?[1], "0 so far today")
+        // A year is a calendar of its days, or a line of weekly averages without them.
+        let year = try fixture("metric-sleep-year")
+        let weeks = SheetDays(sheet: year, writing: year.key.writing(year), daily: nil)
+        XCTAssertEqual([weeks.title, weeks.table.columns[0]], ["The average of each week", "Week of"])
+        XCTAssertEqual(SheetDays(sheet: year, writing: year.key.writing(year), daily: [Point(date: "2026-10-26", value: 7)]).title, "Every day of the year")
+        XCTAssertEqual(SheetDays(sheet: sheet(.weight, range: .month), writing: MetricKey.weight.writing(sheet(.weight, range: .month)), daily: nil).title, "Each reading")
+    }
+
+    func testTheHoursTables() throws {
+        let heart = try hoursTable(try fixture("metric-heart-rate-day"))
+        XCTAssertEqual(heart.columns, ["Hour", "Average bpm", "Lowest bpm", "Highest bpm", "Usual bpm"])
+        let steps = try hoursTable(stepsDay())
+        XCTAssertEqual(steps.columns, ["Hour", "This hour", "So far", "Usual by then"])
+        XCTAssertEqual(steps.rows.count, 7, "up to the hour it is")
+        XCTAssertEqual(steps.rows.last, [DayMath.hourSpan(6), "1,260", "1,680", "1,850"])
+    }
+
+    private func hoursTable(_ s: MetricSheetData) throws -> ChartTable {
+        let day = try XCTUnwrap(s.day)
+        return SheetHours(sheet: s, day: day, series: try XCTUnwrap(day.metrics[s.key.rawValue]), writing: s.key.writing(s)).table
     }
 
     // MARK: - Decoding
@@ -602,12 +611,11 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(s.points.count, 30)
         XCTAssertEqual(s.metric, "hrv_rmssd")
         XCTAssertEqual(s.everMeasured, true)
-        XCTAssertEqual(s.status?.position, "at_or_above")
         XCTAssertEqual(s.tiles.map(\.label), ["Lowest", "Highest", "Latest"])
         XCTAssertNotNil(s.headline.value)
-        XCTAssertNotNil(s.narrative)
+        XCTAssertEqual(s.change?.against, "the 30 days before")
         XCTAssertNotNil(s.latest)
-        XCTAssertEqual(s.sourceLine, "From Demo data · RMSSD, measured during sleep · Sep 27 – Oct 26, 2026")
+        XCTAssertEqual(s.sourceText, "From demo data. Measured as RMSSD, during sleep. 30 of 30 days with data.")
         XCTAssertNil(s.widerRange)
         XCTAssertTrue(s.shows(asked: .month, picked: false))
     }
@@ -620,7 +628,6 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(s.tiles.last?.note, "so far today")
         XCTAssertEqual(s.goal, 10_000)
         XCTAssertEqual(s.headline.label, "Daily average")
-        XCTAssertEqual(s.status?.position, "band")
     }
 
     func testAYearIsWeeklyAverages() throws {
@@ -659,14 +666,14 @@ final class MetricSheetTests: XCTestCase {
         {"key":"weight","label":"Weight","unit":"lb","digits":1,"range":"month","ranges":["week","month","year","decade"],
          "from":"2026-09-23","to":"2026-10-22","today":"2026-10-22","points":[{"date":"2026-10-01","value":154.2},{"date":"bad","value":1},{"value":3}],
          "headline":{"label":"Average","value":154.2,"unit":"lb","note":"1 of 30 days with data"},
-         "tiles":[{"label":"Lowest","value":154.2,"unit":"lb","date":"2026-10-01"},"junk"],"status":"high","narrative":"Your weight averaged 154.2 lb over the last 30 days."}
+         "tiles":[{"label":"Lowest","value":154.2,"unit":"lb","date":"2026-10-01"},"junk"],"change":"more","narrative":"Your weight averaged 154.2 lb over the last 30 days."}
         """)
         XCTAssertNil(s.everMeasured)
         XCTAssertFalse(s.neverMeasured)
         XCTAssertEqual(s.ranges, [.week, .month, .year], "a range it doesn't know is dropped")
         XCTAssertEqual(s.points, [Point(date: "2026-10-01", value: 154.2)])
         XCTAssertEqual(s.tiles.count, 1)
-        XCTAssertNil(s.status)
+        XCTAssertNil(s.change)
         XCTAssertFalse(s.partialToday)
         XCTAssertNil(s.latest)
         XCTAssertEqual(s.unit, "lb", "the server's unit, in the person's units")
@@ -676,7 +683,7 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(least.ranges, MetricKey.steps.info.ranges)
         XCTAssertEqual(least.unit, "steps")
         XCTAssertTrue(least.nothingToShow)
-        XCTAssertEqual(least.sourceLine, "")
+        XCTAssertEqual(least.sourceText, "")
         // Not a sheet: an unknown metric or range is refused, never shown as another.
         XCTAssertThrowsError(try decode(#"{"key":"secret","range":"week","headline":{"label":"x"}}"#))
         XCTAssertThrowsError(try decode(#"{"key":"steps","range":"decade","headline":{"label":"x"}}"#))
@@ -691,7 +698,7 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertTrue(MetricSheetFallback.unknownMetric(APIClient.error(status: 404, message: "Unknown metric", path: "/metric/sleep_efficiency")))
         XCTAssertFalse(MetricSheetFallback.unknownMetric(APIClient.error(status: 400, message: "range must be day, week, month or year", path: "/metric/hrv")))
         XCTAssertFalse(MetricSheetFallback.unknownMetric(APIClient.error(status: 500, message: "Something went wrong", path: "/metric/hrv")))
-        // Errors read as the web reads them after "Couldn't load this: ".
+        // Errors read as the web reads them after "Couldn't load these readings."
         XCTAssertEqual(MetricSheetModel.message(APIClient.error(status: 500, message: "Something went wrong", path: "/metric/hrv")), "Something went wrong")
         XCTAssertEqual(MetricSheetModel.message(APIClient.error(status: 502, message: nil, path: "/metric/hrv")), SheetWords.somethingWrong)
         XCTAssertEqual(MetricSheetModel.message(APIError.network("Can't reach localhost.")), "Can't reach localhost.")
@@ -712,8 +719,7 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(s.tiles.map(\.value), [6500, 9000, 9500])
         XCTAssertEqual(s.tiles.last?.note, "so far today")
         XCTAssertEqual(s.goal, 10_000)
-        XCTAssertNil(s.narrative, "the server's sentence isn't guessed")
-        XCTAssertNil(s.status)
+        XCTAssertNil(s.change, "the window before isn't guessed")
         XCTAssertNil(s.everMeasured)
         // Weight in pounds, its own words for a day's value, and ties keep the first day.
         let weight = [Point(date: "2026-10-01", value: 70), Point(date: "2026-10-10", value: 70), Point(date: "2026-10-20", value: 71)]
@@ -724,7 +730,6 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(w.tiles[0].value!, 70 / 0.45359237, accuracy: 1e-9)
         XCTAssertFalse(w.partialToday)
         XCTAssertEqual(w.headline.note, "3 of 30 days with data")
-        XCTAssertTrue(w.sourceLine.hasSuffix("Sep 23 – Oct 22, 2026"))
         // Glucose's figures say what a day is.
         let g = MetricSheetFallback.windowSheet(.glucose, range: .week, metric: "glucose", points: [], to: "2026-10-26", today: "2026-10-26",
                                                 units: .metric, goal: nil)
@@ -750,6 +755,14 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(s.headline.value, 1400)
         XCTAssertEqual(s.day?.metrics.keys.sorted(), ["steps"], "only its own metric")
         XCTAssertFalse(s.nothingToShow)
+        // The day's own count stands when it's ahead of the hours, which are then only part of the day.
+        let ahead = DayData(date: "2026-10-25", today: "2026-10-26", asOf: 9, metrics: ["steps": DaySeries(hours: hours, typical: [], total: DaySeries.Total(value: 9000, source: "whoop"))])
+        let whole = MetricSheetFallback.daySheet(.steps, day: ahead, date: "2026-10-25", today: "2026-10-26", goal: nil)
+        XCTAssertEqual(whole.headline.label, "Whole day")
+        XCTAssertEqual(whole.headline.value, 9000)
+        let heart = MetricSheetFallback.daySheet(.heartRate, day: day, date: "2026-10-26", today: "2026-10-26", goal: nil)
+        XCTAssertEqual(heart.headline.label, "Latest hour")
+        XCTAssertEqual(heart.headline.note, "\(DayMath.hourSpan(9)) average")
         let none = MetricSheetFallback.daySheet(.activeEnergy, day: day, date: "2026-10-26", today: "2026-10-26", goal: nil)
         XCTAssertTrue(none.nothingToShow)
         XCTAssertEqual(none.emptyMessage, SheetWords.noHours)
@@ -758,73 +771,7 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertEqual(older.emptyMessage, SheetWords.noHours)
     }
 
-    // MARK: - Pressing and reading it, at every text size
-
-    /// The sheet's content width on a 402-point phone (18 points of margin each side).
-    private let sheetWidth: CGFloat = 366
-
-    /// A view's size at a text size, offered `width` across.
-    private func measure(_ view: some View, _ type: DynamicTypeSize, width: CGFloat? = nil) -> CGSize {
-        let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, type)))
-        return host.sizeThatFits(in: CGSize(width: width ?? sheetWidth, height: .greatestFiniteMagnitude))
-    }
-
-    /// SwiftUI only builds its accessibility elements while the simulator's accessibility automation is on, and that is a
-    /// setting of the simulator, left on or off by whatever drove its UI last. So a test that reads them turns it on for
-    /// itself, through the simulator's own libAccessibility, and puts back what it found when it's done.
-    private func withAccessibilityAutomation(_ body: () async throws -> Void) async throws {
-        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-        guard let lib = dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LOCAL) ?? dlopen("/usr/lib/libAccessibility.dylib", RTLD_LOCAL),
-              let get = dlsym(lib, "_AXSAutomationEnabled"), let set = dlsym(lib, "_AXSSetAutomationEnabled") else {
-            XCTFail("the simulator's libAccessibility can't be loaded, so what VoiceOver reaches can't be read")
-            return
-        }
-        let enabled = unsafeBitCast(get, to: (@convention(c) () -> Int32).self)
-        let setEnabled = unsafeBitCast(set, to: (@convention(c) (Int32) -> Void).self)
-        let before = enabled()
-        setEnabled(1)
-        defer { setEnabled(before) }
-        try await body()
-    }
-
-    /// Shows a view in a window, as on screen, and hands back its accessibility elements (what VoiceOver reaches), in order.
-    private func onScreen(_ view: some View, run: ([NSObject]) async throws -> Void) async throws {
-        try await withAccessibilityAutomation {
-            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-            let host = UIHostingController(rootView: view)
-            let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-            window.rootViewController = host
-            window.makeKeyAndVisible()
-            defer { window.isHidden = true }
-            func walk(_ o: NSObject, into out: inout [NSObject]) {
-                if o.isAccessibilityElement { out.append(o) }
-                let n = o.accessibilityElementCount()
-                if n != NSNotFound, n > 0 {
-                    for i in 0..<n { if let e = o.accessibilityElement(at: i) as? NSObject { walk(e, into: &out) } }
-                }
-                for sub in (o as? UIView)?.subviews ?? [] { walk(sub, into: &out) }
-            }
-            // Wait for the elements to be built and to settle (the same number twice running), up to three seconds,
-            // rather than for a fixed time.
-            var elements: [NSObject] = [], last = -1
-            for _ in 0..<60 {
-                try await Task.sleep(for: .milliseconds(50))
-                elements = []
-                walk(host.view, into: &elements)
-                if !elements.isEmpty, elements.count == last { break }
-                last = elements.count
-            }
-            try await run(elements)
-        }
-    }
-
-    /// The Day's table from a sheet's hours, as the sheet draws it.
-    private func dayTable(_ sheet: MetricSheetData) throws -> SheetTable {
-        let day = try XCTUnwrap(sheet.day), series = try XCTUnwrap(day.metrics[sheet.key.rawValue]), hour = try XCTUnwrap(sheet.key.hourMetric)
-        return SheetChart.dayTable(series: series, reading: DayReading(metric: hour, series: series, data: day), running: hour.kind == .running,
-                                   format: SheetFormat(sheet))
-    }
+    // MARK: - Pressing it
 
     /// Made-up steps by the hour until 6 AM, with a typical day, so the running table has every column filled.
     private func stepsDay() -> MetricSheetData {
@@ -834,18 +781,15 @@ final class MetricSheetTests: XCTestCase {
         return MetricSheetFallback.daySheet(.steps, day: day, date: "2026-10-26", today: "2026-10-26", goal: 10_000)
     }
 
-    /// The web's onClick is `setPicked(true); setRange(r)` for every range button, the one already chosen too: pressing the
-    /// range the sheet moved to by itself keeps it, drops "Nothing in the last 30 days, so…" and stops it moving again.
+    /// Every range press is a pick, the one already chosen too: pressing the range the sheet moved to by itself keeps it,
+    /// drops "Nothing in the last 30 days, so…" and stops it moving again.
     func testPressingTheChosenRangeIsAPick() async throws {
-        XCTAssertTrue(try web("src/components/MetricSheet.tsx").contains("""
-                        onClick={() => {
-                          setPicked(true);
-                          setRange(r);
-                        }}
-        """), "the web's range button picks whatever it is")
+        XCTAssertTrue(try web("src/components/MetricSheet.tsx").contains("setPicked(true);\n                setRange(r);"), "the web's range button picks whatever it is")
 
         var picked: [MetricRange] = []
-        try await onScreen(SheetRangeButtons(ranges: [.week, .month, .year], range: .year, pick: { picked.append($0) })) { elements in
+        let shown = try fixture("metric-sleep-year")
+        let content = MetricSheetContent(key: .sleepHours, range: .year, day: .constant(nil), sheet: shown, shown: shown, pick: { picked.append($0) })
+        try await HostedAccessibility.onScreen(ScrollView { VStack { content } }.environment(Dashboard())) { elements in
             let year = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Year" })
             XCTAssertTrue(year.accessibilityTraits.contains(.selected))
             XCTAssertTrue(year.accessibilityActivate())
@@ -867,116 +811,5 @@ final class MetricSheetTests: XCTestCase {
         XCTAssertNil(r.note(shown: year), "the note goes")
         r.heard(sheet(.vo2max, range: .year), current: true)
         XCTAssertEqual(r.range, .year, "and the sheet doesn't move on its own again")
-    }
-
-#if PORT_TODO // checks a screen as it was before the redesign
-    /// Never measured, "Manage connections" is the one thing to press, so it grows with the text at every size: one line
-    /// up to xxxLarge, and at the accessibility sizes its words wrap inside the sheet rather than stopping at xxxLarge's size.
-    func testManageConnectionsGrowsWithTheText() {
-        let button = ManageConnectionsButton(action: {})
-        let sizes: [DynamicTypeSize] = [.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5]
-        let measured = sizes.map { measure(button, $0) }
-        XCTAssertGreaterThan(measured[1].width, measured[0].width, "one line, wider at xxxLarge")
-        for i in 1..<sizes.count {
-            XCTAssertGreaterThan(measured[i].height, measured[i - 1].height + (i == 1 ? -1 : 0), "\(sizes[i]) doesn't stop at \(sizes[i - 1])'s size")
-        }
-        for (type, size) in zip(sizes, measured) {
-            XCTAssertLessThanOrEqual(size.width, sheetWidth + 0.5, "\(type): inside the sheet")
-        }
-        let line = measure(Text("Manage").font(PillSize.compact.font).fixedSize(), .accessibility5, width: .greatestFiniteMagnitude).height
-        XCTAssertGreaterThan(measure(button, .accessibility5).height, line * 2, "its words on two lines or more at the largest size")
-    }
-#endif
-
-    /// Every cell keeps to one line, as the web's td (white-space: nowrap) does, so no word or value is ever broken: a table
-    /// too wide for the sheet scrolls sideways (.table-wrap's overflow) and stays inside the sheet. Its height is then
-    /// exactly the names' line and one line per row, with the web's padding and a hairline under each. At the
-    /// accessibility sizes the rows stack instead (testAtTheAccessibilitySizesEachTableRowStacks).
-    func testTheTablesKeepEachCellToOneLineAtEveryTextSize() throws {
-        let css = try web("src/styles.css")
-        XCTAssertTrue(css.contains("  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}"), "td keeps to one line")
-        XCTAssertTrue(css.contains(".table-wrap {\n  max-height: 360px;\n  overflow: auto;\n}"))
-
-        let heart = try dayTable(try fixture("metric-heart-rate-day"))
-        let steps = try dayTable(stepsDay())
-        let week = try fixture("metric-steps-week")
-        let weekTable = SheetTable(columns: ["Date", "Steps"], rows: week.points.map { [Fmt.day($0.date, "MMMdyyyy"), SheetFormat(week).value($0.value)] })
-        XCTAssertEqual(heart.columns, ["Hour", "Average", "Low", "High", "Typical"])
-        XCTAssertEqual(steps.columns, ["Hour", "This hour", "So far", "Typical by then"])
-        XCTAssertEqual(steps.rows.count, 7)
-        for table in [heart, steps, weekTable] {
-            XCTAssertLessThanOrEqual(table.rows.count, 9, "a short table is shown whole")
-            for type: DynamicTypeSize in [.large, .xLarge, .xxxLarge] {
-                let name = measure(Text("Hour").font(.app(.small, weight: .medium)).fixedSize(), type, width: .greatestFiniteMagnitude).height
-                let line = measure(Text("57 bpm").font(.app(.small)).fixedSize(), type, width: .greatestFiniteMagnitude).height
-                let size = measure(SheetTableView(table: table), type)
-                let rows = CGFloat(table.rows.count)
-                XCTAssertEqual(size.height, name + 16 + 1 + rows * (line + 16 + 1), accuracy: 1.5, "\(table.columns) at \(type): a cell wrapped")
-                XCTAssertLessThanOrEqual(size.width, sheetWidth + 0.5, "\(table.columns) at \(type): inside the sheet")
-            }
-        }
-    }
-
-    /// At the accessibility sizes, where a value would sit off the sheet's edge (the walk saw "55 bp" cut off at AX5),
-    /// each row stacks: its date or hour, then each value on a line of its own (named when there are several), every one
-    /// inside the sheet and none cut off, with no inner scrolling.
-    func testAtTheAccessibilitySizesEachTableRowStacks() throws {
-        XCTAssertEqual(SheetTableView.stackedValues(["Week of", "Heart rate"], ["Aug 10, 2026", "54 bpm"]), ["54 bpm"])
-        XCTAssertEqual(SheetTableView.stackedValues(["Hour", "Average", "Low"], ["2 AM–3 AM", "57 bpm", "52 bpm"]),
-                       ["Average: 57 bpm", "Low: 52 bpm"])
-        let year = SheetTable(columns: ["Week of", "Heart rate"], rows: (0..<52).map { ["Aug \($0 % 28 + 1), 2026", "\(50 + $0 % 9) bpm"] })
-        let heart = try dayTable(try fixture("metric-heart-rate-day"))
-        for table in [year, heart] {
-            for type: DynamicTypeSize in [.accessibility1, .accessibility3, .accessibility5] {
-                let line = measure(Text("57 bpm").font(.app(.small)).fixedSize(), type, width: .greatestFiniteMagnitude).height
-                let size = measure(SheetTableView(table: table), type)
-                XCTAssertLessThanOrEqual(size.width, sheetWidth + 0.5, "\(table.columns) at \(type): inside the sheet")
-                let lines = CGFloat(table.rows.count * table.columns.count)
-                XCTAssertGreaterThanOrEqual(size.height, lines * line, "\(table.columns) at \(type): every row whole, none in an inner window")
-            }
-        }
-    }
-
-    /// VoiceOver reads the table a row at a time, newest first, each row once, with its columns' names.
-    func testVoiceOverReadsEachTableRowOnce() async throws {
-        let table = try dayTable(try fixture("metric-heart-rate-day"))
-        try await onScreen(SheetTableView(table: table)) { elements in
-            let read = elements.compactMap(\.accessibilityLabel)
-            XCTAssertEqual(read, table.rows.reversed().map { SheetTableView.spoken(table.columns, $0) })
-            XCTAssertEqual(read.first, "Hour: \(table.rows.last![0]), Average: \(table.rows.last![1]), Low: \(table.rows.last![2]), High: \(table.rows.last![3]), Typical: \(table.rows.last![4])")
-        }
-    }
-
-    /// The chart and table switch is drawn as the web's .seg (a 15-point icon in 5 by 8 points of padding, in a 3-point
-    /// well) at the standard size, grows with the text, and each of its buttons, and each range button, takes a tap
-    /// anywhere in 44 by 44 points, the two segments growing away from each other.
-    func testTheSwitchGrowsWithTheTextAndItsTargetsAre44Points() {
-        let large = measure(ViewSwitch(asTable: .constant(false), title: "Each day").fixedSize(), .large, width: .greatestFiniteMagnitude)
-        XCTAssertEqual(large.width, 2 * 32 + 6, accuracy: 0.5)
-        XCTAssertEqual(large.height, 26 + 6, accuracy: 0.5)
-        var last = large
-        for type: DynamicTypeSize in [.xxxLarge, .accessibility3, .accessibility5] {
-            let size = measure(ViewSwitch(asTable: .constant(false), title: "Each day").fixedSize(), type, width: .greatestFiniteMagnitude)
-            XCTAssertGreaterThan(size.width, last.width, "\(type)")
-            XCTAssertGreaterThan(size.height, last.height, "\(type)")
-            last = size
-        }
-
-        let chart = CGRect(x: 3, y: 3, width: 32, height: 26), table = CGRect(x: 35, y: 3, width: 32, height: 26)
-        let chartArea = SheetTapArea.area(of: chart, outward: .leading), tableArea = SheetTapArea.area(of: table, outward: .trailing)
-        for (drawn, area) in [(chart, chartArea), (table, tableArea)] {
-            XCTAssertEqual(area.size, CGSize(width: 44, height: 44))
-            XCTAssertTrue(area.contains(drawn), "the whole drawn button")
-            XCTAssertEqual(area.midY, drawn.midY, accuracy: 0.01)
-        }
-        XCTAssertFalse(chartArea.intersects(tableArea), "neither takes the other's taps")
-        XCTAssertEqual(chartArea.maxX, chart.maxX)
-        XCTAssertEqual(tableArea.minX, table.minX)
-        // A range button is wider than 44 already: only taller, so its neighbours keep theirs.
-        let day = CGRect(x: 3, y: 3, width: 49, height: 29)
-        XCTAssertEqual(SheetTapArea.area(of: day, outward: nil), CGRect(x: 3, y: 3 - 7.5, width: 49, height: 44))
-        // Already big enough at the largest sizes: left as drawn.
-        let big = CGRect(x: 0, y: 0, width: 60, height: 50)
-        XCTAssertEqual(SheetTapArea.area(of: big, outward: .leading), big)
     }
 }

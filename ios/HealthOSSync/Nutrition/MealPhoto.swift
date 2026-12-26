@@ -3,13 +3,13 @@ import SwiftUI
 
 /// A meal photo for McFly to estimate, ready to send: turned upright, shrunk on the phone to a 1,280 px long edge and
 /// re-encoded as a JPEG, which leaves out where and when it was taken (PhotoPipeline). Kept in memory only, for that
-/// estimate (and, in Today's conversation, a correction of it).
+/// estimate (and a correction of it).
 struct AttachedPhoto: Equatable {
     let jpeg: Data
     /// The photo as it will be sent, to show.
     let preview: UIImage
 
-    /// The web's quality for a meal photo (shrinkPhoto in src/pages/FoodLog.tsx).
+    /// The web's quality for a meal photo (shrinkPhoto in src/pages/NutritionChat.tsx).
     static let quality: CGFloat = 0.85
 
     /// From Photos' bytes (a HEIC, a PNG): nil when it isn't an image.
@@ -40,15 +40,6 @@ enum MealPhotoPick: Equatable {
 }
 
 extension View {
-    /// "Add a photo": the camera or Photos, as a phone's browser offers for the web's photo field. Straight to Photos
-    /// where there's no camera (the simulator). The photo comes back ready to send, or `failed` when it can't be opened.
-    /// The question and what it opens are on this one view (the Log's estimate). Today's conversation puts the question
-    /// on its button and what it opens on the page (`mealPhotoChoice` and `mealPhotoPicker`), so a fold that swaps its
-    /// panes never closes the camera.
-    func mealPhotoSource(isPresented: Binding<Bool>, picked: @escaping (AttachedPhoto) -> Void, failed: @escaping () -> Void) -> some View {
-        modifier(MealPhotoSource(asking: isPresented, picked: picked, failed: failed))
-    }
-
     /// "Add a photo"'s question, on the control that asks it (a popover on it at regular width, P10): Take a photo or
     /// Choose from your photos, into `pick`. Straight to Photos where there's no camera.
     func mealPhotoChoice(isPresented: Binding<Bool>, pick: Binding<MealPhotoPick?>) -> some View {
@@ -59,19 +50,6 @@ extension View {
     /// The photo comes back ready to send, or `failed` when it can't be opened.
     func mealPhotoPicker(pick: Binding<MealPhotoPick?>, picked: @escaping (AttachedPhoto) -> Void, failed: @escaping () -> Void) -> some View {
         modifier(MealPhotoPicker(pick: pick, picked: picked, failed: failed))
-    }
-}
-
-private struct MealPhotoSource: ViewModifier {
-    @Binding var asking: Bool
-    let picked: (AttachedPhoto) -> Void
-    let failed: () -> Void
-    @State private var pick: MealPhotoPick?
-
-    func body(content: Content) -> some View {
-        content
-            .mealPhotoChoice(isPresented: $asking, pick: $pick)
-            .mealPhotoPicker(pick: $pick, picked: picked, failed: failed)
     }
 }
 
