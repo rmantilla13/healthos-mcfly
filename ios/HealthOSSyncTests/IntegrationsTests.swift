@@ -88,7 +88,7 @@ final class IntegrationsTests: XCTestCase {
         XCTAssertEqual(IntegrationsWords.ago("2026-10-27T07:00:00Z", now: now), "5 h ago")
         XCTAssertEqual(IntegrationsWords.ago("2026-10-25T13:00:00Z", now: now), "47 h ago")
         XCTAssertEqual(IntegrationsWords.ago("2026-10-24T12:00:00Z", now: now), "3 days ago")
-        XCTAssertEqual(IntegrationsWords.ago("2026-10-20T12:00:00Z", now: now), Fmt.longDate("2026-10-20"))
+        XCTAssertEqual(IntegrationsWords.ago("2026-10-20T12:00:00Z", now: now), Fmt.day("2026-10-20", "MMMdy"))
         XCTAssertNil(IntegrationsWords.ago("not a time", now: now))
     }
 

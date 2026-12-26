@@ -104,7 +104,7 @@ enum IntegrationsWords {
         if mins < 60 { return "\(mins) min ago" }
         if mins < 48 * 60 { return "\(Int((Double(mins) / 60).rounded())) h ago" }
         let day = Day.of(date)
-        return mins < 6 * 24 * 60 ? Fmt.relativeDay(day, today: Day.of(now)) : Fmt.longDate(day)
+        return mins < 6 * 24 * 60 ? Fmt.relativeDay(day, today: Day.of(now)) : Fmt.day(day, "MMMdy")
     }
 
     /// span(): ", Mar 2021 to Oct 2026", or nothing without both ends.
