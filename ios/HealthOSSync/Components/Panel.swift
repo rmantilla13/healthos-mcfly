@@ -8,10 +8,13 @@ struct Panel<Action: View, Content: View>: View {
     var note: String?
     /// The title opens more about it: a small chevron after it says so.
     var onOpen: (() -> Void)?
+    /// Inside another panel: no surface of its own.
+    var bare = false
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
 
-    init(_ title: String? = nil, note: String? = nil, onOpen: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) {
+    init(_ title: String? = nil, note: String? = nil, onOpen: (() -> Void)? = nil, bare: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) {
+        self.bare = bare
         self.title = title
         self.note = note
         self.onOpen = onOpen
@@ -20,6 +23,10 @@ struct Panel<Action: View, Content: View>: View {
     }
 
     var body: some View {
+        if bare { block } else { block.card() }
+    }
+
+    private var block: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let title {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -47,7 +54,7 @@ struct Panel<Action: View, Content: View>: View {
             }
             content
         }
-        .card()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -81,6 +88,11 @@ struct Chevron: View {
 /// The hairline between rows.
 struct Hairline: View {
     var body: some View { Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true) }
+}
+
+extension View {
+    /// Fades while newer numbers are on their way (.is-refreshing).
+    func refreshing(_ on: Bool) -> some View { opacity(on ? 0.6 : 1).animation(.easeOut(duration: 0.2).delay(on ? 0.15 : 0), value: on) }
 }
 
 /// One line of a list: a name with a note under it, and what's at its far end. With `open` the whole row opens
