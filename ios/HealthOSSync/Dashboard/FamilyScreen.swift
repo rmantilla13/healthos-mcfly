@@ -316,7 +316,7 @@ private struct FamilyLane: View {
         let label = "\(r.name), last 30 days"
         // Without a day the app can read, the axis is the readings' own.
         let from = FamilyText.isDay(today) ? Day.add(today, -29) : nil
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(r.name).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Text(r.said(value))
