@@ -177,7 +177,7 @@ function LaneRow({ lane: { signal, points, as, byDay }, from, to, cursor, last, 
         <p className="stat">{on ? <Value v={on.value} as={as} /> : <small>No reading</small>}</p>
         <p className="line small quiet">
           {day !== to && fmtDate(day)}
-          {on && <UsualChip at={against(on, as.format)} />}
+          {on && <UsualChip at={against(on, as.format)} normal={on.normal} />}
         </p>
       </div>
       {/* The last has the days along its bottom, and as much more height. */}

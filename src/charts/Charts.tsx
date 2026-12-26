@@ -275,7 +275,9 @@ const marks = (points: Point[], i: number) => points.length <= 100 || i === poin
 /** What the band on a TrendChart means, and its marked days when there are any. */
 export function UsualLegend({ charts }: { charts: { points: Point[]; format: (v: number) => string }[] }) {
   const out = charts.some(({ points, format }) => points.some((p, i) => marks(points, i) && toneOf(against(p, format))));
-  return <Legend items={[{ label: 'Your usual', color: 'var(--usual)' }, ...(out ? [{ label: 'Outside your usual', color: 'var(--watch)' }] : [])]} />;
+  // Blood oxygen's band is everyone's normal range, not the person's usual.
+  const [band, outside] = charts.every(({ points }) => points.some((p) => p.normal)) ? ['Normal range', 'Below normal'] : ['Your usual', 'Outside your usual'];
+  return <Legend items={[{ label: band, color: 'var(--usual)' }, ...(out ? [{ label: outside, color: 'var(--watch)' }] : [])]} />;
 }
 
 const NoData = ({ height }: { height: number }) => (

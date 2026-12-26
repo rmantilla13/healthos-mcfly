@@ -295,8 +295,9 @@ export const mmolFromMgDl = (mgDl: number) => mgDl / MG_DL_PER_MMOL_L;
 /**
  * Blood oxygen against fixed bands, not the person's own usual: higher is better, up to 100%, so a high reading is
  * never flagged. The bands are the sheet's source's: Cleveland Clinic calls 95–100% normal and says to call your
- * provider at 92% or lower. Each band's level colours its dot as a vital's does (green, amber, red).
+ * provider at 92% or lower. The server sends SPO2_NORMAL as each reading's range, so the pages' against() agrees.
  */
+export const SPO2_NORMAL = { low: 95, high: 100 };
 export type Spo2Band = 'normal' | 'slightly_low' | 'low';
 export const SPO2_BANDS: Record<Spo2Band, { text: string; range: string; level: VitalLevel }> = {
   normal: { text: 'Normal', range: '95–100%', level: 'normal' },
@@ -304,10 +305,12 @@ export const SPO2_BANDS: Record<Spo2Band, { text: string; range: string; level: 
   low: { text: 'Low', range: '92% or lower', level: 'off' },
 };
 
-/** A reading's band, as it shows (to a tenth), so a 94.96 that reads "95.0%" is normal. */
+/**
+ * A reading's band, as against() finds it on SPO2_NORMAL: normal as it shows (to a tenth, so a 94.96 that reads
+ * "95.0%" is normal), and low more than the range's width below its middle, so under 92.5: 92% or lower when whole.
+ */
 export function spo2Band(value: number): Spo2Band {
-  const v = Math.round(value * 10) / 10;
-  return v >= 95 ? 'normal' : v > 92 ? 'slightly_low' : 'low';
+  return Math.round(value * 10) / 10 >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';
 }
 
 /** One figure on the sheet: a value with its unit, and what it is (its date, or a note such as "so far today"). */

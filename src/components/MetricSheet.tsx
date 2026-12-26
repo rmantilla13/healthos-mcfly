@@ -19,7 +19,7 @@ import {
   widerRange,
 } from '../../shared/metrics.ts';
 import type { DayMetric, Point, Trends } from '../../shared/types.ts';
-import { type Against, NO_USUAL, against, usualText } from '../../shared/usual.ts';
+import { type Against, NORMAL_WORDS, NO_USUAL, against, usualText } from '../../shared/usual.ts';
 import { Explain } from '../body/Explain.tsx';
 import { BarChart, ChartPanel, Legend, type TickFormat, TrendChart, UsualLegend } from '../charts/Charts.tsx';
 import { DayChart } from '../charts/Day.tsx';
@@ -259,8 +259,8 @@ function Figures({ sheet, as, last, at }: { sheet: SheetData; as: Writing; last?
       {figure(
         latest,
         latest.date === sheet.today ? (latest.note ? 'So far today' : 'Today') : on(latest),
-        last && (last.low === undefined ? NO_USUAL : `Usually ${usualText(last, as.number)}${as.unit}`),
-        at && <UsualChip at={at} />,
+        last && (last.low === undefined ? NO_USUAL : `${last.normal ? 'Normal' : 'Usually'} ${usualText(last, as.number)}${as.unit}`),
+        at && <UsualChip at={at} normal={last?.normal} />,
         ...(one ? average : []),
       )}
       {!one && figure(headline, ...average)}
@@ -283,7 +283,7 @@ function Days({ sheet, as, daily }: { sheet: SheetData; as: Writing; daily?: Poi
   /** "8h 06m, above": of what is in the next column. */
   const said = (p: Point) => {
     const at = p.date === partial ? null : against(p, format);
-    return toneOf(at) ? `, ${at!.replace('_', ' ')}` : p.date === partial ? ' so far today' : '';
+    return toneOf(at) ? `, ${p.normal ? NORMAL_WORDS[at!].toLowerCase() : at!.replace('_', ' ')}` : p.date === partial ? ' so far today' : '';
   };
   const name = `${label}, ${RANGE_LABEL[sheet.range].toLowerCase()}`;
   return (

@@ -1,7 +1,8 @@
 // API shapes shared by the server and the dashboard.
 
 /** `low` and `high`: the person's usual range for that day, from the 30 days before it (GET /api/trends?usual=1). Absent until a week of readings. */
-export type Point = { date: string; value: number; low?: number; high?: number };
+/** low and high: the person's usual (usual=1), or with `normal`, everyone's normal range (blood oxygen's). */
+export type Point = { date: string; value: number; low?: number; high?: number; normal?: true };
 export type Latest = { date: string; value: number; source: string };
 export type RangeStatus = 'low' | 'normal' | 'high';
 
