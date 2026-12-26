@@ -337,7 +337,7 @@ struct FitbitCard: View {
             if let state = IntegrationsRules.fitbitState(fitbit) { SourceState(text: state) }
             if let error = model.fitbitError { SourceProblem(text: error) }
         } actions: {
-            Button(last != nil ? "Import again" : "Import Fitbit data") { model.fitbitOpen = true }
+            Button(last != nil ? "Import again" : "Import Fitbit data") { if let base = Config.serverURL(), let url = IntegrationsRules.connectURL(server: base) { UIApplication.shared.open(url) } }
                 .buttonStyle(.btn)
                 .accessibilityIdentifier("integrations.fitbitImport")
             if last != nil {

@@ -47,9 +47,6 @@ struct IntegrationsScreen: View {
         }
         .background(Palette.page.ignoresSafeArea())
         // P4: the sheet, the loaders and pull to refresh live here, above the panes a fold swaps.
-        .sheet(isPresented: $model.fitbitOpen, onDismiss: { Task { await dashboard.load() } }) {
-            FitbitImportSheet(onClose: { model.fitbitOpen = false })
-        }
         .refreshable { await dashboard.load() }
         .task {
             if !ownModel, let sync { model.phone = .app(sync) }

@@ -78,8 +78,6 @@ final class IntegrationsModel {
     var tokenError: String?
     var demoError: String?
     private(set) var shown: ShownToken?
-    /// The Fitbit import sheet (slice O's FitbitImportSheet).
-    var fitbitOpen = false
     /// The question up now, if any: kept here, not in the card that asks, so a fold doesn't close it.
     enum Question: Hashable { case removeNoop, removeFitbit, removeApple, newToken, revokeToken }
     var asking: Question?
@@ -117,7 +115,6 @@ final class IntegrationsModel {
         tokenError = nil
         demoError = nil
         shown = nil
-        fitbitOpen = false
         asking = nil
         phoneSetupOpen = false
         whoopStepsOpen = false

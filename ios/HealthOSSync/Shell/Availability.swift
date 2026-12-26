@@ -312,11 +312,7 @@ enum ServerWords {
     /// AiSheets.tsx usingLine, when nothing can answer and keys can't be stored.
     static let mcflyNotOnServer = "Ask McFly isn't set up on this server yet."
     /// AiSheets.tsx usingLine, when nothing can answer yet but a key can be connected.
-    static let mcflyNeedsKey = "Ask McFly isn't available yet. Connect a key below to use it."
-    /// AiSheets.tsx, the OpenAI sheet's line on meals.
-    static let estimatesNotHere = "Meal estimates aren't set up on this server."
-    /// AiSheets.tsx, the OpenAI sheet's line on voice notes and portraits.
-    static let voiceAndPortraitsNotHere = "Voice notes and portraits aren't set up on this server."
+    static let mcflyNeedsKey = "Ask McFly needs a key before it can answer."
     /// src/pages/NutritionChat.tsx voiceOff.
     static let voiceNeedsKeyNotHere = "Voice notes need an OpenAI key, and storing your own key isn't available on this server."
     /// NutritionChat.tsx SetupLine, before its "You can still …".

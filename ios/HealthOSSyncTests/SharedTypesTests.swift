@@ -50,7 +50,6 @@ final class SharedTypesTests: XCTestCase {
         _ = AskMcFlyEntry()
         _ = ChatbotSheet()
         _ = OpenAIKeySheet(onClose: {})
-        _ = FitbitImportSheet()
         // The chart pages' shared controls (Vitals, Body, Sleep).
         _ = RangeFilters(days: .constant(30), ranges: ChartRange.withDay)
         _ = PageTabs(tabs: [PageTab(id: "overview", label: "Overview")], selection: .constant("overview"), label: "Sleep sections")

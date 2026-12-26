@@ -179,6 +179,11 @@ final class DashboardTests: XCTestCase {
         XCTAssertNil(digest.reason)
         let off = try JSONDecoder().decode(DigestReply.self, from: Data(#"{"configured":false,"digest":null,"reason":"not_configured"}"#.utf8))
         XCTAssertNil(off.digest)
+        // What the digest's page says about each.
+        XCTAssertNil(DigestPage.note(digest))
+        XCTAssertEqual(DigestPage.note(off), "McFly writes the digest, and Ask McFly isn't set up yet.")
+        let thin = try JSONDecoder().decode(DigestReply.self, from: Data(#"{"configured":true,"digest":null,"reason":"no_data"}"#.utf8))
+        XCTAssertEqual(DigestPage.note(thin)?.hasPrefix("Last week didn't have enough data"), true)
         XCTAssertEqual(off.reason, "not_configured")
     }
 

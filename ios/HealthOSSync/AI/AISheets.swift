@@ -1,16 +1,14 @@
 import SwiftUI
 
-// The two key sheets (src/components/ai/AiSheets.tsx), opened from Profile's Chatbot and "OpenAI · Nutrition &
-// portraits" rows, by #/profile?connect=chatbot or ?connect=openai (Nutrition's setup line), and from Ask McFly's
-// "Connect your own key". Profile (slice D) presents them; `onClose` is the web's: the presenter's own close, or the
-// sheet's dismiss.
+// The two key sheets (src/components/ai/AiSheets.tsx), opened from Profile's AI tab, by #/profile?connect=chatbot or
+// ?connect=openai (Nutrition's setup line), and from Ask McFly. `onClose` is the presenter's own close, or the sheet's
+// dismiss.
 //
 // A key is sent once, to be checked with its provider and stored encrypted by the server; nothing here keeps it after
 // a save, and the server only ever sends back its last four characters. Each sheet reads GET /api/ai as it opens and
 // shows the status each write answers with. Signed out, either sheet closes: nothing of the person stays on screen.
 
-/// Who answers Ask McFly, and your own key for it ("Manage chatbot AI"): OpenAI, Claude or Gemini, or the server's
-/// shared Claude.
+/// Who answers Ask McFly, and your own key for it: OpenAI, Claude or Gemini, or the server's shared Claude.
 struct ChatbotSheet: View {
     var onClose: (() -> Void)?
 
@@ -18,126 +16,66 @@ struct ChatbotSheet: View {
 
     @Environment(Dashboard.self) private var dashboard
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model = AIKeysModel()
     @State private var form = ChatbotForm()
-    @FocusState private var keyFocused: Bool
 
     var body: some View {
-        // The web's Sheet size="md": a centred sheet's content stays 650 wide at most on the open iPhone Duo.
-        SheetScaffold(title: "Manage chatbot AI", size: .md, onClose: close) {
-            if let status = model.status, form.pick != nil {
-                AIStatusLine(status: status)
-                if !status.byok {
-                    AINotHere(detail: status.shared ? AIWords.sharedAnswers : nil)
-                } else {
-                    choices(status)
-                    details(status)
+        let typed = model.status.map { form.keyTyped || form.modelChanged($0) } ?? false
+        AIKeySheet(title: "Who answers Ask McFly", size: .md, model: model, typed: typed, instead: { $0.shared ? AIWords.sharedAnswers : AIWords.ask },
+                   action: model.status.flatMap { form.primary($0, busy: model.busy) }.map { ($0.title, $0.enabled, save) }, close: close, forget: {
+            form = ChatbotForm()
+            model = AIKeysModel()
+            leave()
+        }) { status in
+            choices(status)
+            if let p = form.pick?.provider {
+                AIKeyPart(provider: p, model: model, key: $form.key, replacing: $form.replacing, removing: AIWords.removing(p, status), save: save) { form.choose(.own(p), model.status) }
+                    .id(p)
+                AIField(label: "Model (optional)") {
+                    TextField("", text: $form.model, prompt: Text("The default model").foregroundStyle(Palette.muted))
+                        .onChange(of: form.model) { _, value in if value.count > 100 { form.model = String(value.prefix(100)) } }
+                        .accessibilityIdentifier("aiModel")
                 }
-            } else if model.missing {
-                AINotHere()
-            } else {
-                AILoading(error: model.loadError)
-            }
-        } footer: {
-            footer
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("chatbotSheet")
-        .task {
-            guard dashboard.phase == .ready else { return close() }
-            await model.load(dashboard)
-            if let s = model.status, form.pick == nil { form.choose(ChatbotForm.opening(s), s) }
-        }
-        .onChange(of: dashboard.phase) { _, phase in if phase != .ready { signedOut() } }
-        .onChange(of: model.note) { _, note in if let note { AccessibilityNotification.Announcement(note.text).post() } }
-    }
-
-    @ViewBuilder
-    private var footer: some View {
-        if let status = model.status, form.pick != nil, status.byok {
-            let primary = form.primary(status, busy: model.busy)
-            AIFooterButtons {
-                Button("Close", action: close).buttonStyle(.btnPlain)
-            } primary: {
-                Button { save(status) } label: { AIButtonLabel(primary.title) }
-                    .buttonStyle(.btnPrimary)
-                    .disabled(!primary.enabled)
-                    .accessibilityIdentifier("chatbotPrimary")
-            }
-        } else {
-            Button("Done", action: close).buttonStyle(.btnPrimary)
-        }
-    }
-
-    /// The providers as choice cards, two by two (one column at the largest text sizes).
-    private func choices(_ status: AiStatus) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Who answers Ask McFly")
-                .font(.app(.small, weight: .medium))
-                .foregroundStyle(Palette.muted)
-                .accessibilityAddTraits(.isHeader)
-            let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                ForEach(AIProvider.allCases) { p in
-                    ChoiceCard(p.label, isOn: form.pick == .own(p), action: { pick(.own(p), status) }) {
-                        if status.key(p.rawValue) != nil {
-                            Chip("Key added").padding(.top, 2)
-                        }
-                    }
-                    .accessibilityIdentifier("choice-\(p.rawValue)")
-                }
-                if status.shared {
-                    ChoiceCard("healthOS shared", subtitle: "Claude", isOn: form.pick == .shared, action: { pick(.shared, status) })
-                        .accessibilityIdentifier("choice-shared")
-                }
-            }
-            .disabled(model.busy)
-        }
-    }
-
-    @ViewBuilder
-    private func details(_ status: AiStatus) -> some View {
-        let info = form.stored(status)
-        if let p = form.pick?.provider, let info {
-            if form.removing {
-                AIConfirmRemove(text: AIWords.confirmRemove(p, consequence: AIWords.chatbotRemoveConsequence(status, p)), provider: p, busy: model.busy,
-                                onRemove: { remove(p) }, onKeep: { form.removing = false })
-            } else if !form.replacing {
-                AIConnectedKey(info: info, busy: model.busy, onReplace: replace, onRemove: { form.removing = true })
-            }
-        }
-        if let p = form.pick?.provider, form.entering(status) {
-            AIKeyField(provider: p, key: $form.key, focused: $keyFocused)
                 .disabled(model.busy)
-                .onSubmit { save(status) }
-        }
-        if form.pick?.provider != nil, !form.removing {
-            AIModelField(model: $form.model).disabled(model.busy)
-        }
-        if let pick = form.pick {
-            AIWherePanel {
-                Text(AIWords.whereQuestionsGo(pick))
-                if pick == .own(.gemini) { Text(AIWords.geminiTip).foregroundStyle(Palette.ink) }
+            }
+            if let pick = form.pick {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(AIWords.whereQuestionsGo(pick))
+                    if pick == .own(.gemini) { Text(AIWords.geminiTip) }
+                }
+                .font(.app(.small))
+                .fixedSize(horizontal: false, vertical: true)
+                .inset()
             }
         }
-        AIFeedback(note: model.note)
+        .accessibilityIdentifier("chatbotSheet")
+        .onChange(of: model.status, initial: true) { _, s in if let s, form.pick == nil { form.choose(ChatbotForm.opening(s), s) } }
     }
 
-    private func pick(_ p: ChatChoice, _ status: AiStatus) {
-        form.choose(p, status)
-        model.note = nil
+    private func choices(_ status: AiStatus) -> some View {
+        VStack(spacing: 8) {
+            ForEach(AIProvider.allCases) { p in
+                choice(.own(p), p.label, status.key(p.rawValue).map { "Your key ending \($0.last4)" } ?? "Needs your own key", status)
+            }
+            if status.shared { choice(.shared, "healthOS's shared Claude", "No key needed, with a daily question limit", status) }
+        }
+        .disabled(model.busy)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Who answers Ask McFly")
     }
 
-    private func replace() {
-        form.replacing = true
-        // The field appears, focused, as the web's autoFocus does.
-        Task { @MainActor in keyFocused = true }
+    private func choice(_ c: ChatChoice, _ name: String, _ note: String, _ status: AiStatus) -> some View {
+        ChoiceCard(name, subtitle: note, isOn: form.pick == c) {
+            form.choose(c, status)
+            model.note = nil
+        } accessory: {
+            if c == status.inUse { Chip("In use") }
+        }
+        .accessibilityIdentifier("choice-\(c.raw)")
     }
 
-    private func save(_ status: AiStatus) {
-        guard !model.busy, form.primary(status, busy: false).enabled, let plan = form.save(status) else { return }
-        keyFocused = false
+    private func save() {
+        guard !model.busy, let status = model.status, form.primary(status, busy: false)?.enabled == true, let plan = form.save(status) else { return }
         Task {
             let asked = dashboard.session
             let ok = await model.run(dashboard, done: plan.done) { client in
@@ -149,32 +87,20 @@ struct ChatbotSheet: View {
                 }
                 return last
             }
-            if ok { form.saved() }
+            if ok { form.settle() }
         }
     }
 
-    private func remove(_ p: AIProvider) {
-        Task {
-            if await model.run(dashboard, done: "Your \(p.label) key is removed.", { try await $0.removeAIKey(p) }) { form.saved() }
-        }
-    }
-
-    /// Close, Done or the X: the typed key goes; the rest stays on screen while the sheet slides away (its state goes
-    /// with it), so it never flashes "Loading…".
+    /// The typed key goes; the rest stays on screen while the sheet slides away, so it never flashes "Loading…".
     private func close() {
         form.key = ""
-        if let onClose { onClose() } else { dismiss() }
+        leave()
     }
 
-    /// Signed out underneath: nothing of the person stays, not even while the sheet slides away.
-    private func signedOut() {
-        form = ChatbotForm()
-        model = AIKeysModel()
-        if let onClose { onClose() } else { dismiss() }
-    }
+    private func leave() { if let onClose { onClose() } else { dismiss() } }
 }
 
-/// Your own OpenAI key, for meal photos and descriptions, voice notes and portraits ("Connect AI key").
+/// Your own OpenAI key, for meal photos and descriptions, voice notes and portraits.
 struct OpenAIKeySheet: View {
     var onClose: (() -> Void)?
 
@@ -185,129 +111,50 @@ struct OpenAIKeySheet: View {
     @State private var model = AIKeysModel()
     @State private var key = ""
     @State private var replacing = false
-    @State private var removing = false
-    @FocusState private var keyFocused: Bool
 
     var body: some View {
-        // The web's Sheet size="sm": 480 wide at most where the sheet is wider (the open iPhone Duo).
-        SheetScaffold(title: "Connect AI key", size: .sm, onClose: close) {
-            if let status = model.status {
-                if !status.byok {
-                    AINotHere(detail: AIWords.instead(status))
-                } else {
-                    form(status)
-                }
-            } else if model.missing {
-                AINotHere()
-            } else {
-                AILoading(error: model.loadError)
+        let connected = model.status?.key("openai") != nil
+        let typed = !ChatbotForm.trimmed(key).isEmpty
+        AIKeySheet(title: "Your OpenAI key", size: .sm, model: model, typed: typed, instead: { AIWords.meanwhile($0) ?? AIWords.ask },
+                   action: connected && !replacing ? nil : (model.busy ? "Checking with OpenAI…" : "Check and save key", !model.busy && typed, save), close: close, forget: {
+            settle()
+            model = AIKeysModel()
+            leave()
+        }) { status in
+            Text(AIWords.openAILede).fixedSize(horizontal: false, vertical: true)
+            AIKeyPart(provider: .openai, model: model, key: $key, replacing: $replacing, removing: AIWords.removing(.openai, status, too: true), save: save, removed: settle)
+            if !connected, let meanwhile = AIWords.meanwhile(status) { Text(meanwhile).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(AIWords.openAIWhere)
+                Text(AIWords.openAIPortraits(connected: connected, serverPortraits: status.portraits))
             }
-        } footer: {
-            footer
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("openAIKeySheet")
-        .task {
-            guard dashboard.phase == .ready else { return close() }
-            await model.load(dashboard)
-        }
-        .onChange(of: dashboard.phase) { _, phase in if phase != .ready { signedOut() } }
-        .onChange(of: model.note) { _, note in if let note { AccessibilityNotification.Announcement(note.text).post() } }
-    }
-
-    private var info: AiStatus.Key? { model.status?.key(AIProvider.openai.rawValue) }
-    private var entering: Bool { info == nil || replacing }
-    private var keyTyped: Bool { !ChatbotForm.trimmed(key).isEmpty }
-
-    @ViewBuilder
-    private var footer: some View {
-        if model.status?.byok == true, entering {
-            AIFooterButtons {
-                Button(replacing ? "Cancel" : "Close") { if replacing { replacing = false; key = "" } else { close() } }
-                    .buttonStyle(.btnPlain)
-            } primary: {
-                Button(action: save) { AIButtonLabel(model.busy ? "Checking with OpenAI…" : "Verify & save") }
-                    .buttonStyle(.btnPrimary)
-                    .disabled(model.busy || !keyTyped)
-                    .accessibilityIdentifier("openAIPrimary")
-            }
-        } else {
-            Button("Done", action: close).buttonStyle(.btnPrimary)
-        }
-    }
-
-    @ViewBuilder
-    private func form(_ status: AiStatus) -> some View {
-        Text(AIWords.openAILede)
-            .font(.app(.text))
-            .foregroundStyle(Palette.muted)
+            .font(.app(.small))
             .fixedSize(horizontal: false, vertical: true)
-        if let info {
-            if removing {
-                AIConfirmRemove(text: AIWords.confirmRemove(.openai, consequence: AIWords.openAIRemoveConsequence(status)), provider: .openai,
-                                busy: model.busy, onRemove: remove, onKeep: { removing = false })
-            } else if !replacing {
-                AIConnectedKey(info: info, busy: model.busy, onReplace: {
-                    replacing = true
-                    Task { @MainActor in keyFocused = true }
-                }, onRemove: { removing = true })
+            .inset()
+            if status.inUse != .own(.openai) {
+                Text(AIWords.openAIForMcFly(connected: connected)).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        if entering {
-            AIKeyField(provider: .openai, key: $key, focused: $keyFocused)
-                .disabled(model.busy)
-                .onSubmit(save)
-        }
-        if info == nil {
-            Text(AIWords.instead(status))
-                .font(.app(.small))
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        AIWherePanel {
-            Text(AIWords.openAIWhere(connected: info != nil))
-            Text(AIWords.openAIPortraits(connected: info != nil, serverPortraits: status.portraits))
-            Text(AIWords.openAIChatbotNote).foregroundStyle(Palette.muted)
-        }
-        AIFeedback(note: model.note)
+        .accessibilityIdentifier("openAIKeySheet")
     }
 
     private func save() {
-        guard !model.busy, keyTyped, model.status?.byok == true, entering else { return }
         let typed = ChatbotForm.trimmed(key)
-        keyFocused = false
-        Task {
-            if await model.run(dashboard, done: AIWords.openAIConnected, { try await $0.saveOpenAIKey(typed) }) {
-                key = ""
-                replacing = false
-                removing = false
-            }
-        }
+        guard !model.busy, !typed.isEmpty, model.status?.byok == true else { return }
+        Task { if await model.run(dashboard, done: AIWords.openAIConnected, { try await $0.saveOpenAIKey(typed) }) { settle() } }
     }
 
-    private func remove() {
-        Task {
-            if await model.run(dashboard, done: "Your OpenAI key is removed.", { try await $0.removeAIKey(.openai) }) {
-                key = ""
-                replacing = false
-                removing = false
-            }
-        }
+    private func settle() {
+        key = ""
+        replacing = false
     }
 
     private func close() {
         key = ""
-        if let onClose { onClose() } else { dismiss() }
+        leave()
     }
 
-    /// Signed out underneath: nothing of the person stays, not even while the sheet slides away.
-    private func signedOut() {
-        key = ""
-        replacing = false
-        removing = false
-        model = AIKeysModel()
-        if let onClose { onClose() } else { dismiss() }
-    }
+    private func leave() { if let onClose { onClose() } else { dismiss() } }
 }
 
 #if targetEnvironment(simulator)

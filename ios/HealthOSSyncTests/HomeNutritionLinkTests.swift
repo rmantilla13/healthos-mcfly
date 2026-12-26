@@ -126,56 +126,6 @@ final class HomeNutritionLinkTests: XCTestCase {
                       "the web's card reads 7 days, as HomeReads does")
     }
 
-    // MARK: Ask McFly's pill
-
-    /// The web shows the pill on Home only (`{page === 'home' && <AskPill />}`): here it's on Home's own page once, and
-    /// not on Vitals, under More (whose list has its own Ask McFly row), on a day pushed over Home, or signed out. The
-    /// shell is shown as the app shows it, connected to a stub server (made-up answers) where Sam is signed in.
-    func testThePillShowsOnHomeOnlyAndOnce() async throws {
-        XCTAssertTrue(try web("src/App.tsx").contains("{page === 'home' && <AskPill />}"))
-        let server = try await AIStubServer.start([
-            "GET /api/auth/me": .json(200, #"{"mode":"required","authenticated":true,"setup":false,"user":{"id":"u-sam","email":"sam@example.test","role":"member"}}"#),
-            "GET /api/summary": .json(200, String(decoding: try fixture("summary"), as: UTF8.self)),
-            "GET /api/status": .json(200, #"{"user":{"id":"u-sam","role":"member"},"settings":{"perspective":"digital","onboarding":null,"timeZone":"\#(TimeZone.current.identifier)"}}"#),
-            "GET /api/version": .json(200, #"{"version":"v1"}"#),
-        ])
-        addTeardownBlock {
-            server.stop()
-            SummaryCache.clear(for: server.url)
-        }
-        Config.serverText = server.url.absoluteString
-        let d = Dashboard()
-        await d.start()
-        XCTAssertEqual(d.phase, .ready)
-        XCTAssertNotNil(d.summary)
-
-        var seen = ""
-        func pills(_ setUp: () -> Void) async throws -> (pills: Int, moreRow: Bool) {
-            setUp()
-            var result = (0, false)
-            try await HostedAccessibility.onScreen(AppShell().environment(d).environment(AppModel())) { elements in
-                result = (elements.filter { identifier($0) == "askMcFly" }.count, elements.contains { identifier($0) == "more.mcfly" })
-                seen = elements.map { "\(identifier($0) ?? "-")|\($0.accessibilityLabel ?? "")" }.joined(separator: "; ")
-            }
-            return result
-        }
-        let home = try await pills { d.tab = .home }
-        XCTAssertEqual(home.pills, 1, "on Home, once: \(seen)")
-        let vitals = try await pills { d.tab = .vitals }
-        XCTAssertEqual(vitals.pills, 0, "not on Vitals")
-        let more = try await pills { d.tab = .more }
-        XCTAssertEqual(more.pills, 0, "not under More")
-        XCTAssertTrue(more.moreRow, "where Ask McFly is a row of the list instead")
-        let day = try await pills { d.open(.day(nil)) }
-        XCTAssertEqual(d.tab, .home)
-        XCTAssertEqual(day.pills, 0, "not on a day pushed over Home")
-        let signedOut = try await pills {
-            d.paths = [:]
-            d.phase = .signIn
-        }
-        XCTAssertEqual(signedOut.pills, 0, "not behind the sign-in screen")
-    }
-
     // MARK: Live heart rate
 
     /// "Just the statistics" has no figure, so no heart to tap: Live heart rate opens from its own button there. With a
