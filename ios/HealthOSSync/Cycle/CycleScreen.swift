@@ -16,24 +16,11 @@ struct CycleScreen: View {
     }
 }
 
-private struct CycleCallsKey: EnvironmentKey {
-    static let defaultValue: CycleModel.Calls? = nil
-}
-
-extension EnvironmentValues {
-    /// The Cycle page's calls to the server; nil (the app) means the live ones. Tests put their own in.
-    var cycleCalls: CycleModel.Calls? {
-        get { self[CycleCallsKey.self] }
-        set { self[CycleCallsKey.self] = newValue }
-    }
-}
-
 /// The day whose sheet is open.
 struct CycleOpenDay: Identifiable { let id: String }
 
 private struct CyclePage: View {
     @Environment(Dashboard.self) private var dashboard
-    @Environment(\.cycleCalls) private var injected
     @State private var model: CycleModel?
     @State private var open: CycleOpenDay?
 
@@ -52,7 +39,7 @@ private struct CyclePage: View {
             }
         }
         .task(id: dashboard.generation) {
-            let shown = model ?? CycleModel(calls: injected ?? .live(dashboard))
+            let shown = model ?? CycleModel(calls: .live(dashboard))
             model = shown
             await shown.load()
         }

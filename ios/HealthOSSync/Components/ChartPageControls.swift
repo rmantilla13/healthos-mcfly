@@ -55,7 +55,7 @@ struct Segmented<Value: Hashable>: View {
         // On a page split on the fold (the iPhone Duo open), never wider than the narrower side, so wherever its row
         // puts it (trailing, after the page's line, or under it) it sits wholly on one side. Elsewhere this changes
         // nothing.
-        .frame(maxWidth: contentWidth.flatMap { fold.narrowerSide(width: $0) })
+        .atMost(contentWidth.flatMap { fold.narrowerSide(width: $0) })
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .sensoryFeedback(.selection, trigger: value)
@@ -87,6 +87,25 @@ struct Segmented<Value: Hashable>: View {
     private func well(_ choices: some View) -> some View {
         choices.padding(3).background(Palette.line, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
+}
+
+/// At most `width` wide, and no wider than its content: `.frame(maxWidth:)` would fill that width and centre a small
+/// control in it, away from the edge its row puts it at.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize { .init(width: min(proposal.width ?? width, width), height: proposal.height) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(capped(proposal)) ?? .zero }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: capped(proposal))
+    }
+}
+
+private extension View {
+    /// nil: as wide as it likes.
+    func atMost(_ width: CGFloat?) -> some View { AtMost(width: width ?? .infinity) { self } }
 }
 
 /// The range picker (RangePicker). Bind it to `dashboard.rangeDays` so the range follows the person from page to page,
@@ -194,7 +213,7 @@ struct DayNav: View {
         }
         // On a page split on the fold, never wider than the narrower side (put it in the header's trailing group, or as
         // its own leading and trailing groups); elsewhere this changes nothing.
-        .frame(maxWidth: contentWidth.flatMap { fold.narrowerSide(width: $0) })
+        .atMost(contentWidth.flatMap { fold.narrowerSide(width: $0) })
         .popover(isPresented: $picking) {
             DatePicker("Go to a day", selection: Binding(get: { Fmt.chartDate(day) }, set: { go(Day.of($0)); picking = false }),
                        in: Fmt.chartDate(Self.first)...Fmt.chartDate(today), displayedComponents: .date)

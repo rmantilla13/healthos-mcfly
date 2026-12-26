@@ -7,58 +7,51 @@ import XCTest
 /// nothing tappable on the fold, and nothing chosen or read again lost to one. With TEST_RUNNER_DUO_SHOTS set, each
 /// drawing is written as a PNG. Everything shown is made up.
 @MainActor
-final class RecordsDuoTests: XCTestCase {
-    private static let states: [DuoState] = [.outer, .innerPortrait(), .innerLandscape(), .innerLandscape(foldActive: true), .innerSplit(bar: .trailing)]
-
-    private func dashboard() throws -> Dashboard {
-        let d = Dashboard()
-        d.authMode = "required"
-        d.signedIn()
-        d.apply(status: try JSONDecoder().decode(ServerStatus.self, from: Data(#"{"hosted":false,"settings":{"cycleTracking":true},"user":{"id":"made-up","role":"member"}}"#.utf8)))
-        d.phase = .ready
-        return d
+final class RecordsDuoTests: MadeUpCase {
+    override func setUp() async throws {
+        try await super.setUp()
+        MadeUp.answers = [
+            "/api/cycle": try MadeUp.fixture("cycle-v2"),
+            "/api/labs": try MadeUp.fixture("labs"),
+            "/api/labs/documents": Data(#"{"documents":[{"id":"d1","name":"Made-up results.pdf","mime":"application/pdf","size":1258291,"uploadedAt":1796000000000,"readAt":null}]}"#.utf8),
+            "/api/labs/reader": Data(#"{"source":"shared","reason":null,"limit":20,"usedToday":3}"#.utf8),
+        ]
     }
 
-    private func cycle(_ data: CycleData) throws -> some View {
-        CycleScreen().environment(try dashboard()).environment(\.cycleCalls, .init(read: { data }, write: { _, _ in }, whose: { { true } }, saved: {}))
+    private func cycle() throws -> some View { onPage(CycleScreen(), try dashboard(["cycleTracking": true])) }
+    private func labs() throws -> some View { onPage(LabsScreen(), try dashboard()) }
+
+    func testTheyDraw() async throws {
+        try await draw("cycle", still: false) { try self.cycle() }
+        try await draw("labs", still: false) { try self.labs() }
     }
 
-    private final class Count { var labs = 0 }
-
-    private func labs(_ count: Count = Count(), reader: String = #"{"source":"shared","reason":null,"limit":20,"usedToday":3}"#) throws -> some View {
-        let data = try LabsTests.data(), answer = try JSONDecoder().decode(LabReader.self, from: Data(reader.utf8))
-        let report = LabDocument(id: "d1", name: "Made-up results.pdf", mime: "application/pdf", size: 1_258_291, uploadedAt: 1_796_000_000_000, readAt: nil)
-        return LabsScreen().environment(try dashboard()).environment(\.labsReads, LabsReads(labs: { _ in count.labs += 1; return data }, documents: { _ in [report] }, reader: { _ in answer }))
+    func testNothingTappableIsOnTheFold() async throws {
+        try await keepsOffTheFold { try self.cycle() }
+        try await keepsOffTheFold { try self.labs() }
     }
 
-    func testCycleDrawsInEveryState() async throws {
-        let data = try CycleTests.fixture()
-        for state in Self.states {
-            for dark in [false, true] { try await DuoSnapshot.draw(try cycle(data), as: state, dark: dark, name: "cycle") }
-            try await DuoSnapshot.draw(try cycle(data), as: state, typeSize: .accessibility3, name: "cycle")
-        }
-        for state in DuoState.folded {
-            for size: DynamicTypeSize in [.large, .accessibility3] { try await DuoFoldAssertions.assertNothingTappableOnTheFold(try cycle(data), state: state, typeSize: size) }
-        }
+    func testAFoldReadsNothingAgain() async throws {
+        try await readsNothingOnAFold(try cycle())
+        try await readsNothingOnAFold(try labs())
     }
 
-    func testBloodRecordsDrawInEveryState() async throws {
-        for state in Self.states {
-            for dark in [false, true] { try await DuoSnapshot.draw(try labs(), as: state, dark: dark, name: "labs") }
-            try await DuoSnapshot.draw(try labs(), as: state, typeSize: .accessibility3, name: "labs")
-        }
-        for state in DuoState.folded {
-            for size: DynamicTypeSize in [.large, .accessibility3] { try await DuoFoldAssertions.assertNothingTappableOnTheFold(try labs(), state: state, typeSize: size) }
-        }
+    /// The chart or table switch is at its panel's trailing edge, on a panel as wide as the open Duo too.
+    func testTheChartSwitchIsAtItsPanelsEdge() async throws {
+        let host = try await host(try cycle(), as: .innerLandscape())
+        defer { host.close() }
+        let elements = try await host.elements()
+        let table = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Table" })
+// The calendar's panel, under it, ends at the same edge.
+        let next = try XCTUnwrap(elements.first { $0.accessibilityLabel == "The month after" })
+        XCTAssertEqual(table.accessibilityFrame.maxX, next.accessibilityFrame.maxX, accuracy: 20)
     }
 
     /// On the open Duo a press on a marker shows it beside the list, and it's still the one shown after folding and
-    /// unfolding, with nothing read again.
+    /// unfolding.
     func testTheChosenMarkerSurvivesAFold() async throws {
-        let count = Count()
-        let host = try await DuoHost(try labs(count), as: .innerLandscape())
+        let host = try await host(try labs(), as: .innerLandscape())
         defer { host.close() }
-        try await until(host) { count.labs == 1 }
         let band = try XCTUnwrap(DuoFoldAssertions.band(.innerLandscape()))
         func beside() async throws -> [String] { try await host.elements().filter { $0.accessibilityFrame.minX > band.upperBound }.compactMap(\.accessibilityLabel) }
         let pressed = try await DuoAccessibility.whileOn { () async throws -> Bool in
@@ -77,12 +70,5 @@ final class RecordsDuoTests: XCTestCase {
         for state: DuoState in [.outer, .innerLandscape()] { try await host.set(state) }
         let after = try await beside()
         XCTAssertTrue(after.contains("LDL cholesterol"), "\(after)")
-        XCTAssertEqual(count.labs, 1)
-    }
-
-    private func until(_ host: DuoHost, _ done: () -> Bool) async throws {
-        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertTrue(done())
-        try await host.settle()
     }
 }

@@ -15,28 +15,6 @@ struct LabsScreen: View {
     }
 }
 
-/// The page's three reads, for tests to answer in the server's place.
-struct LabsReads {
-    var labs: @MainActor (Dashboard) async throws -> LabsData
-    var documents: @MainActor (Dashboard) async throws -> [LabDocument]
-    /// nil from a server that can't read reports.
-    var reader: @MainActor (Dashboard) async throws -> LabReader?
-
-    static let live = LabsReads(labs: { try await $0.labs() }, documents: { try await $0.fetch { try await $0.labDocuments() } },
-                                reader: { try await $0.fetch { try await $0.labReader() } })
-}
-
-private struct LabsReadsKey: EnvironmentKey {
-    static let defaultValue = LabsReads.live
-}
-
-extension EnvironmentValues {
-    var labsReads: LabsReads {
-        get { self[LabsReadsKey.self] }
-        set { self[LabsReadsKey.self] = newValue }
-    }
-}
-
 /// What the page shows and has open, kept above the panes so a fold changes none of it.
 struct LabsState {
     var labs = Loaded<LabsData>()
@@ -66,15 +44,14 @@ struct LabsState {
 private struct LabsPage: View {
     let tab: String?
     @Environment(Dashboard.self) private var dashboard
-    @Environment(\.labsReads) private var reads
     @State private var state = LabsState()
 
     var body: some View {
         DuoPage { _ in LabsContent(state: $state) }
             .refreshable { await dashboard.load() }
-            .reads($state.labs, ask: reads.labs)
-            .reads($state.documents, ask: reads.documents)
-            .reads($state.reader, ask: reads.reader)
+            .reads($state.labs) { try await $0.labs() }
+            .reads($state.documents) { d in try await d.fetch { try await $0.labDocuments() } }
+            .reads($state.reader) { d in try await d.fetch { try await $0.labReader() } }
             .onChange(of: tab, initial: true) { if tab == "add" { state.adding = .init() } }
             .sheet(isPresented: Binding(get: { state.sheet && state.shown() != nil }, set: { state.sheet = $0 })) {
                 if let marker = state.shown(), let data = state.labs.data {
@@ -99,10 +76,6 @@ private struct LabsPage: View {
                 }
             }
     }
-}
-
-private extension View {
-    func reads<T>(_ to: Binding<Loaded<T>>, ask: @escaping @MainActor (Dashboard) async throws -> T) -> some View { reads(to, 0, ask) }
 }
 
 struct LabsContent: View {
