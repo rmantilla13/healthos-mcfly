@@ -94,12 +94,15 @@ struct Segmented<Value: Hashable>: View {
 private struct AtMost: Layout {
     let width: CGFloat
 
-    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize { .init(width: min(proposal.width ?? width, width), height: proposal.height) }
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize { .init(width: proposal.width.map { min($0, width) }, height: proposal.height) }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(capped(proposal)) ?? .zero }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+        return CGSize(width: min(size.width, width), height: size.height)
+    }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: capped(proposal))
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

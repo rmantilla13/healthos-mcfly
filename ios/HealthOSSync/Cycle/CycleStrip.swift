@@ -80,7 +80,7 @@ struct CycleStrip: View {
                     .accessibilityHidden(true)
                 label("Today", d.x, Self.floor - 18, of: n)
             }
-            ForEach(days.filter { $0.at % weeks == 0 }) { d in label(Fmt.day(d.date), d.x, 7, of: n) }
+            ForEach(days.filter { $0.at % weeks == 0 }) { d in label(Fmt.day(d.date, "MMMd"), d.x, 7, of: n) }
             if let d = days.first(where: { $0.at == picked }) {
                 PointMark(x: .value("Day", d.x), y: .value("Fertile", (d.top + Self.floor) / 2))
                     .symbol { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.ink, lineWidth: 2).frame(width: bar + 4, height: d.top - Self.floor + 4) }
