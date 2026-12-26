@@ -68,7 +68,7 @@ final class ProfilePhoneTests: XCTestCase {
         let page = NavigationStack {
             ProfileScreen(query: ["tab": tab.rawValue]).navigationTitle("Profile").navigationBarTitleDisplayMode(.inline)
         }
-        .environment(d).environment(AppModel()).environment(\.dynamicTypeSize, size)
+        .font(.app(.text)).toggleStyle(.appSwitch).environment(d).environment(AppModel()).environment(\.dynamicTypeSize, size)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
