@@ -1,618 +1,313 @@
-// The Body page: your figure and the measurements you add (weight, body fat, lean mass) first, then, once a device
-// has sent anything, one day of its readings (Overview) and a tab per area. Activity lives here as a tab; its old
-// address (#/activity) opens that tab. Every number is a reading or a plain sum of readings; none is invented.
-import '../styles/body.css';
-import { type ReactNode, useId, useState } from 'react';
-import { BODY_METRICS, type BodyLatest, type BodyMetric } from '../../shared/body.ts';
-import { SPO2_BANDS, spo2Band } from '../../shared/metrics.ts';
-import type { DayData, Point, Status, Summary, Trends } from '../../shared/types.ts';
-import { cumulative, drawThrough, extent } from '../charts/day.ts';
-import { Gauge, MiniBars, MiniDots, MiniLine } from '../charts/Mini.tsx';
-import { AreaCurve, Change, HourBars } from '../charts/Neka.tsx';
-import { AllHiddenNote, CardRow, useAllHidden } from '../components/CardRow.tsx';
-import { AddEntrySheet } from '../components/body/AddEntrySheet.tsx';
-import { BiomarkersCard } from '../components/body/BiomarkersCard.tsx';
-import { FigureCard } from '../components/body/FigureCard.tsx';
-import { GlucoseCard } from '../components/body/GlucoseCard.tsx';
-import { MEASURE_DAYS, MeasurementCard } from '../components/body/MeasurementCard.tsx';
-import { WorkoutCard } from '../components/body/WorkoutCard.tsx';
-import { figureVariant } from '../components/Figure.tsx';
-import { Icon, type IconName } from '../components/Icon.tsx';
-import { MetricSheetLink } from '../components/MetricSheet.tsx';
-import { compact, fmt, fmtDate, href, shiftDate, temp, useApi, useCardShown, useUnits } from '../lib.ts';
-import { Activity, DAY, DayNav, IntroTools, Metabolism, Tabs, Trend, useRange } from './Detail.tsx';
-import { PageIntro } from '../components/PageIntro.tsx';
-import { CardHead, Stale, signed } from './Home.tsx';
+// Body: the 3D body as a map of what's measured. Each point is where a reading is taken, or the part of you it's
+// about; choosing one turns the body to it and says how it's measured, what can move it and when to talk to a doctor.
+// Movement, and the measurements you take yourself, have their own tabs.
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { LabsData } from '../../shared/labs.ts';
+import type { LearnKey } from '../../shared/learn.ts';
+import type { MetricKey } from '../../shared/metrics.ts';
+import type { Status } from '../../shared/types.ts';
+import { Beats } from '../body/Beats.tsx';
+import { BodyMap, figureOf, showsBody } from '../body/BodyMap.tsx';
+import { Explain } from '../body/Explain.tsx';
+import { HiddenHere } from '../components/CardChoices.tsx';
+import { MetricSheet } from '../components/MetricSheet.tsx';
+import { fmtDate, href, localDay, relativeDay, useApi, useCardShown, useUnits } from '../lib.ts';
+import { type Reading, SIGNALS, type Signal, TEMPERATURES, nameOf, pointOf, sayDay, signalOf, unitOf, useReadings, written } from '../signals.ts';
+import { UsualChip, UsualStrip, toneOf } from '../ui/Usual.tsx';
+import { Loading, PageTools, Panel, Row, Tabs, Unit } from '../ui/ui.tsx';
+import { Activity } from './Activity.tsx';
+import { Measurements } from './Measurements.tsx';
+import '../styles/explore.css';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'recovery', label: 'Recovery' },
-  { id: 'strain', label: 'Strain' },
+  { id: 'explore', label: 'Explore' },
   { id: 'activity', label: 'Activity' },
-  { id: 'temperature', label: 'Temperature' },
-  { id: 'cardiovascular', label: 'Cardiovascular' },
-  { id: 'metabolism', label: 'Metabolism' },
+  { id: 'metabolism', label: 'Measurements' },
 ];
-export const bodyHref = (id: string) => (id === 'overview' ? '#/body' : `#/body?tab=${id}`);
-// The intro on every tab, so switching tabs never moves it (the page's title, Body, is in the shell's header).
-const TITLE = 'Your body, in perspective.';
-const SUB = 'Measurements you add. Progress you can see.';
 
-/** "Change my representation ↗": onboarding's first step again, to pick the portrait, a digital human or the numbers. */
-function Representation() {
-  return (
-    <a className="pill" href={href('welcome')}>
-      Change my representation
-      <Icon name="arrow-up-right" size={14} />
-    </a>
-  );
+export function Body({ params, status }: { params: URLSearchParams; status: Status }) {
+  const asked = params.get('tab');
+  // Links to tabs this page used to have: strain is on Activity now, and the rest are on Vitals.
+  const moved = ['recovery', 'cardiovascular', 'temperature'].includes(asked ?? '');
+  useEffect(() => {
+    if (moved) location.replace(href('vitals'));
+  }, [moved]);
+  if (moved) return null;
+  const tab = asked === 'strain' ? 'activity' : (TABS.find((t) => t.id === asked)?.id ?? 'explore');
+  const tabs = <Tabs label="Body" tabs={TABS} current={tab} hrefOf={(id) => (id === 'explore' ? '#/body' : `#/body?tab=${id}`)} />;
+  if (tab === 'activity') return <Activity tabs={tabs} status={status} />;
+  if (tab === 'metabolism') return <Measurements tabs={tabs} status={status} />;
+  return <Explore tabs={tabs} status={status} about={params.get('about') as LearnKey | null} />;
 }
 
-export function Body({ params, stepGoal, date, setDate }: { params: URLSearchParams; stepGoal: number; date: string | null; setDate: (d: string | null) => void }) {
-  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab')! : 'overview';
-  const tabs = <Tabs tabs={TABS} current={tab} hrefOf={bodyHref} label="Body" />;
-  if (tab === 'activity') return <Activity stepGoal={stepGoal} title={TITLE} sub={SUB} tabs={tabs} />;
-  if (tab === 'metabolism') return <Metabolism tabs={tabs} title={TITLE} sub={SUB} />;
-  const spec = TREND_TABS[tab];
-  if (spec) return <TrendTab key={tab} tabs={tabs} specs={spec} />;
-  return <Overview tabs={tabs} date={date} setDate={setDate} />;
-}
+const BLOOD: Signal = { id: 'blood_tests', name: 'Blood tests', inline: 'blood tests', metrics: [], spot: 'elbow', unit: '', write: String };
+/**
+ * Down one side of the body and then the other, by height, so the lines to them never cross. The last two are worked
+ * out from several points. `card`: what hides it, for people who chose not to see it on Body.
+ */
+const PLACES: { id: LearnKey; side?: 'left' | 'right'; card?: string }[] = [
+  { id: 'sleep_hours', side: 'left' },
+  { id: 'spo2', side: 'left' },
+  { id: 'glucose', side: 'left', card: 'body.glucose' },
+  { id: 'temperature', side: 'left' },
+  { id: 'vo2max', side: 'left' },
+  { id: 'steps', side: 'left', card: 'body.steps' },
+  { id: 'resp_rate', side: 'right' },
+  { id: 'resting_hr', side: 'right', card: 'body.rhr' },
+  { id: 'blood_tests', side: 'right', card: 'body.biomarkers' },
+  { id: 'hrv', side: 'right', card: 'body.hrv' },
+  { id: 'body_composition', side: 'right', card: 'body.composition' },
+  { id: 'recovery', card: 'body.recovery' },
+  { id: 'strain', card: 'body.strain' },
+];
+const MEASURED = [...SIGNALS, ...TEMPERATURES];
+/** `also`: for the temperature, the ones that aren't the main reading. A watch's and a thermometer's can both be there. */
+type Part = { id: LearnKey; side?: 'left' | 'right'; signal: Signal; reading?: Reading; also: Reading[]; value?: string };
+/** Its readings from today that are outside the usual. */
+const outOf = (p: Part) => [p.reading, ...p.also].filter((r) => r !== undefined).filter((r) => !r.age && toneOf(r.at));
 
-// ---------- Overview: your figure and measurements, then one day from your devices ----------
-
-const OVERVIEW_TRENDS = 'resting_hr,recovery,resp_rate,body_temp,wrist_temp,skin_temp,active_energy';
-const TEMP_METRIC: Record<string, string> = { 'Body temp': 'body_temp', 'Wrist temp': 'wrist_temp', 'Skin temp': 'skin_temp' };
-const MEASURES = BODY_METRICS.map((m) => m.metric);
-/** The cards under "From your devices": with every one hidden, the heading and day picker go too. */
-const DEVICE_CARDS = ['body.rhr', 'body.hrv', 'body.strain', 'body.recovery', 'body.heart', 'body.metrics', 'body.energy', 'body.steps', 'body.workout', 'body.glucose', 'body.biomarkers'];
-
-function Overview({ tabs, date, setDate }: { tabs: ReactNode; date: string | null; setDate: (d: string | null) => void }) {
-  const q = date ? `?date=${date}` : '';
-  // The figure and your measurements are as of today; the day picker moves only what your devices recorded below them.
-  const { data: now, error, loading } = useApi<Summary>('/summary');
-  const { data: s } = useApi<Summary>(`/summary${q}`);
-  // Already loaded by the shell: the perspective, the figure, the photo.
-  const { data: status } = useApi<Status>('/status');
-  const { data: measured } = useApi<Trends>(`/trends?metrics=${MEASURES.join(',')}&days=${MEASURE_DAYS}`);
-  const { data: latest } = useApi<BodyLatest>('/body/latest');
-  // A weigh-in typed in doesn't count (latestDataDate leaves it out): this part waits for a device's readings.
-  const devices = now ? now.latestDataDate !== null : false;
-  // 45 days: the temperature row compares with the 30 days before its latest reading, which can be two weeks old.
-  const { data: t } = useApi<Trends>(devices ? `/trends?metrics=${OVERVIEW_TRENDS}&days=45${date ? `&date=${date}` : ''}` : null);
-  const { data: day } = useApi<DayData>(devices ? `/day?metrics=heart_rate,steps,active_energy${date ? `&date=${date}` : ''}` : null);
+/** `about`: the point to open on, from its address. */
+function Explore({ tabs, status, about }: { tabs: ReactNode; status: Status; about: LearnKey | null }) {
+  const units = useUnits();
   const shown = useCardShown();
-  const allHidden = useAllHidden('body');
-  const [adding, setAdding] = useState<BodyMetric | null>(null);
-  const devicesId = useId();
-  if (error && !now) return <div className="page-message">Couldn't load your data: {error.message}</div>;
-  if (!now) return <div className="page-message">Loading…</div>;
-  const tr = t ?? {};
-  const label = (d: string) => fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-  const settings = status?.settings;
-  const perspective = settings?.perspective ?? 'portrait';
-  // 'Just the statistics', or the figure card hidden: the measurements go in a row with the story under them.
-  const figure = perspective !== 'stats' && shown('body.figure');
-  const measures = shown('body.composition');
-  const story = shown('body.story');
-  const add = (metric: BodyMetric) => (opener: HTMLElement) => {
-    // So the sheet gives focus back to the button that opened it (Safari doesn't focus a clicked button).
-    opener.focus();
-    setAdding(metric);
-  };
+  const today = localDay();
+  // Weight and cardio fitness may be weeks apart.
+  const { readings, error } = useReadings(MEASURED, { days: 90, day: today, date: null, today });
+  const labs = useApi<LabsData>('/labs');
+  const [chosen, setChosen] = useState(about);
+  const [lit, setLit] = useState<string | null>(null);
+  const [open, setOpen] = useState<MetricKey | null>(null);
+  const top = useRef<HTMLDivElement>(null);
 
+  const parts = useMemo(
+    () =>
+      PLACES.filter((p) => !p.card || shown(p.card)).map(({ id, side }): Part => {
+        const signal = signalOf(id) ?? BLOOD;
+        const reading = readings?.find((r) => r.signal === signal);
+        const also = id === 'temperature' ? (readings ?? []).filter((r) => TEMPERATURES.includes(r.signal) && r.metric !== reading?.metric) : [];
+        const drawn = labs.data?.panels[0]?.collected;
+        const blood = signal === BLOOD ? (drawn ? fmtDate(drawn) : labs.data ? undefined : labs.error ? "Couldn't be loaded" : 'Loading…') : undefined;
+        return { id, side, signal, reading, also, value: reading ? written(signal, reading.latest.value, units) : blood };
+      }),
+    [readings, labs.data, labs.error, units, shown],
+  );
+  const points = useMemo(() => parts.map((p) => ({ ...pointOf(p.signal, p.reading, units), ...(!p.reading && { note: p.value }), ...(outOf(p).length && { tone: 'watch' as const }) })), [parts, units]);
+  const part = parts.find((p) => p.id === chosen);
+  const latest = (id: LearnKey) => parts.find((p) => p.id === id)?.reading?.latest.value;
+
+  /** Its explanation opens under the body on a phone, and may have been scrolled past on a computer: its title comes into view. */
+  const show = (id: LearnKey | null, block: ScrollLogicalPosition) => {
+    flushSync(() => setChosen(id));
+    const title = top.current!.querySelector<HTMLElement>(':scope > .panel h2')!;
+    title.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return title;
+  };
+  /** From the end of one explanation to the start of the next, with the body turning as you go. The button pressed is gone by then. */
+  const goTo = (id: LearnKey | null) => {
+    const title = show(id, 'end');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  };
+  const ready = Boolean(readings);
+  useEffect(() => {
+    if (about && ready) top.current!.querySelector(':scope > .panel h2')!.scrollIntoView({ block: 'nearest' });
+  }, [about, ready]);
+
+  if (!readings) return <><PageTools tabs={tabs} /><Loading error={error} what="your readings" /></>;
+  const label = (p: Part) => (
+    <button type="button" className="place" aria-pressed={p.id === chosen} onClick={() => show(p.id === chosen ? null : p.id, 'nearest')} onPointerEnter={() => setLit(p.id)} onPointerLeave={() => setLit(null)} onFocus={() => setLit(p.id)} onBlur={() => setLit(null)}>
+      <span>{p.signal.name}</span>
+      <small>{p.value ?? 'No reading'}</small>
+      {p.reading?.age ? <small>{relativeDay(p.reading.latest.date, today)}</small> : <UsualChip at={p.reading?.at ?? null} />}
+    </button>
+  );
+  const next = part && parts[(parts.indexOf(part) + 1) % parts.length];
+  const drawn = showsBody(status.settings) && shown('body.figure');
+  const several = parts.filter((p) => !p.side);
   return (
-    <div className={`page page-wide body-page ${loading ? 'is-refreshing' : ''}`}>
-      <PageIntro title={TITLE} sub={SUB} actions={<Representation />}>
-        {devices ? <IntroTools tabs={tabs} /> : null}
-      </PageIntro>
-      {(figure || measures || story) && (
-        <div className={`body-hero${figure ? '' : ' no-figure'}`}>
-          {figure && <FigureCard s={now} photo={status?.photo ?? null} perspective={perspective} figure={figureVariant(settings)} />}
-          {(measures || story) && (
-            <div className="body-measures">
-              {measures &&
-                MEASURES.map((metric) => (
-                  <MeasurementCard key={metric} metric={metric} points={measured?.[metric] ?? []} latest={latest?.[metric]} asOf={now.date} onAdd={add(metric)} />
-                ))}
-              {story && <StoryCard figure={figure} />}
+    <>
+      <PageTools tabs={tabs} />
+      <div className="explore" ref={top}>
+        <div className="explore-map">
+          <Plate parts={parts} chosen={chosen} lit={lit ?? chosen} label={label}>
+            {(onPlace) =>
+              drawn && (
+                <BodyMap variant={figureOf(status.settings)} points={points} chosen={chosen} lit={lit} onPoint={setLit} onChoose={(id) => show(id as LearnKey, 'nearest')} bpm={latest('resting_hr')} breaths={latest('resp_rate')} onPlace={onPlace} />
+              )
+            }
+          </Plate>
+          {several.length > 0 && (
+            <div className="line">
+              <span className="small quiet">Worked out from several of these</span>
+              {several.map((p) => (
+                <span key={p.id}>{label(p)}</span>
+              ))}
             </div>
           )}
         </div>
-      )}
-      {devices && s && DEVICE_CARDS.some(shown) && (
-        <section className="body-devices" aria-labelledby={devicesId}>
-          <div className="body-devices-head">
-            <h2 id={devicesId}>From your devices</h2>
-            <DayNav today={s.today} date={date} setDate={setDate} label={label} />
-          </div>
-          <DeviceRows s={s} tr={tr} day={day} date={date} />
-        </section>
-      )}
-      {allHidden && <AllHiddenNote />}
-      {adding && <AddEntrySheet metric={adding} today={now.today} demo={now.demo} onClose={() => setAdding(null)} />}
-    </div>
-  );
-}
-
-/** What a scale, a scan or your records can add, and (beside a figure) that the figure isn't a measurement. */
-function StoryCard({ figure }: { figure: boolean }) {
-  return (
-    <section className="card body-story">
-      <p className="eyebrow">A picture of your progress</p>
-      <h2>Make your measurements part of the story.</h2>
-      <p>Add your weight, body fat or lean mass directly from a scale, a scan or your records. Each entry keeps its date so you can follow changes over time.</p>
-      <p className="body-story-fine">No wearable connection needed.{figure && ' Your portrait is a visual representation, not a measurement.'}</p>
-    </section>
-  );
-}
-
-/** One day of what WHOOP, Apple Watch or a Fitbit export recorded (the cards from before the redesign). */
-function DeviceRows({ s, tr, day, date }: { s: Summary; tr: Trends; day: DayData | undefined; date: string | null }) {
-  return (
-    <>
-      <CardRow
-        className="cards cards-4"
-        fill={{ wide: 4, mid: 3, small: 2 }}
-        cards={[
-          ['body.rhr', <RestingHrCard s={s} points={tr.resting_hr ?? []} />],
-          ['body.hrv', <HrvCard s={s} />],
-          ['body.strain', <StrainCard s={s} />],
-          ['body.recovery', <RecoveryCard s={s} points={tr.recovery ?? []} />],
-        ]}
-      />
-      <CardRow
-        className="split split-body"
-        pair
-        cards={[
-          ['body.heart', <HeartTodayCard day={day} />],
-          ['body.metrics', <BodyMetricsCard s={s} t={tr} />],
-        ]}
-      />
-      <CardRow
-        className="split split-even"
-        pair
-        cards={[
-          ['body.energy', <EnergyCard day={day} points={tr.active_energy ?? []} date={s.date} />],
-          ['body.steps', <StepsCard day={day} s={s} />],
-        ]}
-      />
-      <CardRow
-        className="cards cards-4"
-        fill={{ wide: 4, mid: 3, small: 2 }}
-        cards={[
-          ['body.workout', <WorkoutCard s={s} date={date} />],
-          ['body.glucose', <GlucoseCard s={s} date={date} />],
-          ['body.biomarkers', <BiomarkersCard s={s} date={date} />],
-        ]}
-      />
+        {part && next ? (
+          <About key={part.id} part={part} today={today} labs={labs} bpm={latest('resting_hr')} onOpen={setOpen}>
+            <div className="line">
+              <button type="button" className="btn" onClick={() => goTo(next.id)}>
+                Next: {next.signal.name.toLowerCase()}
+              </button>
+              <button type="button" className="btn btn-plain" onClick={() => goTo(null)}>
+                Whole body
+              </button>
+            </div>
+          </About>
+        ) : (
+          <Panel title="Where your readings come from">
+            <p>
+              {drawn ? "Each point is where a reading is taken, or the part of you it's about. Choose one" : 'Choose a reading'} to see how it's measured, what can move it up or down, and when to talk to a doctor.
+            </p>
+            <Outside parts={parts} onChoose={goTo} />
+            <button type="button" className="btn" onClick={() => goTo(parts[0].id)}>
+              Start at the top
+            </button>
+          </Panel>
+        )}
+      </div>
+      <HiddenHere ids={['body.figure', ...PLACES.flatMap((p) => p.card ?? [])]} />
+      {open && <MetricSheet metric={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-function NoData({ text }: { text: string }) {
-  return <p className="metric-empty">{text}</p>;
-}
-
-const mean = (vs: number[]) => (vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null);
-
-const STATUS = { low: 'Below your usual', normal: 'Within your usual', high: 'Above your usual' } as const;
-/** The summary's HRV status: 'optimal' is any night at or above the person's mean, as on Home. */
-const HRV_STATUS = { optimal: 'At or above your usual', normal: 'Within your usual', low: 'Below your usual' } as const;
-const weekPct = (w: { avg: number | null; prev: number | null } | undefined) => (w?.avg != null && w.prev ? ((w.avg - w.prev) / w.prev) * 100 : null);
-
-function RestingHrCard({ s, points }: { s: Summary; points: Point[] }) {
-  const v = s.vitals.heart;
+/** What's outside the usual today, as the way in to what that can mean. */
+function Outside({ parts, onChoose }: { parts: Part[]; onChoose: (id: LearnKey) => void }) {
+  const units = useUnits();
+  const out = parts.flatMap((p) => outOf(p).map((r) => ({ id: p.id, r })));
+  if (!out.length) return <p className="quiet">{sayDay(parts.flatMap((p) => (p.reading ? [p.reading, ...p.also] : [])), units)}</p>;
   return (
-    <article className="card metric metric-green">
-      <div className="metric-head">
-        <span>Resting heart rate</span>
-        {v.latest ? (
-          <MetricSheetLink metric="resting_hr" title="resting heart rate" date={s.date} section="Body" to={bodyHref('cardiovascular')} />
-        ) : (
-          <a href={bodyHref('cardiovascular')} className="metric-link" aria-label="Open resting heart rate">
-            <Icon name="arrow-up-right" size={16} />
-          </a>
-        )}
+    <section>
+      <h3>Outside your usual today</h3>
+      <div className="rows">
+        {out.map(({ id, r }) => (
+          <Row key={r.metric} title={nameOf(r)} note={<UsualChip at={r.at} />} value={written(r.signal, r.latest.value, units)} onClick={() => onChoose(id)} />
+        ))}
       </div>
-      {v.latest ? (
-        <>
-          <div className="metric-value">
-            {fmt(v.latest.value)}
-            <small>bpm</small>
-          </div>
-          <Change pct={weekPct(s.week?.restingHr)} better="down" />
-          {points.length > 1 && <MiniLine points={points.slice(-14)} format={(x) => `${fmt(x)} bpm`} color="var(--good)" height={48} label="Resting heart rate, last 14 days" />}
-          <div className="metric-foot">
-            <span className="metric-strong">
-              {v.status ? STATUS[v.status] : 'Building your baseline'}
-              <Stale date={v.latest.date} asOf={s.date} />
-            </span>
-            <span title="Compared with your own last 30 days, from the same device">last 30 days</span>
-          </div>
-        </>
-      ) : (
-        <NoData text="No resting heart rate yet." />
-      )}
-    </article>
-  );
-}
-
-function HrvCard({ s }: { s: Summary }) {
-  const l = s.hrv.latest;
-  const statusText = HRV_STATUS;
-  return (
-    <article className="card metric metric-blue">
-      <CardHead title="HRV" to={bodyHref('recovery')} metric={l ? 'hrv' : undefined} date={s.date} section="Body" />
-      {l ? (
-        <>
-          <div className="metric-value">
-            {fmt(l.value)}
-            <small>ms</small>
-          </div>
-          <Change pct={weekPct(s.week?.hrv)} better="up" />
-          <MiniDots points={s.hrv.series} baseline={s.hrv.baseline} format={(v) => `${fmt(v)} ms`} label="Heart rate variability, last 21 nights, with your usual range" height={56} />
-          <div className="metric-foot">
-            <span className="metric-strong">
-              {s.hrv.status ? statusText[s.hrv.status] : 'Building your baseline'}
-              <Stale date={l.date} asOf={s.date} />
-            </span>
-            <span title={s.hrv.metric === 'hrv_rmssd' ? 'WHOOP measures RMSSD during sleep' : 'Apple Watch measures SDNN'}>{s.hrv.metric === 'hrv_rmssd' ? 'RMSSD' : 'SDNN'}</span>
-          </div>
-        </>
-      ) : (
-        <NoData text="No HRV readings yet." />
-      )}
-    </article>
-  );
-}
-
-function StrainCard({ s }: { s: Summary }) {
-  const l = s.load;
-  if (!l)
-    return (
-      <article className="card metric metric-pink">
-        <CardHead title="Strain" to={bodyHref('strain')} />
-        <NoData text="Strain comes from WHOOP; active energy from Apple Health." />
-      </article>
-    );
-  const strain = l.kind === 'strain';
-  const v = l.latest.value;
-  const max = strain ? 21 : Math.max(800, (l.average ?? 0) * 1.6);
-  const bandText = strain ? (v < 10 ? 'Light' : v < 14 ? 'Moderate' : v < 18 ? 'High' : 'All out') : v >= (l.average ?? 0) ? 'Above usual' : 'Below usual';
-  return (
-    <article className="card metric metric-pink">
-      <CardHead title={strain ? 'Strain' : 'Active energy'} to={bodyHref('strain')} metric={strain ? 'strain' : 'active_energy'} date={s.date} section="Body" />
-      <div className="metric-value">
-        {strain ? fmt(v, 1) : fmt(v)}
-        <small>{strain ? '0–21' : 'kcal'}</small>
-      </div>
-      <div className="gauge-wrap">
-        <Gauge value={v} max={max} label={strain ? `Strain ${fmt(v, 1)} of 21` : `${fmt(v)} kcal`} />
-      </div>
-      <div className="metric-foot">
-        <span className="metric-strong">
-          {bandText}
-          <Stale date={l.latest.date} asOf={s.date} />
-        </span>
-        {l.average ? <span title="Compared with your 7-day average">{signed(((v - l.average) / l.average) * 100)}% vs avg</span> : null}
-      </div>
-    </article>
-  );
-}
-
-const ZONE = { green: { text: 'High', range: '67–100' }, yellow: { text: 'Moderate', range: '34–66' }, red: { text: 'Low', range: '0–33' } };
-
-function RecoveryCard({ s, points }: { s: Summary; points: Point[] }) {
-  const r = s.readiness;
-  if (r?.kind === 'vo2max') {
-    const delta = r.previous !== null ? r.latest.value - r.previous : null;
-    return (
-      <article className="card metric metric-green">
-        <CardHead title="Cardio fitness" to={bodyHref('cardiovascular')} metric="vo2max" date={s.date} section="Body" />
-        <div className="metric-value">
-          {fmt(r.latest.value, 1)}
-          <small>VO₂ max, mL/kg·min</small>
-        </div>
-        {delta !== null && <span className="chip">{signed(delta, 1)} vs last month</span>}
-        <div className="metric-foot">
-          <span>From Apple Watch</span>
-          <Stale date={r.latest.date} asOf={s.date} />
-        </div>
-      </article>
-    );
-  }
-  if (!r)
-    return (
-      <article className="card metric metric-green">
-        <CardHead title="Recovery" to={bodyHref('recovery')} />
-        <NoData text="Recovery comes from WHOOP; cardio fitness from Apple Watch." />
-      </article>
-    );
-  const z = ZONE[r.zone];
-  return (
-    <article className="card metric metric-green">
-      <CardHead title="Recovery" to={bodyHref('recovery')} metric="recovery" date={s.date} section="Body" />
-      <div className="metric-value">
-        {fmt(r.latest.value)}
-        <small>%</small>
-      </div>
-      <Change pct={weekPct(s.week?.recovery)} better="up" />
-      {points.length > 1 && <MiniBars points={points.slice(-14)} format={(v) => `${fmt(v)}%`} tone="green" label="Recovery, last 14 days" height={50} />}
-      <div className="metric-foot">
-        <span className={`zone-label zone-label-${r.zone}`}>
-          <i />
-          {z.text}
-          <Stale date={r.latest.date} asOf={s.date} />
-        </span>
-        <span>{z.range}</span>
-      </div>
-    </article>
-  );
-}
-
-function HeartTodayCard({ day }: { day: DayData | undefined }) {
-  const hr = day?.metrics.heart_rate;
-  const isToday = day ? day.date === day.today : true;
-  const through = day ? drawThrough(day.date, day.today, day.asOf) : null;
-  const hours = hr ? hr.hours.map((v, h) => (through !== null && h <= through ? v : null)) : [];
-  const readings = hours.filter((v): v is number => v !== null);
-  // The day's lowest and highest readings, not the range of the hourly averages (as on Vitals).
-  const upTo = (l?: (number | null)[]) => (through === null ? [] : l?.slice(0, through + 1));
-  const range = extent(upTo(hr?.min), upTo(hr?.max)) ?? extent(readings);
-  const last = isToday ? (day?.asOf ?? null) : null;
-  const latest = last !== null ? hours[last] : null;
-  return (
-    <section className="card metric heart-today">
-      <CardHead title={isToday ? 'Heart rate today' : 'Heart rate'} to="#/vitals" metric={hr && readings.length > 1 ? 'heart_rate' : undefined} date={day?.date} section="Body" />
-      {hr && readings.length > 1 ? (
-        <>
-          <div className="metric-value-row">
-            <div className="metric-value">
-              {fmt(latest ?? Math.round(mean(readings)!))}
-              <small>{latest !== null ? `bpm, ${String(last).padStart(2, '0')}:00–${String(last! + 1).padStart(2, '0')}:00` : 'bpm, average for the day'}</small>
-            </div>
-            {range && (
-              <span className="metric-status">
-                {fmt(range[0])}–{fmt(range[1])} bpm {isToday ? 'so far' : 'that day'}
-              </span>
-            )}
-          </div>
-          <AreaCurve hours={hours} typical={hr.typical} marker={last} format={(v) => fmt(v)} label={`Heart rate by the hour, ${isToday ? 'today' : day!.date}`} />
-          <div className="metric-foot">
-            <span className="legend-item">
-              <i className="legend-key dash" /> Your typical hour, last 30 days
-            </span>
-          </div>
-        </>
-      ) : (
-        <NoData text={day && !hr ? 'Heart rate by the hour comes from Apple Watch, through the healthOS iPhone app.' : 'No heart rate readings on this day.'} />
-      )}
     </section>
   );
 }
 
-type Row = { key: string; icon: IconName; label: string; value: string; status: string | null; points: Point[]; to: string; color: string };
-
-function BodyMetricsCard({ s, t }: { s: Summary; t: Trends }) {
-  const units = useUnits();
-  const rows: Row[] = [];
-  const tv = s.vitals.temp;
-  const tm = TEMP_METRIC[tv.label] ?? 'body_temp';
-  if (tv.latest) {
-    const pts = t[tm] ?? [];
-    // A watch or band reads the skin, so its number means little alone: show the difference from your usual.
-    // The 30 days before the latest reading, with seven nights at least: the same window and minimum as its status.
-    const prior = pts.filter((p) => p.date < tv.latest!.date && p.date >= shiftDate(tv.latest!.date, -30)).map((p) => p.value);
-    const base = tm === 'body_temp' || prior.length < 7 ? null : mean(prior);
-    const f = (c: number) => temp(c, units);
-    const delta = base !== null ? (tv.latest.value - base) * (units === 'imperial' ? 9 / 5 : 1) : null;
-    rows.push({
-      key: 'temp',
-      icon: 'sun',
-      label: tv.label === 'Body temp' ? 'Body temperature' : `${tv.label === 'Wrist temp' ? 'Wrist' : 'Skin'} temperature`,
-      value: delta !== null ? `${Math.abs(delta) < 0.05 ? '±' : delta > 0 ? '+' : '−'}${fmt(Math.abs(delta), 1)} ${f(0).unit}` : `${fmt(f(tv.latest.value).value, 1)} ${f(0).unit}`,
-      status: tv.status ? STATUS[tv.status] : delta !== null ? 'Against your usual' : tm === 'body_temp' ? null : 'Building your baseline',
-      points: pts,
-      to: bodyHref('temperature'),
-      color: 'var(--series-3)',
-    });
-  }
-  const br = s.vitals.breathing;
-  if (br.latest)
-    rows.push({ key: 'resp', icon: 'vitals', label: 'Respiratory rate', value: `${fmt(br.latest.value, 1)} rpm`, status: br.status ? STATUS[br.status] : null, points: t.resp_rate ?? [], to: bodyHref('cardiovascular'), color: 'var(--series-1)' });
-  if (s.spo2.latest)
-    rows.push({
-      key: 'spo2',
-      icon: 'heart',
-      label: 'Blood oxygen',
-      value: `${fmt(s.spo2.latest.value, s.spo2.latest.value % 1 ? 1 : 0)}%`,
-      status: SPO2_BANDS[spo2Band(s.spo2.latest.value)].text,
-      points: s.spo2.series,
-      to: bodyHref('cardiovascular'),
-      color: 'var(--series-2)',
-    });
-  if (s.hrv.latest)
-    rows.push({
-      key: 'hrv',
-      icon: 'trend-up',
-      label: 'Heart rate variability',
-      value: `${fmt(s.hrv.latest.value)} ms`,
-      status: s.hrv.status ? HRV_STATUS[s.hrv.status] : null,
-      points: s.hrv.series,
-      to: bodyHref('recovery'),
-      color: 'var(--series-1)',
-    });
+/** The body with a label for each point down its sides, joined to it by a line that follows as the body turns. */
+function Plate({ parts, chosen, lit, label, children }: { parts: Part[]; chosen: string | null; lit: string | null; label: (p: Part) => ReactNode; children: (onPlace: (id: string, x: number, y: number, seen: number | null) => void) => ReactNode }) {
+  const plate = useRef<HTMLDivElement>(null);
+  const lines = useRef(new Map<string, SVGPolylineElement>());
+  /** Where each line leaves its label, and which way; and where the body's own picture starts. */
+  const ends = useRef({ of: new Map<string, { x: number; y: number; by: number }>(), left: 0, top: 0 });
+  const measure = useCallback(() => {
+    // Leaving the page, the observer can fire once more after it's gone.
+    if (!plate.current) return;
+    const map = plate.current.querySelector<HTMLElement>('.body-map');
+    if (map) Object.assign(ends.current, { left: map.offsetLeft, top: map.offsetTop });
+    for (const li of plate.current.querySelectorAll<HTMLElement>('li')) {
+      const onLeft = li.dataset.side === 'left';
+      ends.current.of.set(li.dataset.id!, { x: onLeft ? li.offsetLeft + li.offsetWidth + 8 : li.offsetLeft - 8, y: li.offsetTop + 15, by: onLeft ? 18 : -18 });
+    }
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const size = new ResizeObserver(measure);
+    size.observe(plate.current!);
+    return () => size.disconnect();
+  }, [measure]);
+  const onPlace = useCallback((id: string, x: number, y: number, seen: number | null) => {
+    const line = lines.current.get(id);
+    const { of, left, top } = ends.current;
+    const end = of.get(id);
+    if (!line || !end) return;
+    line.setAttribute('points', `${end.x},${end.y} ${end.x + end.by},${end.y} ${left + x},${top + y}`);
+    // Faint round the back of the body, and gone while the body has leaned in past it.
+    line.style.opacity = String(seen === null ? 0 : 0.3 + 0.7 * seen);
+  }, []);
+  // On a phone the labels are a row to swipe: it follows what's chosen on the body, or by going to the next.
+  useEffect(() => {
+    const label = plate.current!.querySelector<HTMLElement>(`li[data-id='${chosen}']`);
+    const row = label?.parentElement;
+    if (row) row.scrollTo({ left: label.offsetLeft - (row.clientWidth - label.offsetWidth) / 2 });
+  }, [chosen]);
+  const sides = parts.filter((p) => p.side);
+  const body = children(onPlace);
   return (
-    <section className="card metric body-metrics">
-      <CardHead title="Body metrics" to={bodyHref('cardiovascular')} />
-      {rows.length === 0 && <NoData text="Overnight readings appear here once WHOOP or Apple Watch has a night." />}
+    <div className="plate" ref={plate} data-plain={!body || undefined}>
+      {body}
+      <svg className="plate-lines" aria-hidden="true">
+        {sides.map((p) => (
+          <polyline
+            key={p.id}
+            ref={(line) => {
+              if (line) lines.current.set(p.id, line);
+              else lines.current.delete(p.id);
+            }}
+            data-lit={p.id === lit || undefined}
+          />
+        ))}
+      </svg>
       <ul>
-        {rows.map((r) => (
-          <li key={r.key}>
-            <a href={r.to}>
-              <span className="insight-icon tone-neutral">
-                <Icon name={r.icon} size={16} />
-              </span>
-              <span className="body-metric-label">{r.label}</span>
-              <span className="body-metric-value">
-                <b>{r.value}</b>
-                {r.status && <small>{r.status}</small>}
-              </span>
-              <span className="body-metric-spark">
-                {r.points.length > 1 && <MiniLine points={r.points.slice(-14)} format={() => ''} color={r.color} height={28} label={`${r.label}, last two weeks`} />}
-              </span>
-              <Icon name="chevron-right" size={16} />
-            </a>
+        {sides.map((p) => (
+          <li key={p.id} data-id={p.id} data-side={p.side}>
+            {label(p)}
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/** Hours to draw: from 6:00 (or the first reading, if earlier) to the last hour of the day. */
-const firstHour = (hours: (number | null)[]) => Math.min(6, Math.max(0, hours.findIndex((v) => v !== null && v > 0)));
-
-function EnergyCard({ day, points, date }: { day: DayData | undefined; points: Point[]; date: string }) {
-  const e = day?.metrics.active_energy;
-  const through = day ? drawThrough(day.date, day.today, day.asOf) : null;
-  const hours = e ? e.hours.map((v, h) => (through !== null && h <= through ? v : null)) : [];
-  const total = hours.reduce<number>((a, v) => a + (v ?? 0), 0);
-  const daily = points.find((p) => p.date === date);
-  return (
-    <section className="card metric">
-      <CardHead title="Energy burned" to={bodyHref('strain')} metric={(e && total > 0) || daily ? 'active_energy' : undefined} date={date} section="Body" range={e && total > 0 ? 'day' : undefined} />
-      {e && total > 0 ? (
-        <>
-          <div className="metric-value">
-            {fmt(total)}
-            <small>active kcal{day && day.date === day.today ? ' so far' : ''}</small>
-          </div>
-          <HourBars hours={hours} from={firstHour(hours)} format={(v) => `${fmt(v)} kcal`} tone="orange" accent={day && day.date === day.today ? day.asOf : null} label="Active energy by the hour" />
-        </>
-      ) : daily ? (
-        <>
-          <div className="metric-value">
-            {fmt(daily.value)}
-            <small>active kcal</small>
-          </div>
-          <NoData text="No hourly readings for this day." />
-        </>
-      ) : (
-        <NoData text="No active energy recorded on this day." />
-      )}
-    </section>
-  );
-}
-
-function StepsCard({ day, s }: { day: DayData | undefined; s: Summary }) {
-  const st = day?.metrics.steps;
-  const through = day ? drawThrough(day.date, day.today, day.asOf) : null;
-  const hours = st ? st.hours.map((v, h) => (through !== null && h <= through ? v : null)) : [];
-  const run = st ? cumulative(st.hours, through) : [];
-  const counted = through !== null ? (run[through] ?? 0) : 0;
-  const whoop = st?.total?.source === 'whoop' && st.total.value > counted;
-  const value = st?.total ? Math.max(st.total.value, counted) : counted || (s.activity.latest?.date === s.date ? s.activity.latest.value : 0);
-  const typical = through !== null ? st?.typical[through] : null;
-  const isToday = day ? day.date === day.today : true;
-  return (
-    <section className="card metric">
-      <div className="metric-head">
-        <span>Activity level</span>
-        <span className="metric-head-tools">
-          <Change pct={typical ? ((counted - typical) / typical) * 100 : null} better="up" title={isToday ? 'Against your typical count by this hour' : 'Against your typical day'} />
-          {value > 0 ? (
-            <MetricSheetLink metric="steps" title="activity level" date={s.date} section="Body" to={bodyHref('activity')} range="day" />
-          ) : (
-            <a href={bodyHref('activity')} className="metric-link" aria-label="Open activity">
-              <Icon name="arrow-up-right" size={16} />
-            </a>
-          )}
-        </span>
-      </div>
-      {value > 0 ? (
-        <>
-          <div className="metric-value">
-            {fmt(value)}
-            <small>
-              steps{isToday ? ' so far' : ''} · goal {compact(s.stepGoal)}
-            </small>
-          </div>
-          {counted > 0 && <HourBars hours={hours} from={firstHour(hours)} format={(v) => `${fmt(v)} steps`} tone="green" accent={isToday ? day!.asOf : null} label="Steps by the hour" />}
-          {whoop && <p className="card-note">The day's count is WHOOP's; the hours are from your iPhone or Apple Watch ({fmt(counted)}).</p>}
-        </>
-      ) : (
-        <NoData text="No steps recorded on this day." />
-      )}
-    </section>
-  );
-}
-
-// ---------- tabs that are trends over a range ----------
-
-type Spec = { key: string; title: string; format: (v: number, u: ReturnType<typeof useUnits>) => string; tick?: (v: number, u: ReturnType<typeof useUnits>) => string; note?: string; color?: string; zero?: boolean; always?: boolean };
-
-const tempF = (c: number, u: ReturnType<typeof useUnits>) => `${fmt(temp(c, u).value, 1)} ${temp(c, u).unit}`;
-const tempTick = (c: number, u: ReturnType<typeof useUnits>) => fmt(temp(c, u).value, 1);
-
-const TREND_TABS: Record<string, Spec[]> = {
-  recovery: [
-    { key: 'recovery', title: 'Recovery', format: (v) => `${fmt(v)}%`, note: 'WHOOP', color: 'var(--series-3)' },
-    { key: 'hrv_rmssd', title: 'HRV (RMSSD)', format: (v) => `${fmt(v)} ms`, tick: (v) => fmt(v), note: 'WHOOP, during sleep' },
-    { key: 'hrv_sdnn', title: 'HRV (SDNN)', format: (v) => `${fmt(v)} ms`, tick: (v) => fmt(v), note: 'Apple Watch' },
-    { key: 'resting_hr', title: 'Resting heart rate', format: (v) => `${fmt(v)} bpm`, tick: (v) => fmt(v), color: 'var(--series-2)', always: true },
-  ],
-  strain: [
-    { key: 'strain', title: 'Day strain', format: (v) => fmt(v, 1), note: 'WHOOP, 0–21', color: 'var(--series-2)', zero: true },
-    { key: 'active_energy', title: 'Active energy', format: (v) => `${fmt(v)} kcal`, tick: compact, color: 'var(--series-2)', zero: true, always: true },
-    { key: 'exercise_min', title: 'Exercise minutes', format: (v) => `${fmt(v)} min`, tick: (v) => fmt(v), color: 'var(--series-3)', zero: true },
-  ],
-  temperature: [
-    { key: 'body_temp', title: 'Body temperature', format: tempF, tick: tempTick },
-    { key: 'wrist_temp', title: 'Wrist temperature', format: tempF, tick: tempTick, note: 'Apple Watch, during sleep' },
-    { key: 'skin_temp', title: 'Skin temperature', format: tempF, tick: tempTick, note: 'WHOOP' },
-  ],
-  cardiovascular: [
-    { key: 'resting_hr', title: 'Resting heart rate', format: (v) => `${fmt(v)} bpm`, tick: (v) => fmt(v), color: 'var(--series-2)', always: true },
-    { key: 'hrv_rmssd', title: 'HRV (RMSSD)', format: (v) => `${fmt(v)} ms`, tick: (v) => fmt(v), note: 'WHOOP, during sleep' },
-    { key: 'hrv_sdnn', title: 'HRV (SDNN)', format: (v) => `${fmt(v)} ms`, tick: (v) => fmt(v), note: 'Apple Watch' },
-    { key: 'spo2', title: 'Blood oxygen', format: (v) => `${fmt(v, 1)}%`, tick: (v) => fmt(v), color: 'var(--series-2)', always: true },
-    { key: 'resp_rate', title: 'Respiratory rate', format: (v) => `${fmt(v, 1)} rpm`, tick: (v) => fmt(v, 1), always: true },
-    { key: 'vo2max', title: 'Cardio fitness (VO₂ max)', format: (v) => fmt(v, 1), note: 'mL/kg·min', color: 'var(--series-3)' },
-  ],
-};
-
-function TrendTab({ tabs, specs }: { tabs: ReactNode; specs: Spec[] }) {
-  const [range, setDays] = useRange();
-  const days = range === DAY ? 30 : range;
-  const units = useUnits();
-  const { data, loading } = useApi<Trends>(`/trends?metrics=${specs.map((x) => x.key).join(',')}&days=${days}`);
-  const t = data ?? {};
-  const shown = specs.filter((x) => x.always || (t[x.key]?.length ?? 0) > 0);
-  return (
-    <div className={`page page-wide ${loading ? 'is-refreshing' : ''}`}>
-      <PageIntro title={TITLE} sub={SUB}>
-        <IntroTools tabs={tabs} days={days} setDays={setDays} />
-      </PageIntro>
-      {data && shown.length === 0 && (
-        <section className="card">
-          <p className="muted">Nothing recorded in this range.</p>
-        </section>
-      )}
-      <div className="grid-2">
-        {shown.map((x) => (
-          <Trend
-            key={x.key}
-            title={x.title}
-            points={t[x.key] ?? []}
-            format={(v) => x.format(v, units)}
-            tickFormat={x.tick ? (v) => x.tick!(v, units) : undefined}
-            unitNote={x.note}
-            color={x.color}
-            zero={x.zero}
-          />
-        ))}
-      </div>
     </div>
+  );
+}
+
+/** One measurement: what it reads now, and what it means. */
+function About({ part: { signal, reading, also, id }, today, labs: { data: labs, error }, bpm, onOpen, children }: { part: Part; today: string; labs: { data?: LabsData; error?: Error }; bpm?: number; onOpen: (m: MetricKey) => void; children: ReactNode }) {
+  const units = useUnits();
+  return (
+    <Panel title={reading ? nameOf(reading) : signal.name}>
+      {reading ? (
+        <div className="stack-tight">
+          <div className="line">
+            <p className="stat stat-big">
+              {signal.write(reading.latest.value, units)}<Unit>{unitOf(signal, units)}</Unit>
+            </p>
+            <span className="quiet">{reading.soFar ? 'so far today' : relativeDay(reading.latest.date, today)}</span>
+            {!reading.age && <UsualChip at={reading.at} />}
+          </div>
+          {!reading.soFar && !signal.plain && <UsualStrip point={reading.latest} past={reading.points.slice(-31, -1)} format={(v) => signal.write(v, units)} old={reading.age > 0} />}
+          {also.length > 0 && (
+            <div className="rows">
+              {also.map((r) => (
+                <Row key={r.metric} title={nameOf(r)} note={<>{relativeDay(r.latest.date, today)} {!r.age && <UsualChip at={r.at} />}</>} value={written(r.signal, r.latest.value, units)} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : id === 'blood_tests' && labs?.panels.length ? (
+        <p>
+          {labs.markers.length} markers on file, last taken on {fmtDate(labs.panels[0].collected)}.
+        </p>
+      ) : id === 'blood_tests' && !labs ? (
+        <Loading error={error} what="your blood tests" />
+      ) : (
+        <p className="quiet">You have no recent reading of this.</p>
+      )}
+      {reading && id === 'resting_hr' && <Beats bpm={reading.latest.value} />}
+      {reading && id === 'hrv' && <Beats bpm={bpm ?? 60} vary={reading.latest.value} kind={reading.metric === 'hrv_sdnn' ? 'sdnn' : 'rmssd'} />}
+      <Explain of={id} at={reading?.age ? null : reading?.at} />
+      {id === 'blood_tests' ? (
+        <a className="btn" href={href('labs')}>
+          Open blood records
+        </a>
+      ) : signal.sheet && reading ? (
+        <button type="button" className="btn" onClick={() => onOpen(signal.sheet!)}>
+          See it over time
+        </button>
+      ) : (
+        reading && (
+          <a className="btn" href={href('vitals')}>
+            See it over time
+          </a>
+        )
+      )}
+      {children}
+    </Panel>
   );
 }

@@ -243,6 +243,8 @@ function checkScaled(per: FoodValues, quantity: number) {
   for (const [k, v] of Object.entries(per) as [FoodKey, number][]) {
     if (v * quantity > KEY_MAX[k]) throw bad("That's more than anyone eats in a day. Check the amounts and how many.");
   }
+  // A drink of 0.3 mL is 0.3 litres typed in the mL box. It would show as 0 mL.
+  if (Object.keys(per).length === 1 && per.water_ml && per.water_ml * quantity < 1) throw bad('Enter at least 1 mL of water.');
 }
 
 /** The day asked for (POST /day): today when none is sent; never later than today, never more than a year back. */

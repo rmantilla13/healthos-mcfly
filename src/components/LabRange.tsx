@@ -1,95 +1,54 @@
-// A lab result against its range: a small bar with the range shaded and the result marked, and the status in words.
-// The words carry the meaning; colour and the bar only repeat it. Shared by the Lab tests page and the Body card.
-import { useId, useState } from 'react';
-import { type LabResult, rangeLabel, statusHint, statusLabel } from '../../shared/labs.ts';
-import { Icon } from './Icon.tsx';
+// A blood result against the range its report printed: the strip, the words when it's outside, and how it changed since
+// the test before. The words carry the meaning; the strip only repeats them. For Blood records and its dialogs.
+import { type LabMarker, type LabResult, decimalsOf, rangeLabel, statusLabel, unitKey } from '../../shared/labs.ts';
+import { fmtDate } from '../lib.ts';
+import { RangeStrip } from '../ui/Usual.tsx';
 
-export { rangeLabel, statusLabel };
+export const isOut = (r: LabResult) => r.status === 'below' || r.status === 'above';
+/** The server rounds a marker's values to four figures, so this writes them whole and drops the noise subtracting adds. */
+export const num = (v: number) => v.toLocaleString(undefined, { maximumSignificantDigits: 4 });
+export const printed = (r: LabResult) => (r.unit ? `${r.valueText} ${r.unit}` : r.valueText);
 
-/** Up to three significant figures, without trailing zeros: 4.5, 0.45, 1245. */
-export function labNumber(v: number) {
-  const abs = Math.abs(v);
-  const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
-  return v.toLocaleString(undefined, { maximumFractionDigits: digits });
-}
-
-function Arrow({ up }: { up: boolean }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="lab-arrow">
-      <path d={up ? 'M6 10V2M2.5 5.5 6 2l3.5 3.5' : 'M6 2v8M2.5 6.5 6 10l3.5-3.5'} />
-    </svg>
-  );
-}
-
-/**
- * The status chip, and when there's more to say (no status, or a typical range or one band of several), a "Why?"
- * button that shows the reason as text beside it: reachable by keyboard and touch, not only a hover tooltip.
- */
-export function LabStatusChip({ result }: { result: LabResult }) {
-  const s = result.status;
-  const label = statusLabel(result);
-  const hint = statusHint(result);
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const chip = (
-    <span className={`lab-status is-${s ?? 'none'}`}>
-      {s === 'within' ? <Icon name="check" size={12} strokeWidth={2} /> : s ? <Arrow up={s === 'above'} /> : null}
-      {label}
+/** Said on screen only when the result is outside its range, and always read out. */
+export const LabStatus = ({ r }: { r: LabResult }) =>
+  isOut(r) ? (
+    <span className="chip" data-tone="watch">
+      {statusLabel(r)}
     </span>
+  ) : (
+    <span className="sr-only">{statusLabel(r)}</span>
   );
-  if (!hint) return chip;
+
+/** The result on its range, or the range in words when there are no numbers to place it on. `past`: earlier results. */
+export function LabStrip({ r, past }: { r: LabResult; past?: number[] }) {
+  const { value, range } = r;
+  const words = range ? rangeLabel(r) : 'No range printed';
+  if (value === null || !range || (range.low === null && range.high === null)) return <p className="strip-none">{words}</p>;
   return (
-    <span className="lab-status-wrap">
-      {chip}
-      <button type="button" className="lab-why" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        Why?<span className="sr-only"> ({label})</span>
-      </button>
-      <span id={id} className="lab-hint" hidden={!open}>
-        {hint}
-      </span>
-    </span>
+    <>
+      <span className="sr-only">range {words}</span>
+      <RangeStrip value={value} low={range.low} high={range.high} past={past} tone={isOut(r) ? 'watch' : undefined} limit={r.qualifier !== null}>
+        {words}
+      </RangeStrip>
+    </>
   );
 }
 
 /**
- * The range shaded on a track with the result marked. One-sided ranges ("<200", ">39") shade from zero or to the
- * end. A result far outside sits at the edge; one printed "<0.5" or ">90" is a hollow mark. Decorative: the
- * range and status are always written beside it.
+ * "Up 12 since March": the latest result next to the test before it. Only two exact numbers on one scale are
+ * subtracted; anything else ("<0.3", a word, a unit that can't be converted) says what the last one was instead.
  */
-export function LabRangeBar({ result, compact }: { result: LabResult; compact?: boolean }) {
-  const range = result.range;
-  if (!range || (range.low === null && range.high === null)) return compact ? <span className="lab-bar lab-bar-empty" aria-hidden="true" /> : null;
-  const { low, high } = range;
-  let lo: number;
-  let hi: number;
-  let bandFrom: number;
-  let bandTo: number;
-  if (low !== null && high !== null) {
-    const pad = (high - low) * 0.6 || Math.abs(high) * 0.2 || 1;
-    lo = Math.max(low >= 0 ? 0 : -Infinity, low - pad);
-    hi = high + pad;
-    [bandFrom, bandTo] = [low, high];
-  } else if (high !== null) {
-    lo = 0;
-    hi = high * 1.6 || 1;
-    [bandFrom, bandTo] = [0, high];
-  } else {
-    lo = 0;
-    hi = low! * 2 || 1;
-    [bandFrom, bandTo] = [low!, hi];
-  }
-  const t = (v: number) => Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)));
-  const v = result.value;
-  return (
-    <span className={`lab-bar${compact ? ' lab-bar-compact' : ''}`} aria-hidden="true">
-      <span className="lab-bar-track" />
-      <span className="lab-bar-band" style={{ left: `${t(bandFrom) * 100}%`, width: `${(t(bandTo) - t(bandFrom)) * 100}%` }} />
-      {v !== null && (
-        <span
-          className={`lab-bar-dot${result.qualifier ? ' is-bound' : ''}${result.status === 'below' || result.status === 'above' ? ' is-out' : ''}`}
-          style={{ left: `${t(v) * 100}%` }}
-        />
-      )}
-    </span>
-  );
+export function sinceLast(m: Pick<LabMarker, 'latest' | 'history' | 'points'>, today: string): string {
+  const last = m.history.findLast((h) => h.collected < m.latest.collected);
+  if (!last) return 'First test';
+  const sameMonth = last.collected.slice(0, 7) === m.latest.collected.slice(0, 7);
+  const year = last.collected.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric';
+  const when = fmtDate(last.collected, sameMonth ? { month: 'short', day: 'numeric', year } : { month: 'long', year });
+  const [before, now] = [last, m.latest].map((r) => m.points.find((p) => p.id === r.id)?.value);
+  if (before === undefined || now === undefined) return `Was ${printed(last)} ${sameMonth ? 'on' : 'in'} ${when}`;
+  // One converted from another unit has decimals that no lab printed: as many as the latest result has.
+  const places = unitKey(last.unit) === unitKey(m.latest.unit) ? 9 : decimalsOf(m.latest.valueText, m.latest.value!);
+  const change = Number((now - before).toFixed(places));
+  if (!change) return `No change since ${when}`;
+  return `${change > 0 ? 'Up' : 'Down'} ${num(Math.abs(change))} since ${when}`;
 }

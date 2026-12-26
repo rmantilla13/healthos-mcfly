@@ -1,51 +1,45 @@
-// The shell's pages: each one's title (the header's h1), and the main navigation in the sidebar's order, with Family
-// and Cycle only for people who have them. Route ids never change ('labs' is Blood records; 'settings' opens Profile).
+// The app's pages: each one's title (the bar's h1) and the main menu, with Family and Cycle only for people who have
+// them. Route ids never change ('labs' is Blood records; 'activity' opens Body and 'settings' opens Profile).
 import type { Page } from '../../../shared/types.ts';
 import type { IconName } from '../Icon.tsx';
 
-/** The header's title for each page. The subtitle is the same on every page (SUBTITLE); Home greets you instead. */
-export const PAGE_META: Record<Page, { title: string }> = {
-  home: { title: 'Home' },
-  family: { title: 'Family' },
-  vitals: { title: 'Vitals' },
-  sleep: { title: 'Sleep' },
-  activity: { title: 'Body' },
-  body: { title: 'Body' },
-  nutrition: { title: 'Nutrition' },
-  journal: { title: 'Journal' },
-  labs: { title: 'Blood records' },
-  cycle: { title: 'Cycle' },
-  mcfly: { title: 'Ask McFly' },
-  integrations: { title: 'Integrations' },
-  profile: { title: 'Profile' },
-  settings: { title: 'Profile' },
-  welcome: { title: 'Welcome' },
-  admin: { title: 'Admin' },
+export const PAGE_TITLE: Record<Page, string> = {
+  home: 'Home',
+  family: 'Family',
+  vitals: 'Vitals',
+  sleep: 'Sleep',
+  activity: 'Body',
+  body: 'Body',
+  nutrition: 'Nutrition',
+  journal: 'Journal',
+  labs: 'Blood records',
+  cycle: 'Cycle',
+  mcfly: 'Ask McFly',
+  integrations: 'Integrations',
+  profile: 'Profile',
+  settings: 'Profile',
+  welcome: 'Welcome',
+  admin: 'Admin',
 };
 
-export const SUBTITLE = 'Your health, in perspective.';
-
-export type NavItem = { page: Page; label: string; icon: IconName };
-
-const NAV: NavItem[] = [
-  { page: 'home', label: 'Home', icon: 'home' },
-  { page: 'vitals', label: 'Vitals', icon: 'vitals' },
-  { page: 'body', label: 'Body', icon: 'body' },
-  { page: 'nutrition', label: 'Nutrition', icon: 'nutrition' },
-  { page: 'journal', label: 'Journal', icon: 'journal' },
-  { page: 'sleep', label: 'Sleep', icon: 'sleep' },
-  { page: 'labs', label: 'Blood records', icon: 'records' },
+const NAV: { page: Page; icon: IconName; only?: 'family' | 'cycle' }[] = [
+  { page: 'home', icon: 'home' },
+  { page: 'family', icon: 'family', only: 'family' },
+  { page: 'vitals', icon: 'vitals' },
+  { page: 'body', icon: 'body' },
+  { page: 'cycle', icon: 'cycle', only: 'cycle' },
+  { page: 'sleep', icon: 'sleep' },
+  { page: 'nutrition', icon: 'nutrition' },
+  { page: 'labs', icon: 'records' },
+  { page: 'journal', icon: 'journal' },
+  { page: 'mcfly', icon: 'message-square-text' },
 ];
+export type NavItem = (typeof NAV)[number];
 
-/** After Home, for signed-in people who share with family (everyone, unless they turned it off). */
-const FAMILY_NAV: NavItem = { page: 'family', label: 'Family', icon: 'family' };
-/** After Body, only for people who turned cycle tracking on. */
-const CYCLE_NAV: NavItem = { page: 'cycle', label: 'Cycle', icon: 'cycle' };
-
-/** The main navigation for this person: Home, [Family], Vitals, Body, [Cycle], Nutrition, Journal, Sleep, Blood records. */
-export function mainNav({ family, cycle }: { family: boolean; cycle: boolean }): NavItem[] {
-  return NAV.flatMap((n) => (n.page === 'home' && family ? [n, FAMILY_NAV] : n.page === 'body' && cycle ? [n, CYCLE_NAV] : [n]));
-}
+export const mainNav = (has: { family: boolean; cycle: boolean }) => NAV.filter((n) => !n.only || has[n.only]);
 
 /** On a phone, the tab bar holds these four; the rest are under More. */
 export const TAB_PAGES: Page[] = ['home', 'vitals', 'body', 'nutrition'];
+
+/** Sleep's second tab, by this name or the two it had before. It looks at weeks, so the day picker isn't there. */
+export const isOverTime = (params: URLSearchParams) => ['trends', 'stages', 'coaching'].includes(params.get('tab') ?? '');

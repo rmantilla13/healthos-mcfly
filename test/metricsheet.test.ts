@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { MetricSheet } from '../shared/metrics.ts';
-import { SPO2_BANDS, aboutBefore, emptyWindowText, mmolFromMgDl, nothingToShow, showSheet, spo2Band, stillEmpty, widenedNote, widerRange } from '../shared/metrics.ts';
+import { SPO2_BANDS, emptyWindowText, mmolFromMgDl, nothingToShow, showSheet, spo2Band, stillEmpty, widenedNote, widerRange } from '../shared/metrics.ts';
 import type { DayData, Point, Summary } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
@@ -154,16 +154,7 @@ test('a year is drawn as weekly averages, each dated its Monday', () => {
   );
 });
 
-test('"about 30 days earlier" is a reading near then, or nothing', () => {
-  const pts = [
-    { date: '2026-08-01', value: 80 },
-    { date: '2026-09-20', value: 78 },
-    { date: '2026-09-24', value: 77.5 },
-    { date: '2026-10-22', value: 76 },
-  ];
-  assert.deepEqual(aboutBefore(pts), { date: '2026-09-20', value: 78 }, 'the closest to 30 days before (Sep 22)');
-  assert.equal(aboutBefore([{ date: '2026-08-01', value: 80 }, { date: '2026-10-22', value: 76 }]), null, 'a reading 82 days before is not "about a month"');
-  assert.equal(aboutBefore([]), null);
+test('mg/dL reads as mmol/L', () => {
   assert.equal(Math.round(mmolFromMgDl(100) * 100) / 100, 5.55);
 });
 
@@ -334,6 +325,14 @@ test('a change needs enough days in both periods', async () => {
   const rhr = await owner.sheet('resting_hr', `range=month&date=${asOf}`);
   assert.ok(rhr.change);
   assert.equal(rhr.change.days, 30);
+});
+
+test('a year is compared with the one before only when both have most of their months', async () => {
+  const weighIns = (from: number, every: number, n: number): DailyRow[] => Array.from({ length: n }, (_, i) => ({ date: ago(from + i * every), metric: 'lean_mass', source: 'apple', value: 60 }));
+  await upsertDaily(db, OWNER_ID, [...weighIns(0, 14, 26), ...weighIns(370, 2, 16)]);
+  assert.equal((await owner.sheet('lean_mass', `range=year&date=${asOf}`)).change, null, 'a month of weigh-ins is not a year');
+  await upsertDaily(db, OWNER_ID, weighIns(370, 14, 25));
+  assert.equal((await owner.sheet('lean_mass', `range=year&date=${asOf}`)).change?.previous, 60);
 });
 
 test('the Day range is for steps, active energy and heart rate only', async () => {

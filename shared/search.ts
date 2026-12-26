@@ -1,5 +1,5 @@
 // The ⌘K palette's catalogue and ranking (src/components/Search.tsx), kept free of React so it can be tested on its
-// own. The catalogue is only places in the app: pages, their tabs, where each metric is shown, and a few actions.
+// own. The catalogue is only places in the app: pages, their tabs, where each reading is shown, and a few actions.
 // It holds no data. What's typed is matched here and never leaves the page.
 
 export type SearchGroup = 'pages' | 'tabs' | 'metrics' | 'actions';
@@ -7,16 +7,16 @@ export type SearchGroup = 'pages' | 'tabs' | 'metrics' | 'actions';
 export const GROUPS: { id: SearchGroup; label: string }[] = [
   { id: 'pages', label: 'Pages' },
   { id: 'tabs', label: 'Tabs' },
-  { id: 'metrics', label: 'Metrics' },
+  { id: 'metrics', label: 'Readings' },
   { id: 'actions', label: 'Actions' },
 ];
 
 /** Who can see what, from GET /api/status (and /api/auth/me for whether sign-in is on). */
 export type SearchAccess = {
   cycleTracking: boolean;
-  /** Nutrition is on, so its Log tab exists. */
+  /** Nutrition is on, so food can be logged. */
   nutrition: boolean;
-  /** Nutrition is on with amounts (not "No amounts"), so its Macros and Hydration tabs exist. */
+  /** Nutrition is on with amounts (not "No amounts"). */
   nutritionAmounts: boolean;
   /** Signed in with family sharing on, so the Family page is in the menu. */
   family: boolean;
@@ -30,7 +30,7 @@ export type SearchItem = {
   id: string;
   group: SearchGroup;
   label: string;
-  /** Where it is, shown beside the label ("Body · Cardiovascular"). Matched too, but weighs less. */
+  /** Where it is, shown beside the label ("Body, Activity"). Matched too, but weighs less. */
   hint?: string;
   /** Other words people use for it. */
   keywords?: string[];
@@ -41,77 +41,79 @@ export type SearchItem = {
   ask?: string;
 };
 
-const body = (tab: string) => `#/body?tab=${tab}`;
-const sleep = (tab: string) => `#/sleep?tab=${tab}`;
-const nutrition = (tab: string) => `#/nutrition?tab=${tab}`;
+const ACTIVITY = { hint: 'Body, Activity', to: '#/body?tab=activity' };
+const MEASUREMENTS = { hint: 'Body, Measurements', to: '#/body?tab=metabolism' };
+const VITALS = { hint: 'Vitals', to: '#/vitals' };
+
+/** The names in shared/labs.ts, and what people call them. Copied (a test compares them), so the palette doesn't load the whole catalogue. */
+const MARKERS = [
+  'total cholesterol', 'ldl cholesterol', 'hdl cholesterol', 'triglycerides', 'non-hdl cholesterol', 'apolipoprotein b', 'apob', 'lipoprotein(a)', 'lp(a)', 'hba1c', 'a1c', 'fasting glucose', 'insulin',
+  'vitamin d (25-oh)', 'vitamin b12', 'b12', 'folate', 'ferritin', 'iron', 'magnesium', 'tsh', 'free t4', 'free t3', 'testosterone (total)', 'estradiol', 'cortisol (morning)', 'hs-crp', 'crp',
+  'hemoglobin', 'hematocrit', 'white blood cells', 'red blood cells', 'platelets', 'alt', 'ast', 'creatinine', 'egfr', 'urea nitrogen (bun)', 'bun', 'uric acid', 'sodium', 'potassium', 'calcium',
+];
 
 const CATALOGUE: SearchItem[] = [
-  // ---------- pages, in the sidebar's order, then the account menu's ----------
+  // ---------- pages, in the menu's order, then the account menu's ----------
   { id: 'page.home', group: 'pages', label: 'Home', to: '#/', keywords: ['today', 'dashboard', 'overview', 'timeline'] },
   { id: 'page.family', group: 'pages', label: 'Family', to: '#/family', keywords: ['family board', 'members', 'shared'], needs: 'family' },
-  { id: 'page.vitals', group: 'pages', label: 'Vitals', to: '#/vitals', keywords: ['heart', 'vital signs'] },
-  { id: 'page.body', group: 'pages', label: 'Body', to: '#/body', keywords: ['heart', 'recovery', 'strain', 'movement'] },
+  { id: 'page.vitals', group: 'pages', label: 'Vitals', to: '#/vitals', keywords: ['heart', 'vital signs', 'trends', 'compare'] },
+  { id: 'page.body', group: 'pages', label: 'Body', to: '#/body', keywords: ['3d body', 'body map', 'where readings come from', 'what it means', 'doctor', 'learn'] },
   { id: 'page.cycle', group: 'pages', label: 'Cycle', to: '#/cycle', keywords: ['period', 'menstrual', 'cycle tracking'], needs: 'cycle' },
   { id: 'page.sleep', group: 'pages', label: 'Sleep', to: '#/sleep', keywords: ['night', 'bed', 'rest'] },
   { id: 'page.nutrition', group: 'pages', label: 'Nutrition', to: '#/nutrition', keywords: ['food', 'diet', 'meals', 'eating'] },
-  { id: 'page.journal', group: 'pages', label: 'Journal', to: '#/journal', keywords: ['health journal', 'check-in', 'diary', 'notes', 'feelings', 'mood'] },
   { id: 'page.labs', group: 'pages', label: 'Blood records', to: '#/labs', keywords: ['lab tests', 'labs', 'blood test', 'blood work', 'bloodwork', 'panel', 'results', 'reports'] },
-  // Reached from Home's pill and here; not in the sidebar.
+  { id: 'page.journal', group: 'pages', label: 'Journal', to: '#/journal', keywords: ['health journal', 'check-in', 'diary', 'notes', 'feelings', 'mood'] },
   { id: 'page.mcfly', group: 'pages', label: 'Ask McFly', to: '#/mcfly', keywords: ['mcfly', 'chat', 'assistant', 'ai', 'question'] },
-  // In the account menu, like Profile and Privacy & data.
-  { id: 'page.integrations', group: 'pages', label: 'Integrations', to: '#/integrations', keywords: ['connect', 'whoop', 'apple health', 'iphone app', 'fitbit', 'google health', 'takeout', 'import', 'sync', 'sources'] },
-  { id: 'page.profile', group: 'pages', label: 'Profile', to: '#/profile', keywords: ['settings', 'preferences', 'account', 'units', 'cards', 'photo', 'sign out'] },
+  { id: 'page.integrations', group: 'pages', label: 'Integrations', to: '#/integrations', keywords: ['connect', 'whoop', 'noop', 'apple health', 'iphone app', 'fitbit', 'google health', 'takeout', 'import', 'sync', 'sources'] },
+  { id: 'page.profile', group: 'pages', label: 'Profile', to: '#/profile', keywords: ['settings', 'preferences', 'account', 'photo', 'figure', 'portraits', 'name'] },
   { id: 'page.admin', group: 'pages', label: 'Admin', to: '#/admin', keywords: ['people', 'users', 'invite', 'accounts'], needs: 'admin' },
 
   // ---------- tabs ----------
-  { id: 'tab.body.recovery', group: 'tabs', label: 'Recovery', hint: 'Body', to: body('recovery'), keywords: ['hrv', 'resting heart rate'] },
-  { id: 'tab.body.strain', group: 'tabs', label: 'Strain', hint: 'Body', to: body('strain'), keywords: ['active energy', 'exercise minutes'] },
-  { id: 'tab.body.activity', group: 'tabs', label: 'Activity', hint: 'Body', to: body('activity'), keywords: ['steps', 'workouts', 'exercise'] },
-  { id: 'tab.body.temperature', group: 'tabs', label: 'Temperature', hint: 'Body', to: body('temperature'), keywords: ['wrist', 'skin', 'body temperature'] },
-  { id: 'tab.body.cardiovascular', group: 'tabs', label: 'Cardiovascular', hint: 'Body', to: body('cardiovascular'), keywords: ['heart', 'cardio', 'blood oxygen', 'vo2 max'] },
-  { id: 'tab.body.metabolism', group: 'tabs', label: 'Metabolism', hint: 'Body', to: body('metabolism'), keywords: ['weight', 'body fat', 'composition'] },
-  { id: 'tab.sleep.stages', group: 'tabs', label: 'Stages', hint: 'Sleep', to: sleep('stages'), keywords: ['sleep stages', 'deep', 'rem', 'light', 'awake'] },
-  { id: 'tab.sleep.trends', group: 'tabs', label: 'Trends', hint: 'Sleep', to: sleep('trends'), keywords: ['sleep trends', 'sleep score'] },
-  { id: 'tab.sleep.coaching', group: 'tabs', label: 'Coaching', hint: 'Sleep', to: sleep('coaching'), keywords: ['sleep coaching', 'better nights'] },
-  // Log is there on "No amounts" too, so it needs only Nutrition on.
-  { id: 'tab.nutrition.trends', group: 'tabs', label: 'Trends', hint: 'Nutrition', to: nutrition('trends'), keywords: ['energy', 'protein', 'water', 'days logged', 'overview'], needs: 'nutrition' },
-  { id: 'tab.nutrition.log', group: 'tabs', label: 'Log', hint: 'Nutrition', to: nutrition('log'), keywords: ['log food', 'add food', 'barcode', 'scan', 'photo', 'meal', 'estimate'], needs: 'nutrition' },
-  { id: 'tab.nutrition.macros', group: 'tabs', label: 'Macros', hint: 'Nutrition', to: nutrition('macros'), keywords: ['protein', 'carbs', 'fat'], needs: 'amounts' },
-  { id: 'tab.nutrition.hydration', group: 'tabs', label: 'Hydration', hint: 'Nutrition', to: nutrition('hydration'), keywords: ['water', 'drinks'], needs: 'amounts' },
+  { id: 'tab.body.activity', group: 'tabs', label: 'Activity', hint: 'Body', to: ACTIVITY.to, keywords: ['movement', 'steps', 'workouts', 'exercise', 'active energy', 'strain'] },
+  { id: 'tab.body.metabolism', group: 'tabs', label: 'Measurements', hint: 'Body', to: MEASUREMENTS.to, keywords: ['weight', 'body fat', 'composition', 'metabolism'] },
+  { id: 'tab.sleep.trends', group: 'tabs', label: 'Over time', hint: 'Sleep', to: '#/sleep?tab=trends', keywords: ['sleep trends', 'bedtime', 'better nights', 'sleep consistency', 'time in bed'] },
+  { id: 'tab.nutrition.trends', group: 'tabs', label: 'Over time', hint: 'Nutrition', to: '#/nutrition?tab=trends', keywords: ['nutrition trends', 'days logged'], needs: 'nutrition' },
+  // With the tabs, so it comes first: the actions are always last. On "No amounts" too, so it needs only Nutrition on.
+  { id: 'tab.nutrition.log', group: 'tabs', label: 'Log food', hint: 'Nutrition', to: '#/nutrition?compose=1', keywords: ['add food', 'barcode', 'scan', 'photo', 'meal', 'estimate'], needs: 'nutrition' },
+  { id: 'tab.profile.show', group: 'tabs', label: 'What shows', hint: 'Profile', to: '#/profile?tab=show', keywords: ['settings', 'preferences', 'step goal', 'cycle tracking', 'nutrition settings', 'cards'] },
+  { id: 'tab.profile.sharing', group: 'tabs', label: 'Sharing', hint: 'Profile', to: '#/profile?tab=sharing', keywords: ['settings', 'privacy', 'family sharing', 'people your age', 'comparison'] },
+  { id: 'tab.profile.ai', group: 'tabs', label: 'AI', hint: 'Profile', to: '#/profile?tab=ai', keywords: ['settings', 'api key', 'openai key', 'claude', 'chatbot'] },
+  { id: 'tab.profile.data', group: 'tabs', label: 'Data', hint: 'Profile', to: '#/profile?tab=data', keywords: ['settings', 'privacy', 'export', 'download', 'delete', 'sign out'] },
 
-  // ---------- metrics, each where it's shown ----------
-  { id: 'metric.rhr', group: 'metrics', label: 'Resting heart rate', hint: 'Body · Cardiovascular', to: body('cardiovascular'), keywords: ['rhr', 'heart rate', 'pulse', 'bpm'] },
-  { id: 'metric.hr', group: 'metrics', label: 'Heart rate', hint: 'Vitals', to: '#/vitals', keywords: ['pulse', 'bpm', 'heart rate today'] },
-  { id: 'metric.hrv', group: 'metrics', label: 'HRV', hint: 'Body · Recovery', to: body('recovery'), keywords: ['heart rate variability', 'rmssd', 'sdnn'] },
-  { id: 'metric.recovery', group: 'metrics', label: 'Recovery', hint: 'Body · Recovery', to: body('recovery'), keywords: ['whoop recovery', 'readiness'] },
-  { id: 'metric.strain', group: 'metrics', label: 'Strain', hint: 'Body · Strain', to: body('strain'), keywords: ['day strain', 'whoop strain', 'load'] },
-  { id: 'metric.energy', group: 'metrics', label: 'Active energy', hint: 'Body · Strain', to: body('strain'), keywords: ['calories burned', 'kcal', 'energy burned', 'move'] },
-  { id: 'metric.exercise', group: 'metrics', label: 'Exercise minutes', hint: 'Body · Strain', to: body('strain'), keywords: ['exercise', 'active minutes'] },
-  { id: 'metric.steps', group: 'metrics', label: 'Steps', hint: 'Body · Activity', to: body('activity'), keywords: ['step count', 'walking', 'activity level'] },
-  { id: 'metric.workouts', group: 'metrics', label: 'Workouts', hint: 'Body · Activity', to: body('activity'), keywords: ['workout', 'exercise', 'training', 'run', 'ride', 'latest workout'] },
+  // ---------- readings, each where it's shown ----------
+  { id: 'metric.rhr', group: 'metrics', label: 'Resting heart rate', ...VITALS, keywords: ['rhr', 'heart rate', 'pulse', 'bpm'] },
+  { id: 'metric.hr', group: 'metrics', label: 'Heart rate by the hour', ...VITALS, keywords: ['heart rate', 'pulse', 'bpm', 'heart rate today'] },
+  { id: 'metric.hrv', group: 'metrics', label: 'Heart rate variability', ...VITALS, keywords: ['hrv', 'rmssd', 'sdnn'] },
+  { id: 'metric.recovery', group: 'metrics', label: 'Recovery', ...VITALS, keywords: ['whoop recovery', 'readiness'] },
+  { id: 'metric.strain', group: 'metrics', label: 'Strain', ...ACTIVITY, keywords: ['day strain', 'whoop strain', 'load'] },
+  { id: 'metric.energy', group: 'metrics', label: 'Active energy', ...ACTIVITY, keywords: ['calories burned', 'kcal', 'energy burned', 'move'] },
+  { id: 'metric.exercise', group: 'metrics', label: 'Exercise minutes', ...ACTIVITY, keywords: ['exercise', 'active minutes'] },
+  { id: 'metric.steps', group: 'metrics', label: 'Steps', ...ACTIVITY, keywords: ['step count', 'walking', 'activity level'] },
+  { id: 'metric.workouts', group: 'metrics', label: 'Workouts', ...ACTIVITY, keywords: ['workout', 'exercise', 'training', 'run', 'ride', 'latest workout'] },
   { id: 'metric.sleep', group: 'metrics', label: 'Time asleep', hint: 'Sleep', to: '#/sleep', keywords: ['sleep', 'sleep duration', 'hours slept', 'last night'] },
-  { id: 'metric.sleep_score', group: 'metrics', label: 'Sleep score', hint: 'Sleep · Trends', to: sleep('trends'), keywords: ['sleep performance', 'sleep efficiency', 'sleep consistency', 'time in bed'] },
-  { id: 'metric.stages', group: 'metrics', label: 'Sleep stages', hint: 'Sleep · Stages', to: sleep('stages'), keywords: ['deep sleep', 'rem sleep', 'light sleep', 'awake'] },
-  { id: 'metric.spo2', group: 'metrics', label: 'Blood oxygen', hint: 'Body · Cardiovascular', to: body('cardiovascular'), keywords: ['spo2', 'oxygen saturation', 'o2'] },
-  { id: 'metric.breathing', group: 'metrics', label: 'Respiratory rate', hint: 'Body · Cardiovascular', to: body('cardiovascular'), keywords: ['breathing', 'breaths', 'rpm', 'respiration'] },
-  { id: 'metric.temp', group: 'metrics', label: 'Temperature', hint: 'Body · Temperature', to: body('temperature'), keywords: ['body temperature', 'wrist temperature', 'skin temperature', 'temp'] },
-  { id: 'metric.weight', group: 'metrics', label: 'Weight', hint: 'Body · Metabolism', to: body('metabolism'), keywords: ['body weight', 'mass', 'kg', 'lb'] },
-  { id: 'metric.body_fat', group: 'metrics', label: 'Body fat', hint: 'Body · Metabolism', to: body('metabolism'), keywords: ['fat percentage', 'body composition'] },
-  { id: 'metric.lean', group: 'metrics', label: 'Lean body mass', hint: 'Body · Metabolism', to: body('metabolism'), keywords: ['lean mass', 'muscle', 'body composition'] },
-  { id: 'metric.vo2', group: 'metrics', label: 'VO₂ max', hint: 'Body · Cardiovascular', to: body('cardiovascular'), keywords: ['cardio fitness', 'vo2max', 'aerobic fitness'] },
-  { id: 'metric.glucose', group: 'metrics', label: 'Glucose', hint: 'Body', to: '#/body', keywords: ['blood glucose', 'blood sugar', 'sugar', 'cgm'] },
-  { id: 'metric.labs', group: 'metrics', label: 'Blood results', hint: 'Blood records', to: '#/labs', keywords: ['lab results', 'lab tests', 'biomarkers', 'cholesterol', 'blood test', 'bloodwork', 'panel'] },
+  { id: 'metric.sleep_score', group: 'metrics', label: 'Sleep performance and efficiency', hint: 'Sleep', to: '#/sleep', keywords: ['sleep score'] },
+  { id: 'metric.stages', group: 'metrics', label: 'Sleep stages', hint: 'Sleep', to: '#/sleep', keywords: ['deep sleep', 'rem sleep', 'light sleep', 'awake'] },
+  { id: 'metric.spo2', group: 'metrics', label: 'Blood oxygen', ...VITALS, keywords: ['spo2', 'oxygen saturation', 'o2'] },
+  { id: 'metric.breathing', group: 'metrics', label: 'Breathing rate', ...VITALS, keywords: ['respiratory rate', 'breaths', 'rpm', 'respiration'] },
+  { id: 'metric.temp', group: 'metrics', label: 'Temperature', ...VITALS, keywords: ['body temperature', 'wrist temperature', 'skin temperature', 'temp'] },
+  { id: 'metric.weight', group: 'metrics', label: 'Weight', ...MEASUREMENTS, keywords: ['body weight', 'mass', 'kg', 'lb'] },
+  { id: 'metric.body_fat', group: 'metrics', label: 'Body fat', ...MEASUREMENTS, keywords: ['fat percentage', 'body composition'] },
+  { id: 'metric.lean', group: 'metrics', label: 'Lean body mass', ...MEASUREMENTS, keywords: ['lean mass', 'muscle', 'body composition'] },
+  { id: 'metric.vo2', group: 'metrics', label: 'Cardio fitness', ...MEASUREMENTS, keywords: ['vo2 max', 'vo2max', 'aerobic fitness'] },
+  { id: 'metric.glucose', group: 'metrics', label: 'Glucose', ...VITALS, keywords: ['blood glucose', 'blood sugar', 'sugar', 'cgm'] },
+  { id: 'metric.labs', group: 'metrics', label: 'Blood results', hint: 'Blood records', to: '#/labs', keywords: ['lab results', 'lab tests', 'biomarkers', 'cholesterol', 'blood test', 'bloodwork', 'panel', 'thyroid', ...MARKERS] },
   { id: 'metric.cycle', group: 'metrics', label: 'Period and cycle', hint: 'Cycle', to: '#/cycle', keywords: ['period', 'menstruation', 'ovulation', 'fertile window'], needs: 'cycle' },
   { id: 'metric.food', group: 'metrics', label: 'Food logged', hint: 'Nutrition', to: '#/nutrition', keywords: ['calories eaten', 'meals', 'food'], needs: 'nutrition' },
-  { id: 'metric.protein', group: 'metrics', label: 'Protein', hint: 'Nutrition · Macros', to: nutrition('macros'), keywords: ['macros', 'carbs', 'carbohydrates', 'fat eaten'], needs: 'amounts' },
-  { id: 'metric.water', group: 'metrics', label: 'Water', hint: 'Nutrition · Hydration', to: nutrition('hydration'), keywords: ['hydration', 'drinks', 'fluid'], needs: 'amounts' },
+  { id: 'metric.protein', group: 'metrics', label: 'Protein, carbs and fat', hint: 'Nutrition', to: '#/nutrition', keywords: ['macros', 'carbohydrates', 'fat eaten'], needs: 'amounts' },
+  { id: 'metric.water', group: 'metrics', label: 'Water', hint: 'Nutrition', to: '#/nutrition', keywords: ['hydration', 'drinks', 'fluid'], needs: 'amounts' },
 
   // ---------- actions ----------
   { id: 'action.mcfly', group: 'actions', label: 'Ask McFly a question', to: '#/mcfly', keywords: ['ask', 'chat', 'question', 'mcfly'] },
-  { id: 'action.labs', group: 'actions', label: 'Add a blood result', to: '#/labs', keywords: ['upload', 'report', 'lab results', 'lab tests', 'blood test', 'new results'] },
-  { id: 'action.connect', group: 'actions', label: 'Connect WHOOP or Apple Health', to: '#/integrations', keywords: ['connect', 'sync', 'import', 'iphone app', 'fitbit', 'google health', 'takeout'] },
-  { id: 'action.cards', group: 'actions', label: 'Choose which cards show', to: '#/profile', keywords: ['edit widgets', 'widgets', 'hide cards', 'show cards', 'layout', 'cards'] },
-  { id: 'action.units', group: 'actions', label: 'Change units', to: '#/profile', keywords: ['metric', 'imperial', 'kilometres', 'miles', 'pounds'] },
+  { id: 'action.journal', group: 'actions', label: 'Write in your journal', to: '#/journal?new=1', keywords: ['new entry', 'check in', 'how you feel'] },
+  { id: 'action.labs', group: 'actions', label: 'Add a blood result', to: '#/labs?tab=add', keywords: ['upload', 'report', 'lab results', 'lab tests', 'blood test', 'new results'] },
+  { id: 'action.connect', group: 'actions', label: 'Connect WHOOP or Apple Health', to: '#/integrations', keywords: ['connect', 'sync', 'import', 'iphone app', 'noop', 'fitbit', 'google health', 'takeout'] },
+  { id: 'action.cards', group: 'actions', label: 'Choose what each page shows', to: '#/profile?tab=show', keywords: ['edit widgets', 'widgets', 'hide cards', 'show cards', 'layout', 'cards'] },
+  { id: 'action.units', group: 'actions', label: 'Change units', to: '#/profile?tab=show', keywords: ['metric', 'imperial', 'kilometres', 'miles', 'pounds'] },
 ];
 
 /** The catalogue minus what this person can't open: Cycle without cycle tracking, Admin for others, and so on. */
@@ -180,7 +182,11 @@ export function matchScore(query: string, text: string): number {
 /** An item's score: the best of its label (in full), a keyword (a little less) and where it is (less again). */
 export function itemScore(query: string, it: SearchItem): number {
   const label = matchScore(query, it.label);
-  const words = Math.max(0, ...(it.keywords ?? []).map((k) => matchScore(query, k) * 0.9));
+  const words = Math.max(0, ...(it.keywords ?? []).map((k) => {
+    const s = matchScore(query, k);
+    // Not by a marker's scattered letters or initials: "unit" isn't urea nitrogen.
+    return MARKERS.includes(k) && s !== 50 && s < 80 ? 0 : s * 0.9;
+  }));
   const hint = it.hint ? matchScore(query, `${it.hint} ${it.label}`) * 0.8 : 0;
   return Math.max(label, words, hint);
 }

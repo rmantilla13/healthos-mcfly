@@ -126,7 +126,7 @@ extension MetricKey {
                 "Apple · Track daily activity with Apple Watch", "https://support.apple.com/guide/watch/track-daily-activity-apd3bf6d85a6/watchos"))
         case .spo2:
             MetricInfo(label: "Blood oxygen", unit: "%", digits: 1, chart: .trend, ranges: Self.all, initial: .month, about: Self.about(
-                "An estimate of the percentage of oxygen-saturated haemoglobin in your blood. Higher is better: 95 to 100% is normal for most people, and 92% or lower is low.",
+                "An estimate of how much oxygen your blood is carrying, as a percentage of the most it could carry. Higher is better: 95 to 100% is normal for most people, and 92% or lower is low.",
                 "\(Self.wearable) Sensor fit and measurement conditions matter, and it can read lower at altitude or with a lung condition such as COPD, where your clinician may give you your own target.",
                 "Cleveland Clinic · Blood oxygen level", "https://my.clevelandclinic.org/health/diagnostics/22447-blood-oxygen-level"))
         case .respRate:
@@ -214,7 +214,7 @@ enum Glucose {
 /// The sheet's own words (MetricSheet.tsx).
 enum SheetWords {
     /// Where values came from (SOURCE).
-    static let sources: [String: String] = ["apple": "Apple Health", "whoop": "WHOOP", "fitbit": "Fitbit", "manual": "Added by you", "demo": "Demo data"]
+    static let sources: [String: String] = ["apple": "Apple Health", "whoop": "WHOOP", "noop": "NOOP", "fitbit": "Fitbit", "manual": "Added by you", "demo": "Demo data"]
 
     /// What one day's value is, where it isn't simply the day's reading (DAY_NOTE).
     static let dayNotes: [MetricKey: String] = [
@@ -239,8 +239,8 @@ enum SheetWords {
         .recovery: "Recovery comes from WHOOP.",
         .strain: "Day strain comes from WHOOP.",
         .vo2max: "Cardio fitness comes from Apple Watch, after outdoor walks and runs.",
-        .sleepPerformance: "Sleep performance comes from WHOOP.",
-        .sleepEfficiency: "Sleep efficiency comes from WHOOP or Fitbit, or from Apple Watch nights that record time in bed.",
+        .sleepPerformance: "Sleep performance comes from WHOOP, or NOOP's estimate of it.",
+        .sleepEfficiency: "Sleep efficiency comes from WHOOP, NOOP or Fitbit, or from Apple Watch nights that record time in bed.",
     ]
 
     /// Metrics a person can type in themselves (Body): a never-measured one says how (OWN_ENTRIES).

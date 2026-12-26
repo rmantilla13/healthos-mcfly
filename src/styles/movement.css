@@ -1,0 +1,8 @@
+/* Body's Activity and Measurements tabs: the day's numbers beside its hours, and charts two to a row, a last one alone filling it. */
+.day-hours { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 24px 40px; }
+.pairs { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.pairs > * { flex: 1 1 440px; }
+
+@media (max-width: 51.25em) {
+  .day-hours { grid-template-columns: minmax(0, 1fr); }
+}

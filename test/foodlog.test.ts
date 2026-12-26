@@ -18,6 +18,7 @@ import { gtin14, offCode, offFood, usdaFood } from '../server/foods.ts';
 import type { McflyClient } from '../server/mcfly.ts';
 import { pickDays } from '../server/nutrition.ts';
 import { openStore } from '../server/store.ts';
+import { typedNumber } from '../src/lib.ts';
 
 // ---------- the food databases, mapped ----------
 
@@ -326,6 +327,7 @@ test('what is sent is checked, and the message never quotes it', async () => {
     [{ method: 'quick', values: { energy_kcal: 1 }, date: '2999-01-01' }, /last year/],
     [{ method: 'quick', values: { energy_kcal: 1 }, time: '25:00' }, /Choose a time/],
     [{ method: 'quick', values: { energy_kcal: 1 }, quantity: 0 }, /above 0/],
+    [{ method: 'quick', values: { water_ml: 0.3 } }, /at least 1 mL/],
     [{ method: 'estimate', values: { energy_kcal: 1 } }, /quick, search or barcode/],
     [{ method: 'search', ref: 'fdc:999' }, /no longer available/],
   ] as const) {
@@ -633,4 +635,9 @@ test('off hides the log and refuses changes; delete removes it with the rest; an
   assert.equal((await db.query('SELECT 1 FROM food_log WHERE user_id = $1', [bobId])).length, 1);
   assert.equal((await owner.call('DELETE', `/api/admin/users/${bobId}`)).status, 200);
   assert.equal((await db.query('SELECT 1 FROM food_log')).length, 0);
+});
+
+test('an amount as typed', () => {
+  assert.deepEqual(['1,200', '12,345.5', '1,5', '0,125', '1.5', ' 36 ', ''].map(typedNumber), [1200, 12345.5, 1.5, 0.125, 1.5, 36, 0]);
+  assert.ok(Number.isNaN(typedNumber('a lot')));
 });

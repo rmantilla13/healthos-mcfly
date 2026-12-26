@@ -2,9 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 // DM Sans, served from this app (never a font CDN: privacy.html promises nothing goes to third parties).
 import '@fontsource-variable/dm-sans';
-// The base styles load before App, so each page's own stylesheet (src/styles/*.css, imported by its component)
-// comes after them and can refine .card, .btn and the rest without raising specificity.
-import './styles.css';
+// The design system loads before App, so a page's own layout (src/styles/*.css, imported by the page) comes after it.
+import './ui/ui.css';
 import { App } from './App.tsx';
 
 // No right-click menu and no dragging images, charts or links off the page, on every screen (sign-in included).

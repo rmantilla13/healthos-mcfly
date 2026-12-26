@@ -7,25 +7,14 @@
     <title>healthOS Privacy Policy</title>
     <meta name="description" content="How healthOS, a personal health dashboard, handles WHOOP and Apple Health data." />
     <style>
+      /* The app's own colours (src/ui/ui.css). */
       :root {
-        color-scheme: light;
-        --page: #f3f3f1;
-        --surface: #ffffff;
-        --border: rgba(11, 11, 11, 0.07);
-        --ink: #0b0b0b;
-        --ink-2: #52514e;
-        --ink-3: #898781;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          color-scheme: dark;
-          --page: #0d0d0d;
-          --surface: #1a1a19;
-          --border: rgba(255, 255, 255, 0.08);
-          --ink: #f0efec;
-          --ink-2: #c3c2b7;
-          --ink-3: #898781;
-        }
+        color-scheme: light dark;
+        --page: light-dark(#edf2ef, #0b110e);
+        --surface: light-dark(#ffffff, #18201c);
+        --border: light-dark(#dce4df, #2e3a33);
+        --ink: light-dark(#14201a, #e7efea);
+        --ink-2: light-dark(#506058, #a6b5ad);
       }
       * {
         box-sizing: border-box;
@@ -45,7 +34,7 @@
       .card {
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 20px;
+        border-radius: 14px;
         padding: 32px 28px;
       }
       .brand {
@@ -85,7 +74,7 @@
         font-weight: 600;
       }
       .updated {
-        color: var(--ink-3);
+        color: var(--ink-2);
         font-size: 13px;
         margin-bottom: 20px;
       }
@@ -115,7 +104,7 @@
         </div>
 
         <h1>Privacy Policy</h1>
-      <p class="updated">Last updated October 24, 2026</p>
+      <p class="updated">Last updated December 24, 2026</p>
 
       <p>
         healthOS is a private health dashboard at <strong>health.mcfly.bot</strong>, run by Ricky Mantilla. It is not open to the public:
@@ -139,6 +128,13 @@
           bed, awake, or in light, deep or REM sleep). The stages appear only on your own Sleep page; they're never on the Family board.
         </li>
         <li>
+          <strong>NOOP exports</strong>, if you import one on the Integrations page: NOOP is a separate app that reads a WHOOP strap over
+          Bluetooth. healthOS reads its CSV export in your browser, on your device, and the file itself is never uploaded. Only per-day
+          readings, each night's start and end, and your workouts are sent to your account, marked as NOOP: recovery, strain, resting heart
+          rate, HRV, blood oxygen, breathing rate, heart rate, sleep times, stages and scores, and workouts. Its journal and skin-temperature
+          figures are never sent, and nothing is sent to NOOP or WHOOP.
+        </li>
+        <li>
           <strong>Fitbit and Google Health exports</strong>, if you import one on the Integrations page: healthOS reads the export (from Google
           Takeout) in your browser, on your device, and the file itself is never uploaded. Only per-day readings and each night's sleep stretches
           are sent to your account, marked as Fitbit: heart rate, resting heart rate, HRV, blood oxygen, breathing rate, steps, sleep times and
@@ -146,9 +142,9 @@
           Google or Fitbit.
         </li>
         <li>
-          <strong>About you</strong>, from the first-run setup ("Make this space yours") and your Profile: how Home and Body show you (your
-          portrait, a digital human or just the statistics), how you describe yourself (never used for health calculations), and your age,
-          stored as the age you gave and the day you gave it, so no birth date is kept.
+          <strong>About you</strong>, from the first-run setup and your Profile: what Home and Body show (a 3D body or numbers only here; your
+          portrait, a digital human or just the statistics in the iPhone app), how you describe yourself (never used for health calculations),
+          and your age, stored as the age you gave and the day you gave it, so no birth date is kept.
         </li>
         <li>
           <strong>Your health profile</strong>, if you fill it in: the sex you choose for health calculations (female, male or prefer not to
@@ -169,7 +165,7 @@
         </li>
         <li>
           <strong>Blood records</strong>, if you add them: each result as printed, with the reference range the lab printed, typed in or read
-          from a report. A report you upload (a PDF or a photo, up to 4 MB) is kept in your account under Lab documents, where only you can
+          from a report. A report you upload (a PDF or a photo, up to 4 MB) is kept in your account under Lab reports, where only you can
           open it. Its results are read only when you choose <strong>Read results</strong>: the report is then sent to Anthropic, on your own
           Claude key if you connected one, otherwise as one of your Ask McFly questions, and only the rows you check and save are stored as
           results. Only you (and McFly, when you ask it) see your results: never the Family board, the admin screens, your summaries or the
@@ -179,7 +175,7 @@
         <li>
           <strong>Your journal</strong>, if you write in it: each check-in's words, an optional mood, and its date and time. Your journal is
           private: it isn't shared on the Family board, in peer comparisons or with Ask McFly, and the admin screens never show it. Your own
-          Home shows today's latest check-in (its mood and first line). A check-in you haven't saved yet is kept only in that browser tab.
+          Home says when you last wrote today; in the iPhone app it also shows that check-in's mood and first line. A check-in you haven't saved yet is kept only in that browser tab.
         </li>
         <li>
           An optional profile photo. It's cut out on your own device (in your browser, or on a Mac), and only the cut-out, a small
@@ -272,7 +268,7 @@
           the AI provider that answers for you, as described above.
         </li>
         <li>
-          <strong>Deleting it</strong>: <strong>Delete all cycle data</strong>, in your Profile or on the Cycle page, removes every cycle entry at
+          <strong>Deleting it</strong>: <strong>Delete all cycle data</strong>, in your Profile, removes every cycle entry at
           once, whether tracking is on or off. Entries from Apple Health come back with your next import or iPhone sync unless you also delete
           them in the Health app or turn off healthOS's access to them in the iPhone's Health settings.
         </li>
@@ -389,13 +385,14 @@
 
       <h2>Portraits</h2>
       <p>
-        If you choose "Your own portrait", you can upload reference photos of yourself. Your browser shrinks each one and removes its
+        In your Profile, under <strong>Your portrait photos</strong>, you can upload reference photos of yourself. Your browser shrinks each one and removes its
         metadata (location, time, camera) before upload. They are stored in your account and only you can open them; admins cannot. Unlike the
         profile photo above, a reference photo does leave your device. It is sent to <strong>OpenAI</strong> only when you choose
         <strong>Make my portrait</strong>, and only for that request, on your own OpenAI key if you connected one, otherwise on this server's
         OpenAI key. Portraits made from it, including attempts that failed, are stored in your account until you delete them. None of them
         appears on your dashboard until you choose <strong>Use this portrait</strong>: it's then cut out on your device, like any profile photo,
-        and becomes the figure and avatar on Home, Body, the Family board and the iPhone app.
+        and becomes your picture in the menu and on the Family board, and your figure in the iPhone app unless you chose the digital human
+        or just the statistics there.
       </p>
 
       <h2>Who can see it</h2>
@@ -444,11 +441,12 @@
       <h2>Keeping and deleting data</h2>
       <ul>
         <li>Your data is kept until you remove it or your account is deleted.</li>
-        <li>You can remove your Apple Health data, or your Fitbit data, from the Integrations page at any time.</li>
-        <li>You can delete all your cycle tracking data from your Profile or the Cycle page at any time.</li>
+        <li>You can remove your Apple Health data, your NOOP data, or your Fitbit data, from the Integrations page at any time.
+          Readings from WHOOP stay until your account is deleted.</li>
+        <li>You can delete all your cycle tracking data from your Profile at any time.</li>
         <li>You can delete all your nutrition data, including the food you logged in healthOS, from your Profile at any time.</li>
         <li>
-          You can delete any body measurement you added (on Body), any lab report (Blood records → Lab documents), one journal check-in or all
+          You can delete any body measurement you added (on Body), any lab report (Blood records → Lab reports), one journal check-in or all
           of them (Journal), any portrait or reference photo (Profile → Your portrait photos), and any AI key you connected (Profile).
         </li>
         <li>
@@ -463,7 +461,7 @@
         </li>
         <li>
           To delete your account, ask the admin. Deleting an account removes everything stored for it: health data, journal, blood records and
-          lab documents, body measurements, portraits, settings, keys, tokens and photo.
+          lab reports, body measurements, portraits, settings, keys, tokens and photo.
         </li>
       </ul>
 

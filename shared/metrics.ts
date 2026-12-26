@@ -160,7 +160,7 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
     ranges: ALL,
     initial: 'month',
     about: {
-      what: 'An estimate of the percentage of oxygen-saturated haemoglobin in your blood. Higher is better: 95 to 100% is normal for most people, and 92% or lower is low.',
+      what: 'An estimate of how much oxygen your blood is carrying, as a percentage of the most it could carry. Higher is better: 95 to 100% is normal for most people, and 92% or lower is low.',
       caveat: `${WEARABLE} Sensor fit and measurement conditions matter, and it can read lower at altitude or with a lung condition such as COPD, where your clinician may give you your own target.`,
       source: { label: 'Cleveland Clinic · Blood oxygen level', href: 'https://my.clevelandclinic.org/health/diagnostics/22447-blood-oxygen-level' },
     },
@@ -380,26 +380,6 @@ export type MetricSheet = {
    */
   everMeasured?: boolean;
 };
-
-/**
- * The reading nearest `days` before the latest one, within `slack` days either side; null without one.
- * For "change vs about 30 days earlier": a reading from three months before isn't "about a month".
- */
-export function aboutBefore(points: Point[], days = 30, slack = 9): Point | null {
-  const last = points.at(-1);
-  if (!last) return null;
-  const at = Date.parse(`${last.date}T00:00:00Z`) - days * 86_400_000;
-  let best: Point | null = null;
-  let bestGap = Infinity;
-  for (const p of points) {
-    const gap = Math.abs(Date.parse(`${p.date}T00:00:00Z`) - at) / 86_400_000;
-    if (gap <= slack && gap < bestGap) {
-      best = p;
-      bestGap = gap;
-    }
-  }
-  return best;
-}
 
 /**
  * The range a sheet moves to when the one it opened on has nothing in it: its longest. The card it was opened from

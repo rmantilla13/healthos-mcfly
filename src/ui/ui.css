@@ -1,0 +1,405 @@
+/* healthOS's design system: every colour, size and shared shape. DESIGN.md says when to use which.
+   Each colour is written once, light then dark. Pages add layout of their own, never a colour, size or corner. */
+
+:root {
+  color-scheme: light dark;
+
+  --page: light-dark(#edf2ef, #0b110e);
+  --surface: light-dark(#ffffff, #18201c);
+  --line: light-dark(#dce4df, #2e3a33);
+  --mark: light-dark(#74847b, #7f9288);
+  --ink: light-dark(#14201a, #e7efea);
+  --muted: light-dark(#506058, #a6b5ad);
+  --accent: light-dark(#0f7350, #3fae82);
+  /* Someone's usual range, and only that. */
+  --usual: light-dark(#d5e6dc, #274034);
+  /* Outside their usual. Never a series, never decoration. */
+  --watch: light-dark(#a34a02, #f3a55a);
+  /* Something failed, or needs help now. */
+  --error: light-dark(#b0201c, #ff9187);
+  --shadow: light-dark(#14201a29, #00000099);
+  /* Mixed from the ones above: a quiet fill, and the ground behind words about the two warnings. */
+  --hover: color-mix(in oklab, var(--ink) 4%, var(--surface));
+  --watch-soft: color-mix(in oklab, var(--watch) 13%, var(--surface));
+  --error-soft: color-mix(in oklab, var(--error) 13%, var(--surface));
+  /* The 3D body: lit side, shaded side, and the light round its edge. */
+  --body-light: light-dark(#eff4f0, #c9d6cc);
+  --body-shade: light-dark(#93a39a, #1d2922);
+  --body-rim: light-dark(#0c1a12, #2c3d33);
+
+  /* Charts with more than one series: the accent, then these. */
+  --data-2: light-dark(#2f6fdb, #5a94ea);
+  --data-3: light-dark(#b5479a, #d765a8);
+  /* Sleep stages, one hue: the deeper the sleep, the stronger the colour. */
+  --stage-awake: light-dark(#6a9d86, #3b765d);
+  --stage-rem: light-dark(#3c8666, #4e9978);
+  --stage-light: light-dark(#156647, #76c19d);
+  --stage-deep: light-dark(#0a432e, #b6e6ce);
+
+  /* Home's sentence, and nothing else. */
+  --display: clamp(1.75rem, 1.15rem + 2vw, 2.75rem);
+  --headline: 2rem;
+  --reading: 1.5rem;
+  --title: 1.0625rem;
+  --text: 0.9375rem;
+  --small: 0.8125rem;
+
+  --r-control: 8px;
+  --r-panel: 14px;
+  --r-round: 999px;
+
+  /* The space between panels, and inside them. */
+  --gap: 24px;
+  --pad: 24px;
+  --control: 40px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (pointer: coarse) { :root { --control: 44px; } }
+
+/* ---------- base ---------- */
+
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+/* The colour is the page under a dialog's shade, which doesn't reach the room kept for a scrollbar. */
+html:has(dialog[open]) { overflow: hidden; background: light-dark(color-mix(in srgb, var(--page) 84%, var(--ink)), color-mix(in srgb, var(--page) 40%, #000)); }
+body { background: var(--page); color: var(--ink); font: 400 var(--text) / 1.375rem 'DM Sans Variable', 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1 { font-size: var(--headline); line-height: 2.5rem; font-weight: 500; letter-spacing: -0.022em; text-wrap: pretty; }
+h2 { font-size: var(--title); line-height: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+h3 { font-size: var(--text); line-height: 1.375rem; font-weight: 600; }
+p { max-width: 68ch; text-wrap: pretty; }
+ul, ol { list-style: none; padding: 0; }
+a { color: inherit; text-decoration: none; }
+/* A link inside a sentence says it's one. */
+:is(p, li, dd, td, .notice, .hint) > a:not([class]) { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; }
+button:disabled { cursor: default; }
+img, svg, canvas { display: block; }
+img { max-width: 100%; }
+small, .small { font-size: var(--small); line-height: 1.125rem; }
+.quiet { color: var(--muted); }
+.strong { font-weight: 600; }
+.is-watch { color: var(--watch); }
+.is-error { color: var(--error); }
+.nums { font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.icon { flex: none; }
+/* Inside a box that scrolls, that box needs position: relative, or this stretches the whole page. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[tabindex='-1']:focus { outline: none; }
+
+/* ---------- layout ---------- */
+
+.stack { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); align-content: start; }
+.stack-tight { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+/* As many equal columns as fit; .cols-3 lets them get narrower. */
+.cols { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.cols-3 { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+/* A wide column and a narrow one. */
+.split { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); align-items: start; }
+/* Things in a line that wrap; .push sends the rest to the far end. */
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.push { margin-left: auto; }
+
+/* ---------- panel ---------- */
+
+.panel { min-width: 0; padding: 20px var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.panel > * + * { margin-top: 14px; }
+/* The title, its note beside it or under it, and the panel's control at the far end. The negative margins keep the control from making the head taller. */
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; color: var(--muted); }
+.panel-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; flex: 1; }
+.panel-head h2 { color: var(--ink); }
+.panel-head :is(.btn, .icon-btn, .seg) { margin-block: -8px; }
+/* A title that opens more about what it names. */
+.opens { display: inline-flex; align-items: center; gap: 4px; font-weight: inherit; text-align: left; }
+.opens > .icon { color: var(--muted); }
+.opens:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mark); }
+@media (pointer: coarse) { .opens { padding-block: 10px; margin-block: -10px; } }
+/* A chart inside something that's already a surface (a dialog) needs no surface of its own. */
+.panel.bare { padding: 0; border: 0; background: none; }
+/* A quieter block inside a panel. */
+.inset { padding: 12px 14px; background: var(--hover); border-radius: var(--r-control); }
+
+/* ---------- a reading ---------- */
+
+/* <p class="stat">72 <small>ms</small></p>: one number and its unit. */
+.stat { font-size: var(--reading); line-height: 1.875rem; font-weight: 500; letter-spacing: -0.02em; }
+.stat small { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.stat-big { font-size: var(--headline); line-height: 2.5rem; }
+/* Labelled numbers side by side: <dl class="stats"><div><dt>Deep</dt><dd class="stat">…</dd><dd>note</dd></div></dl> */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.375rem, 1fr)); gap: 16px 24px; }
+.stats dt, .stats dd:not(.stat) { color: var(--muted); font-size: var(--small); line-height: 1.125rem; }
+
+/* A reading: ink inside the usual, coloured outside it. */
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-round); background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.dot[data-tone='good'] { background: var(--accent); }
+.dot[data-tone='watch'] { background: var(--watch); }
+.dot[data-tone='quiet'] { background: var(--mark); }
+
+/* A reading on its range, which is always the middle 40% of the strip (ui/Usual.tsx). */
+.strip { position: relative; height: 26px; }
+.strip::before { content: ''; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--line); }
+.strip-band { position: absolute; inset-block: 3px; background: var(--usual); border-inline: 1px solid var(--mark); }
+.strip > svg { position: absolute; inset: 8px 0; width: 100%; height: 10px; overflow: visible; opacity: 0.45; }
+.strip > svg path { stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* It starts in the middle of the usual and moves out to where it is; when the day changes, it goes on from there. */
+.strip > .dot { position: absolute; top: 50%; translate: -50% -50%; transition: left 0.5s var(--ease); animation: settle 0.9s var(--ease); }
+.strip > .dot[data-limit] { background: var(--surface); border: 3px solid var(--ink); }
+.strip > .dot[data-limit][data-tone='watch'] { border-color: var(--watch); }
+/* Off the end of the strip: it points the way it went. */
+.strip > .dot[data-off] { border-radius: 0; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.strip > .dot[data-off='low'] { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.strip-range, .strip-none { max-width: none; color: var(--muted); font-size: var(--small); line-height: 1.125rem; font-variant-numeric: tabular-nums; text-align: center; text-wrap: balance; }
+.strip-none { padding-top: 6px; border-top: 1px dashed var(--mark); }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: var(--r-round); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: var(--small); line-height: 1.125rem; font-weight: 500; }
+.chip[data-tone='watch'] { background: var(--watch-soft); box-shadow: none; }
+.chip[data-tone='error'] { background: var(--error-soft); box-shadow: none; }
+.chip[data-tone='quiet'] { color: var(--muted); }
+
+/* ---------- controls ---------- */
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control); padding: 4px 16px; border: 1px solid var(--mark); border-radius: var(--r-control); background: var(--surface); font-weight: 500; text-align: center; cursor: pointer; }
+.btn:hover { background: var(--hover); }
+.btn-primary { border-color: transparent; background: var(--accent); color: var(--surface); }
+.btn-primary:hover { background: color-mix(in oklab, var(--accent), var(--ink) 14%); }
+.btn-plain { border-color: transparent; background: none; color: var(--accent); }
+.btn-danger { color: var(--error); }
+.btn-small { min-height: 32px; padding: 4px 12px; font-size: var(--small); }
+.btn:disabled, .btn[aria-disabled='true'] { border-color: var(--line); background: var(--hover); color: var(--muted); cursor: default; }
+.icon-btn { display: inline-grid; place-items: center; width: var(--control); height: var(--control); border-radius: var(--r-control); color: var(--muted); }
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+.icon-btn:is(:disabled, [aria-disabled='true']) { background: none; color: var(--line); cursor: default; }
+@media (pointer: coarse) { .btn-small { min-height: var(--control); } }
+
+/* One of a few: <div class="seg" role="group"><button aria-pressed="true">… */
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; border-radius: var(--r-control); background: var(--line); }
+.seg > * { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: calc(var(--control) - 10px); padding: 0 12px; border-radius: 6px; color: var(--muted); font-size: var(--small); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.seg > :hover { color: var(--ink); }
+/* As tall as any other control to a finger, without looking it. */
+@media (pointer: coarse) { .seg > * { position: relative; min-width: 44px; } .seg > ::after { content: ''; position: absolute; inset: -5px 0; } }
+.seg > :is([aria-pressed='true'], [aria-checked='true'], :has(:checked)) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--mark); color: var(--ink); }
+
+/* A page's tabs are links, so each has its own address. The room around them is for the focus ring, which a row that scrolls would cut off. */
+.tabs { position: relative; display: flex; gap: 24px; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.tabs a { display: flex; align-items: center; min-height: 44px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current] { border-color: var(--accent); color: var(--ink); }
+@media (pointer: coarse) { .tabs { gap: 12px; } .tabs a { flex: none; min-width: 44px; justify-content: center; } }
+
+/* Pick one from a short list, each with a line about it. */
+.choices { display: grid; gap: 8px; }
+.choice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 14px; border: 1px solid var(--mark); border-radius: var(--r-control); background: var(--surface); text-align: left; cursor: pointer; }
+.choice:hover { background: var(--hover); }
+.choice:is([aria-checked='true'], [aria-pressed='true'], :has(:checked)) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--hover); }
+.choice small { display: block; color: var(--muted); }
+
+.field { display: grid; gap: 6px; font-weight: 500; }
+.field > small, .hint { color: var(--muted); font-size: var(--small); line-height: 1.125rem; font-weight: 400; }
+.field > .is-error { color: var(--error); }
+.input, .field > :is(input, select, textarea) { width: 100%; min-height: var(--control); padding: 8px 12px; border: 1px solid var(--mark); border-radius: var(--r-control); background: var(--surface); font-weight: 400; }
+textarea.input, .field > textarea { min-height: 88px; resize: vertical; }
+/* Safari on a Mac draws a menu its own way, shorter than a field. */
+select:is(.input, .field > *) { appearance: none; padding-right: 36px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f7f78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; }
+:is(.input, .field > :is(input, select, textarea)):disabled { background-color: var(--hover); color: var(--muted); }
+::placeholder { color: var(--muted); opacity: 1; }
+/* Safari zooms the page into a smaller field. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
+.fields { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: start; }
+
+.switch { appearance: none; position: relative; flex: none; width: 44px; height: 26px; border: 1px solid var(--mark); border-radius: var(--r-round); background: var(--surface); cursor: pointer; transition: background 0.15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: var(--r-round); background: var(--mark); transition: translate 0.2s var(--ease), background 0.15s; }
+.switch:checked { border-color: var(--accent); background: var(--accent); }
+.switch:checked::after { translate: 18px; background: var(--surface); }
+.switch:disabled { opacity: 0.5; cursor: default; }
+
+/* A place to drop a file, and a button to choose one. */
+.drop { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--mark); border-radius: var(--r-control); color: var(--muted); text-align: center; }
+.drop.is-over { border-color: var(--accent); background: var(--hover); }
+
+/* ---------- rows ---------- */
+
+/* Icon, text, value, action, with a hairline between rows. A row that opens something is one link or button. What doesn't fit beside the text goes under it. */
+.rows > * + * { border-top: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; min-height: 56px; padding: 10px 0; text-align: left; }
+:is(.row, .row-end) > .icon { color: var(--muted); }
+.row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; margin-left: auto; }
+.row-text { flex: 1 1 7rem; min-width: 0; }
+.row-text > * { display: block; }
+.row-text small { color: var(--muted); }
+.row-value { margin-left: auto; text-align: right; white-space: nowrap; }
+:is(a, button).row:hover .row-text > :first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mark); }
+
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-size: var(--small); line-height: 1.125rem; font-weight: 500; text-align: left; }
+th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child > td { border-bottom: 0; }
+:is(th, td):where(:last-child) { padding-right: 0; }
+.table-wrap { position: relative; max-height: 340px; overflow: auto; overscroll-behavior: contain; }
+
+/* ---------- messages ---------- */
+
+.notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; border-radius: var(--r-control); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.notice > :first-child:not(.icon), .notice > .icon + * { flex: 1; min-width: min(100%, 220px); }
+.notice[data-tone='watch'] { background: var(--watch-soft); box-shadow: none; }
+.notice[data-tone='error'] { background: var(--error-soft); box-shadow: none; }
+/* Nothing here yet: what will show, and how to get it. */
+.empty { display: grid; justify-items: start; gap: 10px; padding: 8px 0; color: var(--muted); }
+.empty > h3 { color: var(--ink); }
+.is-refreshing { opacity: 0.6; transition: opacity 0.2s 0.15s; }
+progress { appearance: none; display: block; width: 100%; height: 8px; border: 0; border-radius: var(--r-round); background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+
+/* ---------- things that float ---------- */
+
+.sheet { width: min(calc(100% - 32px), var(--wide, 620px)); max-width: none; max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); color: var(--ink); box-shadow: 0 12px 48px var(--shadow); overflow: hidden; }
+.sheet[open] { display: flex; flex-direction: column; animation: rise 0.28s var(--ease); }
+.sheet::backdrop { background: var(--shadow); animation: appear 0.2s; }
+.sheet-head { display: flex; align-items: center; gap: 12px; padding: 14px 12px 10px var(--pad); }
+.sheet-head h2 { flex: 1; }
+.sheet-body { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 4px var(--pad) var(--pad); overflow-y: auto; overscroll-behavior: contain; }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px var(--pad); border-top: 1px solid var(--line); }
+
+.menu-anchor { position: relative; }
+.menu { position: absolute; z-index: 30; min-width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: 0 8px 32px var(--shadow); animation: appear 0.12s; }
+.menu-down .menu { top: calc(100% + 6px); right: 0; }
+.menu-up .menu { bottom: calc(100% + 6px); left: 0; }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--control); padding: 0 10px; border-radius: var(--r-control); font-weight: 500; }
+.menu-item > .icon { color: var(--muted); }
+.menu-item:is(:hover, :focus) { background: var(--hover); outline: none; }
+.menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-item[aria-current] { color: var(--accent); }
+.menu hr { margin: 6px 0; border: 0; border-top: 1px solid var(--line); }
+
+/* Search: a dialog that keeps to the top, so results don't move it. */
+.search { margin-top: 12dvh; }
+.search-field { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.search-field input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: none; color: var(--ink); font-size: var(--title); }
+.search-list { max-height: min(60dvh, 520px); padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.search-list > div + div { margin-top: 10px; }
+.search-list [role='presentation'] { padding: 4px 10px; }
+.search-list .menu-item { cursor: pointer; }
+.search-list [aria-selected='true'] { background: var(--hover); }
+
+.tip { position: absolute; z-index: 5; transition: left 0.12s, top 0.12s; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); box-shadow: 0 6px 20px var(--shadow); font-size: var(--small); line-height: 1.125rem; width: max-content; pointer-events: none; }
+.tip strong { white-space: nowrap; }
+.tip-row { display: flex; align-items: center; gap: 6px; }
+.tip-row > i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes settle { from { left: 50%; } }
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+
+/* ---------- charts ---------- */
+
+.chart { position: relative; touch-action: pan-y; }
+.chart svg { overflow: visible; }
+.chart svg:focus-visible { border-radius: 4px; }
+.grid { stroke: var(--line); }
+.axis { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.band { fill: var(--usual); stroke: var(--mark); stroke-width: 0.75; stroke-dasharray: 2 4; }
+.data-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.data-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.data-dot[data-tone='watch'] { fill: var(--watch); }
+.guide { stroke: var(--mark); stroke-dasharray: 3 4; }
+.typical { fill: none; stroke: var(--mark); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.cross { stroke: var(--mark); }
+/* Text over a line or a bar keeps its own ground. */
+.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.chart-empty { display: grid; place-items: center; max-width: none; text-align: center; }
+/* A chart arrives once: lines draw along, bars grow up from the baseline. */
+.draw { animation: draw 0.8s var(--ease); }
+.bar-grow { transform-box: fill-box; transform-origin: bottom; animation: grow 0.5s var(--ease); }
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes grow { from { transform: scaleY(0); } }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: var(--small); line-height: 1.125rem; }
+.legend > * { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; }
+.legend i[data-kind='line'] { height: 2px; width: 14px; border-radius: 0; }
+.legend i[data-kind='dash'] { height: 0; width: 14px; border-top: 2px dashed; border-radius: 0; background: none !important; }
+/* Parts of a whole as one bar. */
+.share { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; }
+.share > i { min-width: 2px; }
+
+/* ---------- the shell ---------- */
+
+.app { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100dvh; }
+.side { border-right: 1px solid var(--line); }
+.side-in { position: sticky; top: 0; display: flex; flex-direction: column; height: 100dvh; padding: 24px 12px 16px; overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 10px; height: 44px; margin-bottom: 20px; padding: 0 12px; font-size: var(--title); font-weight: 600; letter-spacing: -0.01em; }
+.nav-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--r-control); color: var(--muted); font-weight: 500; }
+.nav-item:hover { background: var(--hover); color: var(--ink); }
+.nav-item[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-weight: 600; }
+.nav-item[aria-current] > .icon { color: var(--accent); }
+.side .menu-anchor { margin-top: auto; }
+/* The sidebar scrolls when it's short, so anything wider than it would be cut off. */
+.side .menu { right: 0; min-width: 0; }
+.who { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px; border-radius: var(--r-control); font-weight: 500; text-align: left; }
+.who:hover { background: var(--hover); }
+.who > .icon { margin-left: auto; color: var(--muted); }
+.avatar { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: var(--r-round); background: var(--line); font-size: var(--small); font-weight: 600; overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.main { min-width: 0; }
+main > :is(.notice, p) { margin: 24px; }
+.main-in { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 1360px; min-height: 100dvh; margin: 0 auto; padding: 20px 40px 24px; }
+.bar { display: flex; align-items: center; gap: 4px; min-height: 48px; }
+.bar h1, .bar > .sr-only + .days { margin-right: auto; }
+/* No room for it beside the day: a line of its own, since made-up readings must never pass for real ones. */
+@media (max-width: 30em) { .bar { flex-wrap: wrap; } .bar-demo { order: 1; flex-basis: 100%; margin-bottom: 4px; } }
+.days { display: flex; align-items: center; }
+.days time { font-weight: 500; text-decoration: underline dotted var(--mark); text-underline-offset: 5px; }
+/* The date field lies unseen over the day, so pressing the day opens its calendar. */
+.day-pick { position: relative; display: grid; align-items: center; min-width: 0; min-height: var(--control); margin-right: 4px; border-radius: var(--r-control); }
+.day-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.day-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A page's tabs on the left, its day or range on the right, over a hairline. */
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; border-bottom: 1px solid var(--line); }
+.page-tools > :not(.tabs) { margin-block: 4px; }
+.page-tools > .tabs { margin-bottom: -5px; padding-bottom: 5px; }
+.page-tools > .tabs a { margin-bottom: -1px; }
+.foot { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; padding-top: 24px; color: var(--muted); font-size: var(--small); line-height: 1.125rem; }
+.foot a { text-decoration: underline; text-underline-offset: 3px; }
+.tabbar { display: none; }
+
+/* ---------- smaller screens ---------- */
+
+@media (max-width: 67.5em) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .main-in { padding-inline: 24px; }
+}
+@media (max-width: 51.25em) {
+  :root { --gap: 16px; --pad: 16px; }
+  /* What the keyboard moves to isn't left behind the bar at the bottom. */
+  html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  h1, .stat-big { font-size: var(--reading); line-height: 1.875rem; }
+  .panel { padding-block: 16px; }
+  .app { display: block; }
+  .side { display: none; }
+  .main-in { gap: 12px; padding: 6px 16px calc(84px + env(safe-area-inset-bottom)); }
+  .tabbar { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
+  .tab { display: grid; justify-items: center; align-content: center; gap: 4px; width: 100%; height: 52px; color: var(--muted); font-size: 12px; line-height: 1rem; font-weight: 500; }
+  .tab[aria-current], .tab.is-on { color: var(--ink); }
+  .tab[aria-current] > .icon, .tab.is-on > .icon { color: var(--accent); }
+  .tabbar .menu { inset: auto 4px calc(100% + 14px) auto; max-height: calc(100dvh - 96px); overflow-y: auto; }
+  .sheet { width: 100%; max-height: 100dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+/* Windows' high contrast mode paints backgrounds itself and drops shadows: marks that carry a value keep theirs, and what's chosen says so with a line. */
+@media (forced-colors: active) {
+  .dot, .strip-band, .share > i, .legend i, .tip-row > i, progress, .month [data-kind], [data-mark], .readings-usual, .day-track, canvas { forced-color-adjust: none; }
+  .btn, .chip, .seg > :is([aria-pressed='true'], [aria-checked='true'], :has(:checked)), :is(.nav-item, .tab, .menu-item)[aria-current] { border: 1px solid; }
+  :is(.btn, .icon-btn)[aria-disabled='true'] { border-color: GrayText; color: GrayText; }
+  .choice:is([aria-checked='true'], [aria-pressed='true'], :has(:checked)) { border: 3px solid Highlight; }
+  .tabs a:not([aria-current]) { border-bottom: 0; padding-bottom: 2px; }
+  .search-list [aria-selected='true'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .switch::after { background: ButtonText; }
+  .switch:checked { background: Highlight; }
+  .switch:checked::after { background: HighlightText; }
+}

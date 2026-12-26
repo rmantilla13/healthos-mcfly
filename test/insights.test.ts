@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import type { Pattern, Settings, Workout } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
 import { addDays, todayLocal } from '../server/dates.ts';
-import { type DailyRow, type EventRow, OWNER_ID, upsertDaily, upsertEvents, upsertWorkouts } from '../server/db.ts';
+import { type DailyRow, type EventRow, OWNER_ID, setUserSetting, upsertDaily, upsertEvents, upsertWorkouts } from '../server/db.ts';
 import { findPatterns, patterns, sleepTiming } from '../server/insights.ts';
 import type { Ctx } from '../server/query.ts';
 import { openStore } from '../server/store.ts';
@@ -411,6 +411,12 @@ test('at most six patterns, strongest first', async () => {
     every.slice(0, 6).map((p) => p.id),
   );
   assert.ok(!out.patterns.some((p) => p.id === 'daylight_sleep'));
+
+  assert.ok(out.patterns.some((p) => p.id === 'caffeine_sleep'));
+  await setUserSetting(db, userId, 'nutrition_numbers', 'none');
+  const quiet = await patterns(scopeOf(userId), false);
+  assert.ok(!JSON.stringify(quiet).toLowerCase().includes('caffeine'), '"No amounts" holds here too');
+  assert.equal(quiet.patterns.length, 6, 'the next one takes its place');
 });
 
 test('without enough data there are no patterns, and nothing breaks', async () => {

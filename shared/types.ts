@@ -1,6 +1,7 @@
 // API shapes shared by the server and the dashboard.
 
-export type Point = { date: string; value: number };
+/** `low` and `high`: the person's usual range for that day, from the 30 days before it (GET /api/trends?usual=1). Absent until a week of readings. */
+export type Point = { date: string; value: number; low?: number; high?: number };
 export type Latest = { date: string; value: number; source: string };
 export type RangeStatus = 'low' | 'normal' | 'high';
 
@@ -82,7 +83,15 @@ export type Summary = {
   week?: WeekSummary;
   /** Gentle heads-ups about the latest readings. Absent when there are none, or from older servers. */
   flags?: Flag[];
+  /**
+   * Today's readings against your own usual, by the Family board's rule (server/family.ts), for the journal card's
+   * orb. Absent without anything a watch or WHOOP measures, and from older servers.
+   */
+  standing?: Standing;
 };
+
+/** How today's readings stand against your own usual; reasons only with 'off' or 'check'. */
+export type Standing = { status: FamilyStatus; reasons: FamilyReason[] };
 
 export type Flag = { id: string; tone: 'caution' | 'info'; title: string; text: string; page: 'vitals' };
 
@@ -146,7 +155,7 @@ export type Settings = {
   hiddenCards: string[];
   /** Optional cards (defaultHidden in shared/cards.ts) this person turned on. Layout only. Missing from older servers. */
   shownCards?: string[];
-  // The rest come from onboarding ("Make this space yours") and Profile → Your profile & perspective. All are
+  // The rest come from onboarding and Profile. All are
   // missing from servers older than onboarding, so readers treat absent as the default.
   /** How Home and Body show you: your portrait, a digital human, or the numbers alone. Default 'portrait'. */
   perspective?: Perspective;
@@ -207,9 +216,17 @@ export type Status = {
   };
   /** A Fitbit (Google Takeout) export read in the browser and sent here (server/fitbit.ts). Missing from older servers. */
   fitbit?: { lastImport: FitbitImportSummary | null };
+  /** A WHOOP strap read by NOOP, from NOOP's CSV export read in the browser (server/noop.ts). Missing from older servers. */
+  noop?: { lastImport: NoopImportSummary | null; lastSync?: NoopSyncSummary | null };
 };
 
 export type FitbitImportSummary = { days: number; firstDate: string | null; lastDate: string | null; metrics: string[]; importedAt: string };
+
+/** Every NOOP day stored, as Integrations shows it, with how many nights and workouts came with them. */
+export type NoopImportSummary = FitbitImportSummary & { nights: number; workouts: number };
+
+/** The iPhone app's last sync straight from the strap (POST /api/noop/ingest): the window it replaced and what was in it. */
+export type NoopSyncSummary = { syncedAt: string; from: string; to: string; days: number; nights: number; workouts: number };
 
 /** POST /api/sync: the status, and whether a WHOOP sync was started by this call. */
 export type SyncResult = Status & { whoopStarted: boolean };
@@ -283,7 +300,8 @@ export type AdminOverview = {
   invites: AdminInvite[];
   settings: PlatformSettings;
   whoop: { configured: boolean; redirectUri: string };
-  mcfly: { configured: boolean };
+  /** auth: how the shared Claude client signs in (Workload Identity Federation or ANTHROPIC_API_KEY), null when unset. */
+  mcfly: { configured: boolean; auth: 'federation' | 'api_key' | null };
 };
 
 // ---------- Ask McFly ----------
@@ -439,8 +457,8 @@ export type SleepSegment = {
 export type SleepNightDetail = {
   date: string;
   today: string;
-  /** The device the night's figures come from. 'fitbit' is from servers since the Fitbit export import. */
-  source: 'apple' | 'whoop' | 'fitbit' | null;
+  /** The device the night's figures come from. 'fitbit' is from servers since the Fitbit export import, 'noop' since the NOOP one. */
+  source: 'apple' | 'whoop' | 'noop' | 'fitbit' | null;
   /** First and last moment asleep (Apple), or the sleep record's start and end (WHOOP). */
   fellAsleep: string | null;
   wokeUp: string | null;
