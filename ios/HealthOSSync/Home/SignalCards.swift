@@ -51,10 +51,10 @@ struct SignalStatus: Equatable {
 enum Spo2Band: Equatable {
     case normal, slightlyLow, low
 
-    /// A reading's band (spo2Band): normal as it shows, to a tenth, so a 94.96 that reads "95.0%" is normal; low under
-    /// 92.5, so 92% or lower when whole, as the web's against() finds it on the 95–100 range.
+    /// A reading's band (spo2Band): normal from 95% as the web shows it, in whole numbers, so 94.6 is normal; low under
+    /// 92.5, so 92% or lower, as the web's against() finds it on the 95–100 range.
     static func of(_ value: Double) -> Spo2Band {
-        (value * 10).rounded() / 10 >= 95 ? .normal : value < 92.5 ? .low : .slightlyLow
+        value.rounded() >= 95 ? .normal : value < 92.5 ? .low : .slightlyLow
     }
 
     var text: String {

@@ -43,8 +43,8 @@ test('blood oxygen has fixed bands: higher is better, 95 and up normal, under 95
   for (const [v, band] of [
     [100, 'normal'],
     [95, 'normal'],
-    [94.96, 'normal'], // reads "95.0%"
-    [94.9, 'slightly_low'],
+    [94.5, 'normal'], // reads "95%"
+    [94.4, 'slightly_low'],
     [92.5, 'slightly_low'], // reads "93%" whole
     [92.4, 'low'], // reads "92%" whole
     [92, 'low'],
@@ -52,8 +52,8 @@ test('blood oxygen has fixed bands: higher is better, 95 and up normal, under 95
     [80, 'low'],
   ] as const) {
     assert.equal(spo2Band(v), band, `${v}`);
-    // The pages' words, from against() on the range the server sends, say the same at the sheet's tenth.
-    const at = against({ date: D, value: v, ...SPO2_NORMAL, normal: true }, (x) => x.toFixed(1));
+    // The pages' words, from against() on the range the server sends, say the same, in their whole numbers.
+    const at = against({ date: D, value: v, ...SPO2_NORMAL, normal: true }, (x) => x.toFixed(0));
     assert.equal(wordsOf(at!, true), SPO2_BANDS[band].text, `${v} on the pages`);
   }
   assert.deepEqual(

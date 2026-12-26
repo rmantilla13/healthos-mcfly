@@ -306,11 +306,11 @@ export const SPO2_BANDS: Record<Spo2Band, { text: string; range: string; level: 
 };
 
 /**
- * A reading's band, as against() finds it on SPO2_NORMAL: normal as it shows (to a tenth, so a 94.96 that reads
- * "95.0%" is normal), and low more than the range's width below its middle, so under 92.5: 92% or lower when whole.
+ * A reading's band, as against() finds it on SPO2_NORMAL with the pages' whole numbers: normal from 95% as it shows
+ * (so 94.6, which reads "95%"), and low more than the range's width below its middle, so under 92.5: 92% or lower.
  */
 export function spo2Band(value: number): Spo2Band {
-  return Math.round(value * 10) / 10 >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';
+  return Math.round(value) >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';
 }
 
 /** One figure on the sheet: a value with its unit, and what it is (its date, or a note such as "so far today"). */

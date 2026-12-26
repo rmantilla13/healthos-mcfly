@@ -238,13 +238,13 @@ final class HomeFigureCalloutTests: XCTestCase {
     }
 
     func testBloodOxygenHasFixedBandsWhereHigherIsBetter() throws {
-        for (value, band) in [(100, Spo2Band.normal), (95, .normal), (94.96, .normal), (94.9, .slightlyLow), (92.5, .slightlyLow),
+        for (value, band) in [(100, Spo2Band.normal), (95, .normal), (94.5, .normal), (94.4, .slightlyLow), (92.5, .slightlyLow),
                               (92.4, .low), (92, .low), (85, .low)] as [(Double, Spo2Band)] {
             XCTAssertEqual(Spo2Band.of(value), band, "\(value)")
         }
         // The web's (shared/metrics.ts SPO2_BANDS, spo2Band).
         let ts = try web("shared/metrics.ts")
-        XCTAssertTrue(ts.contains("return Math.round(value * 10) / 10 >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';"))
+        XCTAssertTrue(ts.contains("return Math.round(value) >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';"))
         for (band, line) in [(Spo2Band.normal, "normal: { text: 'Normal', range: '95–100%', level: 'normal' },"),
                              (.slightlyLow, "slightly_low: { text: 'Slightly low', range: 'under 95%', level: 'unusual' },"),
                              (.low, "low: { text: 'Low', range: '92% or lower', level: 'off' },")] {
