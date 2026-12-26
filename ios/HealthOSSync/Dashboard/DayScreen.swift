@@ -256,37 +256,7 @@ struct HourMetric {
     static let heart = HourMetric(title: "Heart rate", kind: .hourly, unit: "bpm", color: Palette.data2)
 }
 
-private enum DayMath {
-    /// The last hour to draw. A past day is complete, so it runs to 23:00; today stops at the latest synced hour,
-    /// so a lagging phone doesn't read as a flat afternoon.
-    static func through(date: String, today: String, asOf: Int?) -> Int? {
-        guard let asOf else { return nil }
-        return date < today ? 23 : min(max(asOf, 0), 23)
-    }
-
-    /// Running total by the end of each hour, through `through`. Hours without readings add nothing; later hours are nil.
-    static func cumulative(_ hours: [Double?], through: Int?) -> [Double?] {
-        var sum = 0.0
-        return hours.enumerated().map { h, v in
-            guard let through, h <= through else { return nil }
-            sum += v ?? 0
-            return sum
-        }
-    }
-
-    /// The latest hour, at or before `through`, with a reading.
-    static func lastReading(_ hours: [Double?], through: Int?) -> Int? {
-        guard let through, !hours.isEmpty else { return nil }
-        for h in stride(from: min(through, hours.count - 1), through: 0, by: -1) where hours[h] != nil { return h }
-        return nil
-    }
-
-    static func extent(_ lists: [Double?]...) -> ClosedRange<Double>? {
-        let vs = lists.flatMap { $0 }.compactMap { $0 }.filter(\.isFinite)
-        guard let lo = vs.min(), let hi = vs.max() else { return nil }
-        return lo...hi
-    }
-
+private extension DayMath {
     /// Clean axis ticks: 1, 2, 2.5 or 5 times a power of ten (niceTicks in src/charts/core.tsx).
     static func ticks(_ lo: Double, _ hi: Double, count: Double = 4) -> [Double] {
         var lo = lo, hi = hi
