@@ -116,7 +116,7 @@ struct LabsContent: View {
             } secondary: {
                 column {
                     if let marker = state.shown(orFirst: true) {
-                        Panel(marker.name) { LabMarkerDetail(marker: marker, today: data.today) { state.editing = $0 } }.id(marker.key)
+                        Panel(marker.name) { LabMarkerDetail(marker: marker, today: data.today) { state.editing = $0 } }.font(.app(.text)).foregroundStyle(Palette.ink).id(marker.key)
                     }
                 }
             } single: {

@@ -232,7 +232,9 @@ private struct CycleTemperatureChart: View {
             if let cover { RuleMark(y: .value("Cover line", cover)).foregroundStyle(Palette.mark).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4])).accessibilityHidden(true) }
             if let ovulation {
                 RuleMark(x: .value("Day", Double(ovulation)), yStart: .value("From", low - 14 * unit), yEnd: .value("To", high)).foregroundStyle(Palette.mark).lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { Text("Ovulation").font(.axis).foregroundStyle(Palette.muted) }
+                    .accessibilityHidden(true)
+                PointMark(x: .value("Day", Double(ovulation)), y: .value("Temperature", high))
+                    .symbol { Text("Ovulation").font(.axis).foregroundStyle(Palette.muted).padding(.horizontal, 4).background(Palette.surface).fixedSize() }
                     .accessibilityHidden(true)
             }
             ForEach(tests, id: \.self) { day in
@@ -288,7 +290,7 @@ private struct CycleTemperatureChart: View {
         }
         .chartScrub(Binding(get: { nil }, set: { (x: Double?) in if let x { picked = points.min { abs(Double($0.day) - x) < abs(Double($1.day) - x) }?.day } }))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .padding(.top, ovulation == nil ? 0 : 16)
+        .padding(.top, ovulation == nil ? 0 : 8)
         .duoChartHeight(280)
         .accessibilityLabel("Temperature by day of the cycle, \(name). \(title).")
     }

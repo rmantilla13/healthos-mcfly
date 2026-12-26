@@ -71,21 +71,16 @@ struct CycleStrip: View {
                 RuleMark(x: .value("Day", d.x), yStart: .value("From", d.top + 2), yEnd: .value("To", 116)).foregroundStyle(Palette.mark).lineStyle(StrokeStyle(lineWidth: 1)).accessibilityHidden(true)
                 PointMark(x: .value("Day", d.x), y: .value("Ovulation", 116))
                     .symbol { Rectangle().fill(Palette.accent).frame(width: 6, height: 6).rotationEffect(.degrees(45)) }
-                    .annotation(position: .top, spacing: 1, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { Text("Ovulation").font(.axis).foregroundStyle(Palette.muted) }
                     .accessibilityHidden(true)
+                label("Ovulation", d.x, 127, of: n)
             }
             if let d = days.first(where: { $0.at == today }) {
                 PointMark(x: .value("Day", d.x), y: .value("Today", Self.floor - 6))
                     .symbol { TodayMark().fill(Palette.ink).frame(width: 8, height: 6) }
-                    .annotation(position: .bottom, spacing: 1, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { Text("Today").font(.axis).foregroundStyle(Palette.muted) }
                     .accessibilityHidden(true)
+                label("Today", d.x, Self.floor - 18, of: n)
             }
-            ForEach(days.filter { $0.at % weeks == 0 }) { d in
-                PointMark(x: .value("Day", d.x), y: .value("Date", 7))
-                    .symbol { Color.clear.frame(width: 1, height: 1) }
-                    .annotation(position: .overlay, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { Text(Fmt.day(d.date)).font(.axis).foregroundStyle(Palette.muted) }
-                    .accessibilityHidden(true)
-            }
+            ForEach(days.filter { $0.at % weeks == 0 }) { d in label(Fmt.day(d.date), d.x, 7, of: n) }
             if let d = days.first(where: { $0.at == picked }) {
                 PointMark(x: .value("Day", d.x), y: .value("Fertile", (d.top + Self.floor) / 2))
                     .symbol { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.ink, lineWidth: 2).frame(width: bar + 4, height: d.top - Self.floor + 4) }
@@ -109,6 +104,15 @@ struct CycleStrip: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .frame(height: Self.height)
         .accessibilityLabel("This cycle, day by day. Today is day \(current.day).")
+    }
+
+    /// Words centred on a day, kept inside the strip at its ends.
+    private func label(_ text: String, _ x: Double, _ y: Double, of n: Int) -> some ChartContent {
+        // About 6 points a letter at the axis size.
+        let half = min(Double(n) / 2, Double(text.count) * 3.1 / Double(max(1, width)) * Double(n))
+        return PointMark(x: .value("Day", min(max(x, half), Double(n) - half)), y: .value("Label", y))
+            .symbol { Text(text).font(.axis).foregroundStyle(Palette.muted).fixedSize() }
+            .accessibilityHidden(true)
     }
 }
 

@@ -68,7 +68,8 @@ final class CycleTests: XCTestCase {
         model.tap { $0.flow = "medium" }
         try await until { model.status == "Saved" }
         XCTAssertEqual(server.stored[today], CycleFields(flow: "medium", mucus: "creamy", bbt: 36.52))
-        XCTAssertEqual(model.todayShown.bbt, 36.52, "and the page has it now")
+        // The page reads the day again once it's saved.
+        try await until { model.todayShown == CycleFields(flow: "medium", mucus: "creamy", bbt: 36.52) }
     }
 
     func testTwoPagesSaveOneAfterTheOther() async throws {
