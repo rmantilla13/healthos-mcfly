@@ -3,10 +3,9 @@ import UIKit
 import XCTest
 @testable import HealthOSSync
 
-/// Nutrition on an iPhone that isn't a Duo, drawn whole (every view's full height, and + 's menu), against a stub server
-/// with made-up answers, so the same test can draw it before and after a change and the pictures be compared pixel for
-/// pixel (the phone must look the same, design §0). Only with TEST_RUNNER_NUTRITION_PHONE_SHOTS=<folder>; skipped
-/// otherwise. It uses nothing newer than the page's own types, so it builds on the code before the Duo pass too.
+/// Nutrition on an iPhone that isn't a Duo, drawn whole (each tab's full height, in each choice of what to see), against a
+/// stub server with made-up answers. Only with TEST_RUNNER_NUTRITION_PHONE_SHOTS=<folder>; skipped
+/// otherwise.
 @MainActor
 final class NutritionPhoneShotsTests: XCTestCase {
     private var folder: URL!
@@ -59,15 +58,6 @@ final class NutritionPhoneShotsTests: XCTestCase {
         }
     }
 
-    /// + 's menu over Today, as tall as its rows.
-    func testThePlusMenu() async throws {
-        for dark in [false, true] {
-            for size: DynamicTypeSize in [.large, .accessibility5] {
-                try await draw(.today, dark: dark, size: size, height: 874, menu: true)
-            }
-        }
-    }
-
     /// Nutrition off: the page that turns it on, whole.
     func testTheOffPage() async throws {
         for dark in [false, true] {
@@ -77,7 +67,7 @@ final class NutritionPhoneShotsTests: XCTestCase {
         }
     }
 
-    private func draw(_ tab: NutritionTab, dark: Bool, size: DynamicTypeSize, height: CGFloat, menu: Bool = false, off: Bool = false) async throws {
+    private func draw(_ tab: NutritionTab, dark: Bool, size: DynamicTypeSize, height: CGFloat, off: Bool = false) async throws {
         let d = try dashboard(on: !off)
         if tab != .today { d.open(AppRoute(.nutrition, query: ["tab": tab.rawValue])) }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -94,49 +84,11 @@ final class NutritionPhoneShotsTests: XCTestCase {
             window.isHidden = true
         }
         try await Task.sleep(for: .milliseconds(1800))
-        if menu {
-            try await HostedAccessibilityShots.activate("nutritionPlus", in: host.view)
-            try await Task.sleep(for: .milliseconds(1200))
-        }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        let name = "\(off ? "off" : menu ? "plus-menu" : tab.rawValue)-\(dark ? "dark" : "light")\(size == .large ? "" : "-ax5").png"
+        let name = "\(off ? "off" : tab.rawValue)-\(dark ? "dark" : "light")\(size == .large ? "" : "-ax5").png"
         try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent(name))
-    }
-}
-
-/// Activates one element by its identifier, with the simulator's accessibility automation on while it reads.
-@MainActor
-enum HostedAccessibilityShots {
-    static func activate(_ id: String, in view: UIView) async throws {
-        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-        guard let lib = dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_LOCAL) ?? dlopen("/usr/lib/libAccessibility.dylib", RTLD_LOCAL),
-              let get = dlsym(lib, "_AXSAutomationEnabled"), let set = dlsym(lib, "_AXSSetAutomationEnabled") else { return XCTFail("no libAccessibility") }
-        let enabled = unsafeBitCast(get, to: (@convention(c) () -> Int32).self)
-        let setEnabled = unsafeBitCast(set, to: (@convention(c) (Int32) -> Void).self)
-        let before = enabled()
-        setEnabled(1)
-        defer { setEnabled(before) }
-        for _ in 0..<40 {
-            try await Task.sleep(for: .milliseconds(50))
-            if let found = find(id, in: view) {
-                XCTAssertTrue(found.accessibilityActivate())
-                return
-            }
-        }
-        XCTFail("\(id) not found")
-    }
-
-    private static func find(_ id: String, in o: NSObject) -> NSObject? {
-        let sel = NSSelectorFromString("accessibilityIdentifier")
-        if o.isAccessibilityElement, o.responds(to: sel), (o.perform(sel)?.takeUnretainedValue() as? String) == id { return o }
-        let n = o.accessibilityElementCount()
-        if n != NSNotFound, n > 0 {
-            for i in 0..<n { if let e = o.accessibilityElement(at: i) as? NSObject, let f = find(id, in: e) { return f } }
-        }
-        for sub in (o as? UIView)?.subviews ?? [] { if let f = find(id, in: sub) { return f } }
-        return nil
     }
 }
 
@@ -149,4 +101,6 @@ enum NutritionMadeUp {
     """#
     static let dayJSON = #"{"numbers":"all","today":"2026-10-24","date":"2026-10-24","entries":\#(entries),"drafts":[],"draftBatch":null,"balance":{"energy_kcal":486,"protein_g":38,"carbs_g":54,"fat_g":6.9,"fiber_g":12},"countedApp":"healthOS","can":\#(can)}"#
     static let logJSON = #"{"enabled":true,"numbers":"all","today":"2026-10-24","start":"2026-10-11","end":"2026-10-24","entries":\#(entries),"drafts":[],"draftBatch":null,"can":\#(can)}"#
+    /// The same day while an estimate waits to be checked.
+    static let reviewJSON = dayJSON.replacingOccurrences(of: #""drafts":[],"draftBatch":null"#, with: #""drafts":[{"id":"d1","date":"2026-10-24","time":"18:30","name":"Lentil soup","portion":"1 bowl","quantity":1,"values":{"energy_kcal":230,"protein_g":12,"carbs_g":30,"fat_g":4},"method":"estimate","ref":null,"version":1,"origin":"iphone"},{"id":"d2","date":"2026-10-24","time":"18:30","name":"Bread","portion":"1 slice","quantity":2,"values":{"energy_kcal":160,"protein_g":6,"carbs_g":30,"fat_g":2},"method":"estimate","ref":null,"version":1,"origin":"iphone"}],"draftBatch":"b1""#)
 }

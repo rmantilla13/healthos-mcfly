@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What Nutrition's views read from the server: Today's day (POST /api/nutrition/log/day), the totals over a range
-/// (GET /api/nutrition) and the Log's days (GET /api/nutrition/log). Each view reads from the view that builds its page
+/// What Nutrition's tabs read from the server: one day of the log (POST /api/nutrition/log/day), the totals over a range
+/// (GET /api/nutrition) and the last month's log, to log again from (GET /api/nutrition/log). Each view reads from the view that builds its page
 /// (above the panes the open iPhone Duo swaps on a fold, P4), so a fold never reads again. They're closures so the tests
 /// can hand made-up answers in and count the reads.
 struct NutritionReads {

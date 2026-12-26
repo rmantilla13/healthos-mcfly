@@ -5,8 +5,8 @@ import XCTest
 
 /// Nutrition on iPhone Duo (design §7, §9c slice G; decisions.md Q5): each of its views drawn in the Duo's states, light
 /// and dark, at the default text size and AX3, with made-up answers in place of the server's; nothing tappable on the
-/// fold in any folded state; and what a fold must keep: Today's draft, its keyboard and its + menu across the pane swap,
-/// no read again, and the views and what's typed in the Log across a band change. Run with
+/// fold in any folded state; and what a fold must keep: what's typed, the keyboard, an open dialog, an
+/// estimate being checked and the tab chosen, with nothing read again. Run with
 /// TEST_RUNNER_DUO_SHOTS=<folder> to get the pictures (`d-<view>-<state>-<light|dark>[-<size>].png`).
 @MainActor
 final class NutritionDuoTests: XCTestCase {
@@ -76,7 +76,7 @@ final class NutritionDuoTests: XCTestCase {
         return d
     }
 
-    /// Nutrition turned off: the page that turns it on (NutritionIntro), with the server able to.
+    /// Nutrition turned off: the page that turns it on, with the server able to.
     private func offPage() throws -> some View {
         NutritionScreen().environment(try dashboard(on: false)).environment(AppModel()).environment(\.nutritionReads, try reads().reads)
     }
@@ -91,6 +91,12 @@ final class NutritionDuoTests: XCTestCase {
         page(tab, try dashboard(), try reads())
     }
 
+    /// The Log while an estimate waits to be checked.
+    private func reviewing() throws -> Reads {
+        let r = try reads()
+        return Reads(day: try JSONDecoder().decode(FoodLogDay.self, from: Data(NutritionMadeUp.reviewJSON.utf8)), totals: r.totalsAnswer, log: r.logAnswer)
+    }
+
     // MARK: Drawn (d)
 
     /// The outer display: the phone's layout in a 382 pt column, 20 / 0 margins beside the bar.
@@ -99,14 +105,14 @@ final class NutritionDuoTests: XCTestCase {
         for tab in NutritionTab.allCases { try await DuoSnapshot.draw(try drawn(tab), as: .outer, typeSize: .accessibility3, name: "d-\(tab.rawValue)") }
     }
 
-    /// The inner display upright (medium): the web at 669, Trends' four cards 2 × 2.
+    /// The inner display upright (medium): the web at 669, what you do beside what it comes to.
     func testInnerPortrait() async throws {
         for tab in NutritionTab.allCases { try await both(tab, .innerPortrait()) }
         for tab in NutritionTab.allCases { try await DuoSnapshot.draw(try drawn(tab), as: .innerPortrait(), typeSize: .accessibility3, name: "d-\(tab.rawValue)") }
     }
 
-    /// The inner display in landscape, split on the fold (Q5): Today's two panes under the intro, the range views' lead
-    /// beside their columns, the Log's day beside its add card.
+    /// The inner display in landscape, split on the fold (Q5): logging beside the day's totals, the charts beside what's
+    /// said about them.
     func testInnerLandscape() async throws {
         for tab in NutritionTab.allCases { try await both(tab, .innerLandscape()) }
         for tab in NutritionTab.allCases { try await DuoSnapshot.draw(try drawn(tab), as: .innerLandscape(), typeSize: .accessibility3, name: "d-\(tab.rawValue)") }
@@ -131,13 +137,16 @@ final class NutritionDuoTests: XCTestCase {
         }
     }
 
-    /// Nutrition off (the page that turns it on): every state, light and dark, and AX3 where the layout changes.
-    func testTheOffPage() async throws {
-        for state in DuoState.all + [.innerLandscape(foldActive: true)] {
-            for dark in [false, true] { try await DuoSnapshot.draw(try offPage(), as: state, dark: dark, name: "d-off") }
-        }
-        for state: DuoState in [.outer, .innerPortrait(), .innerLandscape(), .innerLandscape(foldActive: true)] {
-            try await DuoSnapshot.draw(try offPage(), as: state, typeSize: .accessibility3, name: "d-off")
+    /// The page that turns it on, and an estimate being checked: every state, light and dark, and AX3 where the layout changes.
+    func testTheOffPageAndAnEstimate() async throws {
+        let pages: [(String, () throws -> AnyView)] = [("off", { AnyView(try self.offPage()) }), ("review", { AnyView(self.page(.today, try self.dashboard(), try self.reviewing())) })]
+        for (name, page) in pages {
+            for state in DuoState.all + [.innerLandscape(foldActive: true)] {
+                for dark in [false, true] { try await DuoSnapshot.draw(try page(), as: state, dark: dark, name: "d-\(name)") }
+            }
+            for state: DuoState in [.outer, .innerPortrait(), .innerLandscape(), .innerLandscape(foldActive: true)] {
+                try await DuoSnapshot.draw(try page(), as: state, typeSize: .accessibility3, name: "d-\(name)")
+            }
         }
     }
 
@@ -154,6 +163,7 @@ final class NutritionDuoTests: XCTestCase {
                     try await DuoFoldAssertions.assertNothingTappableOnTheFold(try drawn(tab), state: state, typeSize: size)
                 }
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(try offPage(), state: state, typeSize: size)
+                try await DuoFoldAssertions.assertNothingTappableOnTheFold(page(.today, try dashboard(), try reviewing()), state: state, typeSize: size)
             }
         }
     }
@@ -165,14 +175,14 @@ final class NutritionDuoTests: XCTestCase {
                     try await DuoFoldAssertions.assertNothingTappableOnTheFold(try drawn(tab), state: state, typeSize: size)
                 }
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(try offPage(), state: state, typeSize: size)
+                try await DuoFoldAssertions.assertNothingTappableOnTheFold(page(.today, try dashboard(), try reviewing()), state: state, typeSize: size)
             }
         }
     }
 
     // MARK: What a fold keeps (P4, P14)
 
-    /// Today's pane swap (one column ↔ two panes): what's typed stays, the composer keeps the keyboard, and nothing is
-    /// read again.
+    /// One column to two sides and back: what's typed stays, the composer keeps the keyboard, and nothing is read again.
     func testTheDraftAndTheKeyboardSurviveAPaneSwap() async throws {
         let d = try dashboard(), r = try reads()
         let host = try await DuoHost(page(.today, d, r), as: .outer)
@@ -192,113 +202,51 @@ final class NutritionDuoTests: XCTestCase {
         Self.composer(in: host.window)?.resignFirstResponder()
     }
 
-    /// + 's menu is the page's: a pane swap leaves it up (G4(h)).
-    func testThePlusMenuSurvivesAPaneSwap() async throws {
+    /// The tab chosen stays, and nothing is read again.
+    func testTheTabSurvivesABandChange() async throws {
+        let d = try dashboard(), r = try reads()
+        let host = try await DuoHost(page(.trends, d, r), as: .outer)
+        defer { host.close() }
+        XCTAssertEqual(r.totals, 1)
+        for state: DuoState in [.innerPortrait(), .innerLandscape(), .innerSplit(bar: .trailing), .outer] {
+            try await host.set(state)
+            let tab = try await host.elements().first { $0.accessibilityLabel == "Over time" }
+            XCTAssertTrue(tab?.accessibilityTraits.contains(.selected) == true, "still chosen in \(state)")
+        }
+        XCTAssertEqual(r.totals, 1, "a fold never reads again")
+    }
+
+    /// An entry's dialog stays open over a fold, with what's typed and the keyboard.
+    func testAnEntrysDialogSurvivesAFold() async throws {
         let d = try dashboard(), r = try reads()
         let host = try await DuoHost(page(.today, d, r), as: .outer)
         defer { host.close() }
-        let elements = try await host.elements()
-        let plus = try XCTUnwrap(elements.first { Self.identifier($0) == "nutritionPlus" }, "+")
-        XCTAssertTrue(plus.accessibilityActivate())
-        try await Task.sleep(for: .milliseconds(800))
-        let menu = try XCTUnwrap(host.controller.presentedViewController, "the menu is up")
-        for state: DuoState in [.innerLandscape(), .outer, .innerLandscape()] {
-            try await host.set(state)
-            XCTAssertTrue(host.controller.presentedViewController === menu, "the same menu, still up, in \(state)")
-        }
-    }
-
-    /// The conversation fills its pane on the open Duo: the leading pane doesn't scroll, the thread does inside it, and
-    /// the composer sits at the pane's foot, clear of the fold.
-    func testTheConversationIsPinnedInItsPane() async throws {
-        DuoStillPaneLog.scrolled = 0
-        let host = try await DuoHost(try drawn(.today), as: .innerLandscape())
-        defer { host.close() }
-        let composer = try XCTUnwrap(Self.composer(in: host.window))
-        let frame = composer.convert(composer.bounds, to: host.window)
-        XCTAssertLessThan(frame.maxX, 475.5 - DuoFold.clearance, "the composer is on the leading side")
-        XCTAssertGreaterThan(frame.maxY, host.window.bounds.height - 34 - 200, "the composer is at the pane's foot: \(frame)")
-        XCTAssertEqual(DuoStillPaneLog.scrolled, 0, "the leading pane stays put: only the thread scrolls, inside its card")
-    }
-
-    /// The range views and the Log persist across every band change (P14): the view chosen stays, nothing is read
-    /// again, and what's typed into the Log's search stays.
-    func testTheViewsSurviveABandChange() async throws {
-        for tab: NutritionTab in [.trends, .macros, .hydration] {
-            let d = try dashboard(), r = try reads()
-            let host = try await DuoHost(page(tab, d, r), as: .outer)
-            defer { host.close() }
-            XCTAssertEqual(r.totals, 1, "\(tab)")
-            for state: DuoState in [.innerPortrait(), .innerLandscape(), .innerSplit(bar: .trailing), .outer] {
-                try await host.set(state)
-                let elements = try await host.elements()
-                let selected = elements.first { Self.identifier($0) == "nutritionView-\(tab.rawValue)" }
-                XCTAssertTrue(selected?.accessibilityTraits.contains(.selected) == true, "\(tab) still chosen in \(state)")
-            }
-            XCTAssertEqual(r.totals, 1, "\(tab): a fold never reads again")
-        }
-
-    }
-
-    /// The Log's two panes (Q5) swap with one column on a fold: what's typed in the add card (the search, the way in
-    /// chosen, the amounts) and an entry being edited all stay, as P4 asks, the field typed in keeps the keyboard, and
-    /// the Log isn't read again.
-    func testTheLogKeepsWhatsTypedAcrossAPaneSwap() async throws {
-        let d = try dashboard(), r = try reads()
-        let host = try await DuoHost(page(.log, d, r), as: .outer)
-        defer { host.close() }
-        try await type("lentil", into: try XCTUnwrap(DuoKitTests.textField(in: host.window), "the Log's search"), host)
-        try await activate("Edit Greek yogurt", host)
-        try await type(" plain", into: try XCTUnwrap(Self.textField("Greek yogurt", in: host.window), "the entry's name"), host)
-        for state: DuoState in [.innerLandscape(), .innerPortrait(), .innerLandscape(bar: .leading), .outer] {
-            try await host.set(state)
-            XCTAssertNotNil(Self.textField("lentil", in: host.window), "the search in \(state)")
-            let name = Self.textField("Greek yogurt plain", in: host.window)
-            XCTAssertNotNil(name, "the editor, open with its typing, in \(state)")
-            XCTAssertTrue(name?.isFirstResponder == true, "the editor keeps the keyboard in \(state)")
-        }
-        // Amounts: the way in chosen and what's typed stay too.
-        let ways = try XCTUnwrap(Self.segments(in: host.window), "the ways in")
-        let quick = try XCTUnwrap((0..<ways.numberOfSegments).first { ways.titleForSegment(at: $0) == FoodAddMode.quick.rawValue })
-        ways.selectedSegmentIndex = quick
-        ways.sendActions(for: .valueChanged)
-        try await host.settle()
-        try await type("toast", into: try XCTUnwrap(Self.textField("", placeholder: "Quick add", in: host.window), "the quick add's name"), host)
-        for state: DuoState in [.innerLandscape(), .outer, .innerLandscape()] {
-            try await host.set(state)
-            XCTAssertEqual(Self.segments(in: host.window)?.selectedSegmentIndex, quick, "Quick add still chosen in \(state)")
-            let name = Self.textField("toast", in: host.window)
-            XCTAssertNotNil(name, "the amounts' name in \(state)")
-            XCTAssertTrue(name?.isFirstResponder == true, "the amounts' name keeps the keyboard in \(state)")
-        }
-        XCTAssertEqual(r.log, 1, "the Log isn't read again")
-        host.window.endEditing(true)
-    }
-
-    /// Nutrition off: choosing what to see, once asked for, stays up across the pane swap (its state is above the panes).
-    func testTheOffPageKeepsItsChoiceAcrossAPaneSwap() async throws {
-        let host = try await DuoHost(try offPage(), as: .outer)
-        defer { host.close() }
-        try await activate("Turn on Nutrition", host)
+        let row = try await host.elements().first { Self.identifier($0) == "entry-e1" }
+        XCTAssertTrue(try XCTUnwrap(row, "the entry's row").accessibilityActivate())
+        try await Task.sleep(for: .milliseconds(900))
+        let sheet = try XCTUnwrap(host.controller.presentedViewController, "the entry's dialog")
+        try await type(" plain", into: try XCTUnwrap(Self.textField("Greek yogurt", in: sheet.view), "the entry's name"), host)
         for state: DuoState in [.innerLandscape(), .outer, .innerLandscape(bar: .leading), .innerPortrait()] {
             try await host.set(state)
-            let ids = try await host.elements().compactMap { Self.identifier($0) }
-            XCTAssertTrue(ids.contains("nutritionChoice-all"), "the choices still shown in \(state)")
+            XCTAssertTrue(host.controller.presentedViewController === sheet, "the same dialog, still up, in \(state)")
+            XCTAssertNotNil(Self.textField("Greek yogurt plain", in: sheet.view), "what's typed in \(state)")
         }
+        XCTAssertEqual(r.day, 1)
+        sheet.view.endEditing(true)
+        sheet.dismiss(animated: false)
     }
 
-    /// Today's journal: an entry being edited stays open with what's typed when a fold swaps the panes.
-    func testAnEntryEditorSurvivesAPaneSwap() async throws {
-        let d = try dashboard(), r = try reads()
+    /// An estimate being checked keeps a name typed over and its keyboard.
+    func testAnEstimateBeingCheckedSurvivesAFold() async throws {
+        let d = try dashboard(), r = try reviewing()
         let host = try await DuoHost(page(.today, d, r), as: .outer)
         defer { host.close() }
-        try await activate("Edit Greek yogurt", host)
-        try await type(" plain", into: try XCTUnwrap(Self.textField("Greek yogurt", in: host.window), "the entry's name"), host)
+        try await type(" with lemon", into: try XCTUnwrap(Self.textField("Lentil soup", in: host.window), "the item's name"), host)
         for state: DuoState in [.innerLandscape(), .outer, .innerLandscape(bar: .leading), .innerPortrait()] {
             try await host.set(state)
-            let name = Self.textField("Greek yogurt plain", in: host.window)
-            XCTAssertNotNil(name, "the editor, open with its typing, in \(state)")
-            XCTAssertTrue(name?.isFirstResponder == true, "the editor keeps the keyboard in \(state)")
+            let name = Self.textField("Lentil soup with lemon", in: host.window)
+            XCTAssertNotNil(name, "what's typed in \(state)")
+            XCTAssertTrue(name?.isFirstResponder == true, "it keeps the keyboard in \(state)")
         }
         XCTAssertEqual(r.day, 1)
         host.window.endEditing(true)
@@ -307,7 +255,7 @@ final class NutritionDuoTests: XCTestCase {
     /// A chart's table view stays across the range views' pane swap.
     func testAChartsTableViewSurvivesAPaneSwap() async throws {
         let d = try dashboard(), r = try reads()
-        let host = try await DuoHost(page(.macros, d, r), as: .outer)
+        let host = try await DuoHost(page(.trends, d, r), as: .outer)
         defer { host.close() }
         let tables = try await host.elements().filter { $0.accessibilityLabel == "Table" }
         let first = try XCTUnwrap(tables.first, "the charts' table toggles")
@@ -322,73 +270,12 @@ final class NutritionDuoTests: XCTestCase {
         }
     }
 
-    /// A fold hands the row at the top between the one column and the pane that scrolls the content (§4). Macros: a
-    /// chart well down the trailing pane, not its first row, so a pane opening at its top fails. The off page: its last
-    /// card, which the one column shows at its end and the pane, where both cards fit, shows whole. (With the made-up
-    /// day, Today's journal and the Log's add card are the last rows and can't reach the top of the one column; the
-    /// Log's pane has that one row.)
-    func testAFoldKeepsTheRowAtTheTop() async throws {
-        let cases: [(String, () throws -> AnyView, String)] = [
-            ("Macros", { AnyView(self.page(.macros, try self.dashboard(), try self.reads())) }, "Sugar"),
-            ("Off", { AnyView(try self.offPage()) }, "What stays private"),
-        ]
-        for (name, make, row) in cases {
-            let host = try await DuoHost(try make(), as: .outer)
-            defer { host.close() }
-            let scroll = try XCTUnwrap(Self.scrollViews(in: host.window).filter { $0.contentSize.height > $0.bounds.height }
-                .max { $0.bounds.height < $1.bounds.height }, "\(name): the page's scroll view")
-            let start = try await headerFrame(row, host)
-            let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-            DuoScrollTests.drag(scroll, by: min(start.minY - scroll.convert(scroll.bounds, to: nil).minY - 8, end - scroll.contentOffset.y))
-            try await host.settle()
-            try await assertNearTop(row, host, "\(name), one column", strict: name == "Macros")
-            try await host.set(.innerLandscape())
-            let unfolded = try await assertNearTop(row, host, "\(name), unfolded", strict: name == "Macros")
-            XCTAssertGreaterThan(unfolded.minX, 475.5, "\(name): on the trailing side")
-            try await host.set(.outer)
-            try await assertNearTop(row, host, "\(name), folded again", strict: name == "Macros")
-        }
-    }
-
     // MARK: Helpers
-
-    private func activate(_ label: String, _ host: DuoHost) async throws {
-        let element = try await host.elements().first { $0.accessibilityLabel == label }
-        XCTAssertTrue(try XCTUnwrap(element, label).accessibilityActivate(), label)
-        try await host.settle()
-    }
 
     private func type(_ text: String, into field: UITextField, _ host: DuoHost) async throws {
         field.becomeFirstResponder()
         field.insertText(text)
         try await host.settle()
-    }
-
-    /// The frame (window points) of the header `label`, the lowest if there are several.
-    private func headerFrame(_ label: String, _ host: DuoHost) async throws -> CGRect {
-        let found = try await host.elements().filter { $0.accessibilityLabel == label && $0.accessibilityTraits.contains(.header) }
-        return try XCTUnwrap(found.map(\.accessibilityFrame).max { $0.minY < $1.minY }, "the header \(label)")
-    }
-
-    /// The header sits just under the top of the scroll view it's in: the row was handed over. Or, where the scroll view
-    /// can't bring it that far (not `strict`), the scroll view is at its end with the header in view.
-    @discardableResult
-    private func assertNearTop(_ label: String, _ host: DuoHost, _ what: String, strict: Bool = false) async throws -> CGRect {
-        let frame = try await headerFrame(label, host)
-        let scroll = try XCTUnwrap(Self.scrollViews(in: host.window).filter {
-            let f = $0.convert($0.bounds, to: nil)
-            return f.height > 200 && f.minX <= frame.midX && f.maxX >= frame.midX && f.minY <= frame.minY
-        }.max { $0.bounds.height < $1.bounds.height }, "\(what): the scroll view")
-        let shown = scroll.convert(scroll.bounds, to: nil)
-        let top = shown.minY + scroll.adjustedContentInset.top
-        let end = max(-scroll.adjustedContentInset.top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
-        if !strict, scroll.contentOffset.y >= end - 1, frame.maxY <= shown.maxY - scroll.adjustedContentInset.bottom + 1 {
-            XCTAssertGreaterThanOrEqual(frame.minY, top - 1, "\(what): \(label) in view")
-            return frame
-        }
-        XCTAssertGreaterThanOrEqual(frame.minY, top - 1, "\(what): \(label) at \(frame.minY), the top at \(top)")
-        XCTAssertLessThan(frame.minY, top + 80, "\(what): \(label) at \(frame.minY), the top at \(top)")
-        return frame
     }
 
     /// A text field showing `text` (or empty, with `placeholder`).
@@ -398,25 +285,11 @@ final class NutritionDuoTests: XCTestCase {
         return nil
     }
 
-    static func segments(in view: UIView) -> UISegmentedControl? {
-        if let s = view as? UISegmentedControl { return s }
-        for sub in view.subviews { if let found = segments(in: sub) { return found } }
-        return nil
-    }
-
     /// The composer: a text view (TextField with a vertical axis), the one whose identifier is nutritionComposer.
     static func composer(in view: UIView) -> UITextView? {
         if let text = view as? UITextView, text.isEditable { return text }
         for sub in view.subviews { if let found = composer(in: sub) { return found } }
         return nil
-    }
-
-    /// Every scroll view (not text views), scrolling or not.
-    static func scrollViews(in view: UIView) -> [UIScrollView] {
-        var out: [UIScrollView] = []
-        if let scroll = view as? UIScrollView, !(view is UITextView) { out.append(scroll) }
-        for sub in view.subviews { out += scrollViews(in: sub) }
-        return out
     }
 
     private static func identifier(_ e: NSObject) -> String? {
