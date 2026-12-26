@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
@@ -8,6 +9,13 @@ final class NutritionScreenTests: XCTestCase {
     private func fixture(_ name: String) throws -> NutritionData {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
         return try JSONDecoder().decode(NutritionData.self, from: Data(contentsOf: url))
+    }
+
+    /// The composer's example takes two lines at large text: its box grows, however little room the page offers.
+    func testABoxNeverPressesItsWords() {
+        let box = UIHostingController(rootView: Text("Two eggs on toast\nand a coffee").inputBox())
+        XCTAssertEqual(box.sizeThatFits(in: CGSize(width: 300, height: 20)).height, box.sizeThatFits(in: CGSize(width: 300, height: 900)).height)
+        XCTAssertGreaterThan(box.sizeThatFits(in: CGSize(width: 300, height: 20)).height, 50)
     }
 
     func testDecodesTheReplyInEachMode() throws {
