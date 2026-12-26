@@ -80,6 +80,7 @@ struct BigValue: View {
         (Text(value).font(.app(.reading)).tracking(-0.48).foregroundStyle(Palette.ink) + Text(Self.suffix(unit)).font(.app(.small)).foregroundStyle(Palette.muted))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true) // smaller for want of width only, never of height on a tight page
     }
 
     /// The unit as it follows its number: a space before a word, none before % or a degree.
