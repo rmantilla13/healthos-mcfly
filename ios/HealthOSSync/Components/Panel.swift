@@ -279,6 +279,8 @@ struct Stats: View {
         let value: String
         var unit = ""
         var note: String?
+        /// Where it sits against the usual, said when that's outside it.
+        var at: Against?
         var id: String { name }
     }
 
@@ -293,6 +295,7 @@ struct Stats: View {
                     Text(item.name).font(.app(.small)).foregroundStyle(Palette.muted)
                     BigValue(value: item.value, unit: item.unit)
                     if let note = item.note { Text(note).font(.app(.small)).foregroundStyle(Palette.muted) }
+                    UsualChip(at: item.at)
                 }
                 .accessibilityElement(children: .combine)
             }
