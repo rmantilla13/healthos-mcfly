@@ -40,7 +40,7 @@ typealias TickFormat = (Double, Double) -> String
     }
 }
 
-@MainActor private struct ValueAxis {
+@MainActor struct ValueAxis {
     let ticks: [Double]
     let format: TickFormat
 
