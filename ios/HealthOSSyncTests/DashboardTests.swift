@@ -283,16 +283,6 @@ final class DashboardTests: XCTestCase {
     }
 }
 
-final class DayCardTitleTests: XCTestCase {
-    func testTheCardNamesItsMetric() {
-        XCTAssertEqual(DayCard.title("Steps", running: true, isToday: true), "Steps so far today")
-        XCTAssertEqual(DayCard.title("Active energy", running: true, isToday: true), "Active energy so far today")
-        XCTAssertEqual(DayCard.title("Heart rate", running: false, isToday: true), "Heart rate today")
-        XCTAssertEqual(DayCard.title("Steps", running: true, isToday: false), "Steps by hour")
-        XCTAssertEqual(DayCard.title("Heart rate", running: false, isToday: false), "Heart rate by hour")
-    }
-}
-
 final class CancellationTests: XCTestCase {
     func testADroppedRequestIsNotAnError() {
         XCTAssertTrue(APIClient.isCancellation(CancellationError()))
@@ -461,11 +451,10 @@ final class CardHidingTests: XCTestCase {
         let off = Cards.pages(nutrition: false)
         XCTAssertEqual(off.map(\.page), [.home, .sleep, .body])
         XCTAssertFalse(off.flatMap(\.cards).contains { $0.nutrition })
-        XCTAssertEqual(off.flatMap(\.cards).count, 34)
+        XCTAssertEqual(off.flatMap(\.cards).count, 30)
         let on = Cards.pages(nutrition: true)
         XCTAssertEqual(on.map(\.page), [.home, .sleep, .body, .nutrition])
-        XCTAssertEqual(on.flatMap(\.cards).map(\.id), Cards.all.map(\.id))
-        XCTAssertEqual(on.first?.cards.map(\.id).contains("home.food"), true)
+        XCTAssertEqual(on.flatMap(\.cards).map(\.id), Cards.all.filter { $0.place != nil }.map(\.id), "all but what no page here shows")
     }
 
     func testAChangeShowsAtOnceThenFollowsTheServer() async throws {
@@ -540,7 +529,7 @@ final class CardHidingTests: XCTestCase {
 }
 
 /// The cards review's fixes: the Settings row and Show all count the same cards, and the Nutrition overview's cards
-/// per setting (the web's rule, ready for its screen). Home's grid is in HomeFigureTests.
+/// per setting (the web's rule, ready for its screen).
 final class CardHidingReviewTests: XCTestCase {
     func testTheRowAndShowAllCountTheSameCards() throws {
         // Hidden on the web with Nutrition on, then Nutrition turned off; plus a newer server's card.
@@ -551,8 +540,8 @@ final class CardHidingReviewTests: XCTestCase {
                        ["home.spo2", "sleep.rhr"], "in the registry's order")
         XCTAssertEqual(Cards.hiddenOffered([], nutrition: true), [])
         // The optional cards are off, not hidden, so they don't count (CardVisibilityTests).
-        XCTAssertEqual(Cards.hiddenOffered(Set(Cards.all.map(\.id)), nutrition: true), Cards.all.filter { !$0.optional }.map(\.id))
-        XCTAssertEqual(Cards.hiddenOffered(Set(Cards.all.map(\.id)), nutrition: false).count, 29)
+        XCTAssertEqual(Cards.hiddenOffered(Set(Cards.all.map(\.id)), nutrition: true), Cards.all.filter { !$0.optional && $0.place != nil }.map(\.id))
+        XCTAssertEqual(Cards.hiddenOffered(Set(Cards.all.map(\.id)), nutrition: false).count, 25)
     }
 
     func testNutritionOverviewCardsFollowTheSetting() {

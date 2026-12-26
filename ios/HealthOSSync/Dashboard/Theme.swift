@@ -100,6 +100,7 @@ struct Chip: View {
         Text(text)
             .font(.app(.small, weight: .medium))
             .foregroundStyle(tone == .quiet ? Palette.muted : Palette.ink)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 9)
             .padding(.vertical, 2)
             .background { if let tone, tone != .quiet { Capsule().fill(tone.ground) } else { Capsule().strokeBorder(Palette.line) } }
