@@ -270,9 +270,9 @@ private struct Reviewing: View {
         let line = review.line(k, mode: mode, units: units)
         let quantity = "quantity-\(k.id)"
         return VStack(alignment: .leading, spacing: 8) {
-            TextField("Name", text: review.binding(k.id, \.name)).keepsFocus("name-\(k.id)", in: model).inputBox()
+            TextField("Name", text: review.binding(k.id, \.name), prompt: Text("")).keepsFocus("name-\(k.id)", in: model).inputBox()
             HStack(spacing: 12) {
-                TextField("How many: \(k.name)", text: review.binding(k.id, \.quantity)).keyboardType(.decimalPad).keepsFocus(quantity, in: model).inputBox().frame(width: 72)
+                TextField("How many: \(k.name)", text: review.binding(k.id, \.quantity), prompt: Text("")).keyboardType(.decimalPad).keepsFocus(quantity, in: model).inputBox().frame(width: 72)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("× \(portion.isEmpty ? "portion" : portion)").foregroundStyle(Palette.ink)
                     if !line.isEmpty { Text(line).foregroundStyle(Palette.muted) }

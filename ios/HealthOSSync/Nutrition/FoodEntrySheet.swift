@@ -52,7 +52,7 @@ struct FoodEntrySheet: View {
                 }
             } else {
                 field("What was it?", hint: entry == nil ? "You can leave this empty." : nil) {
-                    TextField("What was it?", text: $name).inputBox().accessibilityIdentifier("foodName")
+                    TextField("What was it?", text: $name, prompt: Text("")).inputBox().accessibilityIdentifier("foodName")
                         .onChange(of: name) { _, new in name = NutritionChat.prefix(new, utf16: 100) }
                 }
             }
