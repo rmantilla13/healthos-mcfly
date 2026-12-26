@@ -470,11 +470,12 @@ struct ChartPanel<Content: View>: View {
     var legend: ChartLegend?
     let table: ChartTable
     var onOpen: (() -> Void)?
+    var bare = false
     @ViewBuilder var content: Content
     @State private var asTable = false
 
     var body: some View {
-        Panel(title, note: note, onOpen: onOpen) {
+        Panel(title, note: note, onOpen: onOpen, bare: bare) {
             if asTable {
                 DataTable(table)
             } else {
