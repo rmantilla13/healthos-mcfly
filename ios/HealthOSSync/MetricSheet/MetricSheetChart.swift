@@ -1,713 +1,146 @@
-import Charts
 import SwiftUI
 
-// The sheet's chart (SheetChart in MetricSheet.tsx): a line for readings, bars for a day's total, or the day by the hour
-// against the dashed typical day. It sits on the sheet itself, not in a card (.msheet-chart.card), with the web's
-// ChartCard head: its title and note, and a switch between the chart and a table of every value.
-
-/// What a chart's table shows: its columns and rows, oldest first (the table lists them newest first).
-struct SheetTable: Equatable {
-    let columns: [String]
-    let rows: [[String]]
-}
-
-/// The chart for a sheet's range, with its head and table.
-struct SheetChart: View {
+/// The numbers that matter: where it is now and what's usual, then the range's average, lowest and highest (Figures in
+/// MetricSheet.tsx).
+struct SheetFigures: View {
     let sheet: MetricSheetData
+    let writing: Writing
+    /// The latest day's reading and its usual; none for an unfinished total, or what's never held against one.
+    let last: Point?
 
-    var body: some View {
-        let format = SheetFormat(sheet)
-        let info = sheet.key.info
-        let color = sheet.key.warmSeries ? Palette.data2 : Palette.accent
-        if sheet.range == .day {
-            if let day = sheet.day, let series = day.metrics[sheet.key.rawValue], let hour = sheet.key.hourMetric {
-                let reading = DayReading(metric: hour, series: series, data: day)
-                let running = hour.kind == .running
-                SheetChartCard(title: running ? SheetWords.byTheHourRunning : SheetWords.byTheHour, note: SheetWords.typicalNote,
-                               table: Self.dayTable(series: series, reading: reading, running: running, format: format)) {
-                    SheetDayChart(hour: hour, series: series, reading: reading, goal: sheet.goal,
-                                  label: "\(info.label) by the hour, \(Fmt.day(day.date, "EEEEMMMMd"))")
-                }
-            }
-        } else if !sheet.points.isEmpty {
-            let weekly = sheet.resolution == .week
-            let label = "\(info.label), \(sheet.range.label.lowercased())\(weekly ? ", weekly averages" : "")"
-            let period: ((String) -> String)? = weekly ? { "Week of \(Fmt.day($0, "MMMd"))" } : nil
-            SheetChartCard(title: weekly ? SheetWords.weekly : info.duration ? SheetWords.eachNight : SheetWords.eachDay,
-                           note: sheet.partialToday && !weekly ? SheetWords.todaySoFar : nil,
-                           table: SheetTable(columns: [weekly ? "Week of" : "Date", info.label],
-                                             rows: sheet.points.map { [Fmt.day($0.date, "MMMdyyyy"), format.value($0.value)] })) {
-                if info.chart == .bars {
-                    SheetBarChart(points: sheet.points, format: format, label: label, period: period,
-                                  goal: weekly ? nil : sheet.goal)
-                } else {
-                    SheetTrendChart(points: sheet.points, format: format, color: color, label: label,
-                                    gapDays: weekly ? 10 : 3, period: period)
-                }
-            }
-        }
+    var body: some View { Stats(items: items) }
+
+    var items: [Stats.Item] {
+        let tiles = sheet.tiles
+        if sheet.range == .day { return ([sheet.headline] + tiles).compactMap(noted) }
+        guard let latest = tiles.last else { return [figure(sheet.headline, average)].compactMap { $0 } }
+        // A single reading, or several that read the same, is said once.
+        let one = Set(([sheet.headline] + tiles).map { $0.value.map(writing.format) }).count == 1
+        let when = latest.date == sheet.today ? (latest.note == nil ? "Today" : "So far today") : on(latest)
+        let usual = last.map { $0.low == nil ? Usual.none : "Usually \(Usual.text($0, format: writing.number))\(BigValue.suffix(writing.unit))" }
+        var first = figure(latest, [when, usual] + (one ? averageNotes(one: true) : []))
+        first?.at = last.flatMap { Against($0, format: writing.format) }
+        return [first].compactMap { $0 } + (one ? [] : [figure(sheet.headline, average)] + tiles.dropLast().map { figure($0, [on($0)]) }).compactMap { $0 }
     }
 
-    /// The Day's table: each hour drawn, with its own value, the running total and the typical by then; heart rate's
-    /// average, low, high and typical.
-    static func dayTable(series: DaySeries, reading: DayReading, running: Bool, format: SheetFormat) -> SheetTable {
-        let cell = { (v: Double?) in v.map(format.value) ?? String.emptyValue }
-        let hours = reading.through.map { Array(0...$0) } ?? []
-        if running {
-            return SheetTable(columns: ["Hour", "This hour", "So far", "Typical by then"],
-                              rows: hours.map { [SheetFormat.hourSpan($0), format.value(series.hours[$0] ?? 0), cell(reading.shown[$0]), cell(series.typical[$0])] })
-        }
-        return SheetTable(columns: ["Hour", "Average", "Low", "High", "Typical"],
-                          rows: hours.map { [SheetFormat.hourSpan($0), cell(series.hours[$0]), cell(series.min?[$0]), cell(series.max?[$0]), cell(series.typical[$0])] })
+    private var average: [String?] { averageNotes(one: false) }
+
+    private func averageNotes(one: Bool) -> [String?] {
+        [sheet.key == .glucose ? sheet.headline.value.map { "\(Fmt.number(Glucose.mmol(fromMgDl: $0), 1)) mmol/L" } : nil,
+         sheet.change.map { "\(writing.format($0.previous))\(one ? " on average" : "") in \($0.against)" }]
+    }
+
+    private func on(_ f: MetricFigure) -> String? { f.date.map { Fmt.day($0, sheet.range == .year ? "MMMdyyyy" : "MMMd") } }
+
+    /// The hours with activity are a plain count: the label says what of.
+    private func figure(_ f: MetricFigure, _ notes: [String?]) -> Stats.Item? {
+        guard let v = f.value else { return nil }
+        let own = f.unit == sheet.unit
+        let note = notes.compactMap { $0 }.joined(separator: "\n")
+        return .init(name: f.label, value: own ? writing.number(v) : Fmt.number(v), unit: own ? writing.unit : "", note: note.isEmpty ? nil : note)
+    }
+
+    /// A day's figures in the server's words, but someone's own normal is called their usual.
+    private func noted(_ f: MetricFigure) -> Stats.Item? {
+        var f = f
+        f.label = f.label.replacingOccurrences(of: "Typical", with: "Usual")
+        let note = f.note?.replacingOccurrences(of: "median of", with: "over")
+        return figure(f, [note.map { $0.prefix(1).uppercased() + $0.dropFirst() }])
     }
 }
 
-/// The web's ChartCard as the sheet has it: no card of its own, its title and note on the left, and the chart and table
-/// switch on the right.
-struct SheetChartCard<Chart: View>: View {
-    let title: String
-    let note: String?
-    let table: SheetTable
-    @ViewBuilder let chart: Chart
-    /// The person's choice; until they make one, the chart (or the table, for a picture of it).
-    @State private var chosen: Bool?
-    @Environment(\.sheetChartOpensOnTable) private var opensOnTable
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var asTable: Binding<Bool> {
-        Binding(get: { chosen ?? opensOnTable }, set: { chosen = $0 })
-    }
+/// The days themselves (Days): a line or bars over a week or month, a square for each day of a year.
+struct SheetDays: View {
+    let sheet: MetricSheetData
+    let writing: Writing
+    /// The window's days with the usual around each; nil for what's read now and then.
+    let daily: [Point]?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // At the accessibility sizes the switch, grown with the text, goes under the title rather than squeeze it.
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 10) {
-                    head
-                    ViewSwitch(asTable: asTable, title: title)
-                }
+        let format = writing.format
+        ChartPanel(title: title, legend: legend, table: table, bare: true) {
+            if calendar, !whole.isEmpty {
+                YearChart(points: whole, from: sheet.from, to: partial.map { Day.add($0, -1) } ?? sheet.to, format: format, label: "\(name), a square for each day")
+            } else if sheet.key.info.chart == .bars, !weekly {
+                StackedBars(points: points, format: format, tick: writing.ticks, label: name, from: sheet.from, to: sheet.to, goal: sheet.goal, partial: partial)
             } else {
-                HStack(alignment: .top, spacing: 12) {
-                    head
-                    Spacer(minLength: 0)
-                    ViewSwitch(asTable: asTable, title: title)
-                }
+                // A week's average is dated its Monday, which can be before the year's first day.
+                TrendChart(points: points, format: format, tick: writing.ticks, label: name, from: weekly ? nil : sheet.from, to: weekly ? nil : sheet.to,
+                           periodLabel: weekly ? ChartMath.weekLabel : Fmt.longDate, dots: seldom && points.count <= 40, gapDays: seldom ? 90 : weekly ? 14 : 3)
             }
-            if asTable.wrappedValue { SheetTableView(table: table) } else { chart }
         }
     }
 
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
-                .accessibilityAddTraits(.isHeader)
-            if let note {
-                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    private var seldom: Bool { SheetWords.nowAndThen.contains(sheet.key) }
+    private var partial: String? { sheet.partialToday ? sheet.to : nil }
+    /// Without days of its own (weight; sleep efficiency, which isn't stored), a year is a line of weekly averages.
+    private var points: [Point] { daily.flatMap { $0.isEmpty ? nil : $0 } ?? sheet.points }
+    private var weekly: Bool { (daily ?? []).isEmpty && sheet.resolution == .week }
+    private var calendar: Bool { sheet.range == .year && !weekly }
+    private var whole: [Point] { calendar ? ChartMath.finished(points, today: partial ?? "") : points }
+    private var name: String { "\(sheet.key.name), \(sheet.range.label.lowercased())" }
+
+    var title: String {
+        weekly ? "The average of each week" : calendar ? "Every day of the year" : seldom ? "Each reading" : sheet.key.rawValue.hasPrefix("sleep") ? "Each night" : "Each day"
+    }
+
+    private var legend: ChartLegend? {
+        if calendar { return nil }
+        if sheet.key.info.chart == .trend { return whole.contains { $0.low != nil } ? .usual([(whole, writing.format)]) : nil }
+        return weekly ? nil : sheet.goal.map { ChartLegend([.init(label: "Your goal, \(writing.format($0))", color: Palette.mark, kind: .dash)]) }
+    }
+
+    var table: ChartTable {
+        let usual = whole.contains { $0.low != nil }
+        return ChartTable(columns: [weekly ? "Week of" : "Day", sheet.key.name] + (usual ? ["Your usual"] : []), rows: whole.map { p in
+            let at = p.date == partial ? nil : Against(p, format: writing.format)
+            // "8h 06m, above": of what is in the next column.
+            let said = p.date == partial ? " so far today" : at?.tone == nil ? "" : ", \(at!.rawValue.replacingOccurrences(of: "_", with: " "))"
+            let range = p.low == nil || p.date == partial ? "" : Usual.text(p, format: writing.number) + BigValue.suffix(writing.unit)
+            return [Fmt.tableDate(p.date, long: sheet.range == .year), writing.format(p.value) + said] + (usual ? [range] : [])
+        })
     }
 }
 
-private struct SheetChartOpensOnTable: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private struct SheetChartPicksPoint: EnvironmentKey {
-    static let defaultValue: Int? = nil
-}
-
-extension EnvironmentValues {
-    /// The sheet's chart shows its table first (pictures of the sheet's states); the chart otherwise.
-    var sheetChartOpensOnTable: Bool {
-        get { self[SheetChartOpensOnTable.self] }
-        set { self[SheetChartOpensOnTable.self] = newValue }
-    }
-
-    /// The point a chart opens with picked, as if under the finger, by its index (pictures of the tooltip); none otherwise.
-    var sheetChartPicksPoint: Int? {
-        get { self[SheetChartPicksPoint.self] }
-        set { self[SheetChartPicksPoint.self] = newValue }
-    }
-}
-
-/// The chart and table buttons (.seg): two icons in a soft well, the chosen one raised on white. The icons and their
-/// pills grow with the text; each button's tap target is at least 44 points, past the drawn pill and away from the other.
-struct ViewSwitch: View {
-    @Binding var asTable: Bool
-    let title: String
-    @ScaledMetric(relativeTo: .footnote) private var icon: CGFloat = 14
-    @ScaledMetric(relativeTo: .footnote) private var width: CGFloat = 32
-    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 26
-
-    var body: some View {
-        HStack(spacing: 0) {
-            button("chart.bar.xaxis", "Chart", on: !asTable, outward: .leading) { asTable = false }
-            button("tablecells", "Table", on: asTable, outward: .trailing) { asTable = true }
-        }
-        .padding(3)
-        .background(Palette.hover, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.line))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(title) view")
-    }
-
-    private func button(_ symbol: String, _ name: String, on: Bool, outward: HorizontalEdge, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: icon, weight: .light))
-                .foregroundStyle(on ? Palette.ink : Palette.muted)
-                .frame(width: width, height: height)
-                .background { if on { Capsule().fill(Palette.surface) } }
-                .sheetTapTarget(outward: outward)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// The table twin: every value readable without touching the chart, newest first, as on the web (ChartCard's table in
-/// src/charts/Charts.tsx): the columns' names on a white band over hairlines, every cell on one line (td's nowrap), the
-/// columns sharing the width when they fit (SheetTableLayout) and the table scrolling sideways when they don't
-/// (.table-wrap's overflow), so no word is ever broken. At the accessibility text sizes, where even two columns don't fit
-/// and a value would sit off the edge, each row stacks instead: its first cell over the rest, every value in view,
-/// with no inner scrolling (the sheet scrolls). VoiceOver reads it a row at a time.
-struct SheetTableView: View {
-    let table: SheetTable
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.duoTableWindow) private var tableWindow
-
-    var body: some View {
-        if typeSize.isAccessibilitySize {
-            stacked
-        } else {
-            ViewThatFits(in: .horizontal) {
-                window { grid }
-                window {
-                    ScrollView(.horizontal) { grid }
-                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                        .scrollIndicatorsFlash(onAppear: true)
-                }
-            }
-        }
-    }
-
-    /// Newest first, as the grid: each row's first cell (the date or hour), then its other values, wrapping if they must.
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.first ?? "").font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
-                    ForEach(Array(Self.stackedValues(table.columns, row).enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.app(.small)).foregroundStyle(Palette.ink)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.spoken(table.columns, row))
-            }
-        }
-    }
-
-    /// A stacked row's lines under its first cell: the value alone when there's one ("55 bpm"), each with its column's
-    /// name when there are several ("Average: 57 bpm").
-    static func stackedValues(_ columns: [String], _ row: [String]) -> [String] {
-        let values = Array(row.dropFirst())
-        guard values.count > 1 else { return values }
-        return zip(columns.dropFirst(), values).map { "\($0): \($1)" }
-    }
-
-    /// A long table scrolls inside its window (.table-wrap's max-height of 360), as the web's does; a short one is shown
-    /// whole. The window is the sheet's (`\.duoTableWindow`): 360 points on every iPhone and the iPhone Duo's outer
-    /// display, and the smaller of 360 and 45% of the sheet's height in the inner display's centred sheet, so the table
-    /// never takes most of a sheet that's wider than it is tall.
-    @ViewBuilder private func window(@ViewBuilder _ content: () -> some View) -> some View {
-        if table.rows.count > Self.rowsShownWhole(in: tableWindow) {
-            ScrollView(.vertical) { content() }
-                .frame(height: tableWindow)
-                .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-        } else {
-            content()
-        }
-    }
-
-    /// How many rows are shown whole, with no window: 9 in 360 points (about 40 a row), as always on the phone; fewer in a
-    /// shorter window.
-    static func rowsShownWhole(in window: CGFloat) -> Int { Int((window / 40).rounded(.down)) }
-
-    private var grid: some View {
-        SheetTableLayout(columns: table.columns.count) {
-            ForEach(Array(table.columns.enumerated()), id: \.offset) { _, c in
-                cell(Text(c).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted), band: true)
-                    .accessibilityHidden(true)
-            }
-            ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in
-                ForEach(Array(row.enumerated()), id: \.offset) { j, value in
-                    // The row's one VoiceOver element is its first cell, which reads the whole row; the others are left out.
-                    if j == 0 {
-                        cell(Text(value).font(.app(.small)).foregroundStyle(Palette.ink))
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(Self.spoken(table.columns, row))
-                    } else {
-                        cell(Text(value).font(.app(.small)).foregroundStyle(Palette.ink))
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-        }
-    }
-
-    /// One cell: its words on one line, padded as the web's th and td, filling its column and row, over a hairline. The
-    /// names' cells are white, so together they're one even band.
-    private func cell(_ text: some View, band: Bool = false) -> some View {
-        text
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(band ? Palette.surface : .clear)
-            .padding(.bottom, 1)
-            .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
-    }
-
-    /// What VoiceOver says for a row: "Hour: 2 AM–3 AM, Average: 57 bpm, …".
-    static func spoken(_ columns: [String], _ row: [String]) -> String {
-        zip(columns, row).map { "\($0): \($1)" }.joined(separator: ", ")
-    }
-}
-
-/// The table's cells, a row at a time, laid out as the web's table (width: 100%, auto layout) with its cells kept to one
-/// line: each column at least as wide as its widest cell. When every column fits in an even share of the width, the
-/// columns are even; otherwise each is its own width and the room left is shared out evenly. Too wide for the room, it
-/// takes its full width, which SheetTableView scrolls sideways.
-struct SheetTableLayout: Layout {
-    let columns: Int
-
-    struct Cache {
-        var widths: [CGFloat]
-        var heights: [CGFloat]
-    }
-
-    func makeCache(subviews: Subviews) -> Cache {
-        var widths = Array(repeating: CGFloat(0), count: max(columns, 1))
-        var heights: [CGFloat] = []
-        for (i, cell) in subviews.enumerated() {
-            let size = cell.sizeThatFits(.unspecified)
-            let (row, column) = i.quotientAndRemainder(dividingBy: max(columns, 1))
-            if row == heights.count { heights.append(0) }
-            widths[column] = max(widths[column], size.width)
-            heights[row] = max(heights[row], size.height)
-        }
-        return Cache(widths: widths, heights: heights)
-    }
-
-    func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache = makeCache(subviews: subviews)
-    }
-
-    /// The columns' widths across `room`: even when each fits in an even share, else their own and an even share of the rest.
-    static func widths(_ own: [CGFloat], room: CGFloat?) -> [CGFloat] {
-        let total = own.reduce(0, +)
-        guard let room, room.isFinite, room > total, !own.isEmpty else { return own }
-        let even = room / CGFloat(own.count)
-        if own.allSatisfy({ $0 <= even }) { return own.map { _ in even } }
-        return own.map { $0 + (room - total) / CGFloat(own.count) }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        CGSize(width: Self.widths(cache.widths, room: proposal.width).reduce(0, +), height: cache.heights.reduce(0, +))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        let widths = Self.widths(cache.widths, room: bounds.width)
-        var y = bounds.minY
-        var x = bounds.minX
-        for (i, cell) in subviews.enumerated() {
-            let (row, column) = i.quotientAndRemainder(dividingBy: max(columns, 1))
-            if column == 0, i > 0 {
-                y += cache.heights[row - 1]
-                x = bounds.minX
-            }
-            cell.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: widths[column], height: cache.heights[row]))
-            x += widths[column]
-        }
-    }
-}
-
-// MARK: - A line
-
-/// Readings over the window (TrendChart): a soft area under a smooth line that breaks where days are missing, the
-/// window's median dashed with its label, the latest value at the line's end, and a crosshair with a tooltip under the
-/// finger.
-struct SheetTrendChart: View {
-    let points: [Point]
-    let format: SheetFormat
-    let color: Color
-    let label: String
-    /// Points further apart than this many days are a gap, and the line breaks there (weekly points need more).
-    let gapDays: Int
-    /// The tooltip's name for a point's period ("Week of Oct 13"); its date otherwise.
-    let period: ((String) -> String)?
-    @State private var selected: Date?
-    @State private var width: CGFloat = 0
-    @Environment(\.sheetChartPicksPoint) private var picks
-
-    /// What the chart draws, worked out once.
-    private struct Plan {
-        let ticks: [Double]
-        let lo: Double
-        let hi: Double
-        let step: Double?
-        let median: Double?
-        /// Each point's run (a stretch without a gap), and how many points each run has.
-        let runs: [Int]
-        let sizes: [Int: Int]
-        let last: Int
-        let picked: Int?
-        let labels: [(index: Int, text: String)]
-        let domain: ClosedRange<Date>
-    }
-
-    private func x(_ p: Point) -> Date { Fmt.chartDate(p.date) }
-
-    private func when(_ p: Point) -> String { period?(p.date) ?? Fmt.day(p.date, "EEEMMMdyyyy") }
-
-    private var plan: Plan {
-        let values = points.map(\.value)
-        let ticks = SheetMath.niceTicks(values.min() ?? 0, values.max() ?? 1)
-        let lo = ticks.first ?? 0
-        let runs = SheetMath.runs(points, gapDays: gapDays)
-        let picked = selected.flatMap { s in
-            points.indices.min { abs(x(points[$0]).timeIntervalSince(s)) < abs(x(points[$1]).timeIntervalSince(s)) }
-        }
-        let first = x(points[0]), end = x(points[points.count - 1])
-        return Plan(ticks: ticks, lo: lo, hi: ticks.last.map { $0 > lo ? $0 : lo + 1 } ?? lo + 1, step: ticks.count > 1 ? ticks[1] - ticks[0] : nil,
-                    median: points.count >= SheetMath.medianMinPoints ? SheetMath.median(values) : nil,
-                    runs: runs, sizes: Dictionary(grouping: runs, by: { $0 }).mapValues(\.count), last: points.count - 1, picked: picked,
-                    labels: SheetMath.xLabels(points.map(\.date), width: width),
-                    domain: first == end ? first.addingTimeInterval(-86_400)...end.addingTimeInterval(86_400) : first...end)
-    }
-
-    var body: some View {
-        let plan = plan
-        Chart {
-            line(plan)
-            RuleMark(y: .value("Base", plan.lo))
-                .foregroundStyle(Palette.mark)
-                .lineStyle(StrokeStyle(lineWidth: 1))
-                .accessibilityHidden(true)
-            if let median = plan.median {
-                MedianRule(value: median, text: format.value(median))
-            }
-            if let picked = plan.picked {
-                RuleMark(x: .value("Day", x(points[picked])))
-                    .foregroundStyle(Palette.muted)
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-                    .accessibilityHidden(true)
-            }
-            let focus = points[plan.picked ?? plan.last]
-            PointMark(x: .value("Day", x(focus)), y: .value(label, focus.value))
-                .symbol { RingDot(color: color) }
-                .accessibilityHidden(true)
-        }
-        .chartXScale(domain: plan.domain)
-        .chartYScale(domain: plan.lo...plan.hi)
-        .chartYAxis { yAxis(plan) }
-        .chartXAxis { xAxis(plan) }
-        .chartScrub($selected)
-        // The latest value over the line's end, its right edge on the point, as the web anchors it. Drawn over the chart
-        // rather than as a mark's annotation, which Swift Charts moves off the point.
-        .chartOverlay { proxy in
-            ZStack {
-                endLabel(plan, proxy)
-                if let picked = plan.picked {
-                    TooltipOverlay(proxy: proxy, x: x(points[picked]), y: points[picked].value, floor: nil) {
-                        SheetTooltip(color: color, value: format.value(points[picked].value), label: when(points[picked]))
-                    }
-                }
-            }
-        }
-        // 1.3 times taller in the inner display's centred sheet (duoChartHeight). The web's top margin: room for the end
-        // label over a high last value.
-        .duoChartHeight(200)
-        .padding(.top, 20)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onAppear { if let picks, points.indices.contains(picks) { selected = x(points[picks]) } }
-        // The pick stays when the finger lifts (chartScrub), and the chart is the same across ranges, so a new range's
-        // points drop it rather than move it to a day the person never picked.
-        .onChange(of: points.map(\.date)) { selected = nil }
-        .accessibilityLabel(plan.median.map { "\(label), median \(format.value($0))" } ?? label)
-    }
-
-    /// A soft area under a smooth line for each run of two or more points; a dot for a point on its own.
-    @ChartContentBuilder private func line(_ plan: Plan) -> some ChartContent {
-        ForEach(Array(points.enumerated()), id: \.offset) { i, p in
-            let run = plan.runs[i]
-            if plan.sizes[run, default: 0] > 1 {
-                AreaMark(x: .value("Day", x(p)), yStart: .value("Base", plan.lo), yEnd: .value(label, p.value), series: .value("Part", "area \(run)"))
-                    .foregroundStyle(color.opacity(0.1))
-                    .interpolationMethod(.monotone)
-                LineMark(x: .value("Day", x(p)), y: .value(label, p.value), series: .value("Part", "line \(run)"))
-                    .foregroundStyle(color)
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    .interpolationMethod(.monotone)
-                    .accessibilityLabel(when(p))
-                    .accessibilityValue(format.value(p.value))
-            } else {
-                PointMark(x: .value("Day", x(p)), y: .value(label, p.value))
-                    .foregroundStyle(color)
-                    .symbolSize(28)
-                    .accessibilityLabel(when(p))
-                    .accessibilityValue(format.value(p.value))
-            }
-        }
-    }
-
-    private func yAxis(_ plan: Plan) -> some AxisContent {
-        AxisMarks(position: .leading, values: plan.ticks) { v in
-            AxisGridLine().foregroundStyle(Palette.line)
-            AxisValueLabel { if let n = v.as(Double.self) { Text(format.tick(n, step: plan.step)) } }.font(.axis)
-                .foregroundStyle(Palette.muted)
-        }
-    }
-
-    private func xAxis(_ plan: Plan) -> some AxisContent {
-        AxisMarks(values: plan.labels.map { x(points[$0.index]) }) { v in
-            if let i = plan.labels.firstIndex(where: { x(points[$0.index]) == v.as(Date.self) }) {
-                let anchor: UnitPoint = plan.labels[i].index == 0 ? .topLeading : plan.labels[i].index == plan.last ? .topTrailing : .top
-                AxisValueLabel(anchor: anchor) { Text(plan.labels[i].text) }.font(.axis)
-                    .foregroundStyle(Palette.muted)
-            }
-        }
-    }
-
-    private func endLabel(_ plan: Plan, _ proxy: ChartProxy) -> some View {
-        GeometryReader { geo in
-            let end = points[plan.last]
-            if plan.picked == nil, let frame = proxy.plotFrame, let at = proxy.position(for: (x: x(end), y: end.value)) {
-                let plot = geo[frame]
-                EndLabel(text: format.value(end.value))
-                    .fixedSize()
-                    .frame(width: 0, height: 0, alignment: .bottomTrailing)
-                    .position(x: plot.minX + at.x, y: plot.minY + at.y - 8)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Bars
-
-/// A day's total over the window (BarChart): a bar a day, the latest in the accent blue, the goal as a quiet line, the
-/// window's median dashed, and the bar under the finger lit with a tooltip.
-struct SheetBarChart: View {
-    let points: [Point]
-    let format: SheetFormat
-    let label: String
-    let period: ((String) -> String)?
-    /// Steps' daily goal, when the bars are days.
-    let goal: Double?
-    @State private var selected: String?
-    @State private var width: CGFloat = 0
-    @Environment(\.sheetChartPicksPoint) private var picks
-
-    var body: some View {
-        let values = points.map(\.value)
-        let ticks = SheetMath.niceTicks(0, max(values.max() ?? 0, goal ?? 0, 1))
-        let hi = max(ticks.last ?? 1, 1)
-        let step = ticks.count > 1 ? ticks[1] - ticks[0] : nil
-        let mid = points.count >= SheetMath.medianMinPoints ? SheetMath.median(values) : nil
-        let n = points.count
-        // The web's bar: its slot less a 2-point gap, 24 at most (the plot is the width less its 58 points of margin).
-        let slot = n > 0 ? max(0, width - 58) / CGFloat(n) : 0
-        let barWidth = max(1, min(24, slot - 2))
-        let picked = selected.flatMap { s in points.firstIndex { $0.date == s } }
-        let labels = SheetMath.xLabels(points.map(\.date), width: width)
-        let dateText = period ?? { Fmt.day($0, "EEEMMMd") }
-
-        Chart {
-            ForEach(Array(points.enumerated()), id: \.offset) { i, p in
-                BarMark(x: .value("Day", p.date), y: .value(label, p.value), width: .fixed(barWidth))
-                    .foregroundStyle(i == picked ? Palette.accent.opacity(0.75) : i == n - 1 ? Palette.accent : Palette.accent)
-                    .cornerRadius(min(4, barWidth / 2))
-                    .accessibilityLabel(dateText(p.date))
-                    .accessibilityValue(format.value(p.value))
-            }
-            RuleMark(y: .value("Base", 0))
-                .foregroundStyle(Palette.mark)
-                .lineStyle(StrokeStyle(lineWidth: 1))
-                .accessibilityHidden(true)
-            if let goal {
-                RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(Palette.muted.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                        Text("Goal \(SheetFormat.compact(goal))").font(.axis).foregroundStyle(Palette.muted)
-                    }
-                    .accessibilityLabel("Goal")
-                    .accessibilityValue(format.value(goal))
-            }
-            // Over the bars, so the line isn't hidden behind them.
-            if let mid {
-                MedianRule(value: mid, text: format.value(mid))
-            }
-        }
-        .chartXScale(domain: points.map(\.date))
-        .chartYScale(domain: 0...hi)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: ticks) { v in
-                AxisGridLine().foregroundStyle(Palette.line)
-                AxisValueLabel { if let n = v.as(Double.self) { Text(format.tick(n, step: step)) } }.font(.axis)
-                    .foregroundStyle(Palette.muted)
-            }
-        }
-        .chartXAxis {
-            AxisMarks(values: labels.map { points[$0.index].date }) { v in
-                if let i = labels.firstIndex(where: { points[$0.index].date == v.as(String.self) }) {
-                    let anchor: UnitPoint = labels[i].index == 0 ? .topLeading : labels[i].index == n - 1 ? .topTrailing : .top
-                    AxisValueLabel(anchor: anchor) { Text(labels[i].text) }.font(.axis)
-                        .foregroundStyle(Palette.muted)
-                }
-            }
-        }
-        .chartScrub($selected)
-        .chartOverlay { proxy in
-            if let picked {
-                // Kept clear of the top, as the web keeps it 20 points into the plot.
-                TooltipOverlay(proxy: proxy, x: points[picked].date, y: points[picked].value, floor: 20) {
-                    SheetTooltip(color: nil, value: format.value(points[picked].value), label: dateText(points[picked].date))
-                }
-            }
-        }
-        // 1.3 times taller in the inner display's centred sheet (duoChartHeight).
-        .duoChartHeight(220)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onAppear { if let picks, points.indices.contains(picks) { selected = points[picks].date } }
-        // As the line's: a new range's bars drop the pick, even where they hold the picked day.
-        .onChange(of: points.map(\.date)) { selected = nil }
-        .accessibilityLabel(mid.map { "\(label), median \(format.value($0))" } ?? label)
-    }
-}
-
-// MARK: - The day by the hour
-
-/// One day's hours against the typical day: the Day view's own chart (HoursChart), or, with no hour drawn yet, the
-/// web's dashed empty box, as tall as the chart would be (1.3 times taller in the inner display's centred sheet).
-private struct SheetDayChart: View {
-    let hour: HourMetric
+/// One day by the hour, against the person's usual day (Hours).
+struct SheetHours: View {
+    let sheet: MetricSheetData
+    let day: DayData
     let series: DaySeries
-    let reading: DayReading
-    let goal: Double?
-    let label: String
-    @Environment(\.duoBand) private var band
+    let writing: Writing
+
+    private var running: Bool { sheet.key != .heartRate }
+    private var through: Int? { DayMath.through(date: day.date, today: day.today, asOf: day.asOf) }
 
     var body: some View {
-        let drawn = reading.shown.contains { $0 != nil } || series.typical.contains { $0 != nil }
-        if reading.through != nil, drawn {
-            HoursChart(metric: hour, series: series, reading: reading, goal: goal, label: label)
-                .duoChartHeight(220)
-        } else {
-            Text(series.total != nil ? "No hourly readings on this day" : "No readings on this day")
-                .font(.app(.small))
-                .foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity, minHeight: band.chartHeight(220))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.mark, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        ChartPanel(title: running ? "By the hour, added up" : "By the hour",
+                   legend: ChartLegend((running ? [] : [.init(label: "Lowest to highest in the hour", color: Palette.usual)]) + [.init(label: "Your usual day", color: Palette.mark, kind: .dash)]),
+                   table: table, bare: true) {
+            DayChart(kind: running ? .running : .hourly, series: series, through: through, format: writing.format, tick: writing.ticks,
+                     goal: sheet.goal.map { ($0, "Goal \(Fmt.compact($0))") }, label: "\(sheet.key.name) by the hour, \(Fmt.longDate(day.date))")
         }
     }
-}
 
-// MARK: - Marks
-
-/// The window's median: a dashed line, labelled at its left end (the latest-value and goal labels sit on the right).
-private struct MedianRule: ChartContent {
-    let value: Double
-    let text: String
-
-    var body: some ChartContent {
-        RuleMark(y: .value("Median", value))
-            .foregroundStyle(Palette.muted.opacity(0.75))
-            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            .annotation(position: .top, alignment: .leading, spacing: 2) {
-                Text("Median \(text)")
-                    .font(.app(fixedSize: 11, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    // The web's halo in the surface colour, so the label reads over the data.
-                    .shadow(color: Palette.surface, radius: 1)
-                    .shadow(color: Palette.surface, radius: 1)
-                    .padding(.leading, 4)
-            }
-            .accessibilityLabel("Median")
-            .accessibilityValue(text)
-    }
-}
-
-/// The dot at the line's end, or under the finger: the series colour in a white ring.
-private struct RingDot: View {
-    let color: Color
-    var body: some View {
-        Circle().fill(color).frame(width: 9, height: 9).overlay(Circle().stroke(Palette.surface, lineWidth: 2))
-    }
-}
-
-/// The latest value over the line's end.
-private struct EndLabel: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.app(fixedSize: 12, weight: .semibold)).foregroundStyle(Palette.ink)
-    }
-}
-
-/// Where the web puts its tooltip (Tooltip in src/charts/core.tsx): beside the point, 12 points to its right, or to its
-/// left within 150 points of the chart's right edge, and level with it. Drawn over the chart rather than as a mark's
-/// annotation, which Swift Charts lifts above the plot onto the chart's head.
-private struct TooltipOverlay<X: Plottable, Content: View>: View {
-    let proxy: ChartProxy
-    let x: X
-    let y: Double
-    /// The least distance from the plot's top, for a bar's tooltip; none for a line's.
-    let floor: CGFloat?
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        GeometryReader { geo in
-            if let frame = proxy.plotFrame, let px = proxy.position(forX: x), let py = proxy.position(forY: y) {
-                let plot = geo[frame]
-                let flip = plot.minX + px > geo.size.width - 150
-                content
-                    .fixedSize()
-                    .frame(width: 0, height: 0, alignment: flip ? .trailing : .leading)
-                    .position(x: plot.minX + px + (flip ? -12 : 12), y: plot.minY + max(py, floor ?? -.infinity))
-            }
+    var table: ChartTable {
+        let sum = DayMath.cumulative(series.hours, through: through), hours = through.map { Array(0...$0) } ?? []
+        let cell = { (v: Double?, write: (Double) -> String) in v.map(write) ?? "" }
+        if running {
+            return ChartTable(columns: ["Hour", "This hour", "So far", "Usual by then"],
+                              rows: hours.map { [DayMath.hourSpan($0), writing.format(series.hours[$0] ?? 0), cell(sum[$0], writing.format), cell(series.typical[$0], writing.format)] })
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        return ChartTable(columns: ["Hour", "Average bpm", "Lowest bpm", "Highest bpm", "Usual bpm"],
+                          rows: hours.map { h in [DayMath.hourSpan(h)] + [series.hours, series.min, series.max, series.typical].map { cell($0?[h], writing.number) } })
     }
 }
 
-/// The tooltip (.tooltip): the series key, the value in bold and what it is, on the dark tooltip ink.
-private struct SheetTooltip: View {
-    let color: Color?
-    let value: String
-    let label: String
+extension MetricKey {
+    private var signal: Signal? { Signal.all.first { $0.sheet == self } }
+    /// As every page names it.
+    var name: String { signal?.name ?? info.label }
 
-    var body: some View {
-        HStack(spacing: 8) {
-            if let color { Capsule().fill(color).frame(width: 12, height: 2) }
-            Text(value).font(.app(fixedSize: 12, weight: .semibold))
-            Text(label).font(.app(fixedSize: 12)).opacity(0.7)
-        }
-        .foregroundStyle(Palette.ink)
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
+    /// As every other page writes it (writingOf). The server sends weights in the person's own unit already.
+    func writing(_ sheet: MetricSheetData) -> Writing {
+        if let signal { return Writing(metric: rawValue, unit: self == .weight ? sheet.unit : signal.unit) { signal.write($0, .metric) } }
+        return Writing(metric: rawValue, unit: sheet.unit) { info.duration ? Fmt.hoursMinutes($0) : Fmt.number($0, sheet.digits) }
     }
 }

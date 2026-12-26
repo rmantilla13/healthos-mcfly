@@ -123,7 +123,7 @@ struct ShellPage: View {
         case .home: TodayScreen()
         case .family: FamilyScreen()
         case .vitals: VitalsScreen()
-        case .sleep: SleepScreen(tab: route.query["tab"])
+        case .sleep: SleepScreen()
         case .body: BodyScreen()
         case .nutrition: NutritionScreen()
         case .journal: JournalScreen(new: route.query["new"] == "1")

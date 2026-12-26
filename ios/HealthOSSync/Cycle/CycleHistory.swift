@@ -281,11 +281,9 @@ private struct CycleTemperatureChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: (1...length).filter { $0 == 1 || $0 % (7 * weeks) == 0 }.map(Double.init)) { value in
-                AxisValueLabel(anchor: value.index == 0 ? .topLeading : .top) {
-                    let day = Int(value.as(Double.self) ?? 1)
-                    Text(day == 1 ? "Day 1" : "\(day)").font(.axis).foregroundStyle(Palette.muted)
-                }
+            AxisMarks(preset: .aligned, values: (1...length).filter { $0 == 1 || $0 % (7 * weeks) == 0 }.map(Double.init)) { value in
+                let day = Int(value.as(Double.self) ?? 1)
+                AxisValueLabel(anchor: day == 1 ? .topLeading : .top) { Text(day == 1 ? "Day 1" : "\(day)").font(.axis).foregroundStyle(Palette.muted) }
             }
         }
         .chartScrub(Binding(get: { nil }, set: { (x: Double?) in if let x { picked = points.min { abs(Double($0.day) - x) < abs(Double($1.day) - x) }?.day } }))

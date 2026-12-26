@@ -1,7 +1,7 @@
 import Foundation
 
 // A metric's detail sheet as GET /api/metric/:key answers it (MetricSheet in shared/metrics.ts), and the rules the web's
-// sheet follows with it: when an empty window moves to a longer range, what it says then, and its source line. Ported
+// sheet follows with it: when an empty window moves to a longer range, what it says then, and where it's from. Ported
 // from shared/metrics.ts and src/components/MetricSheet.tsx, case for case (MetricSheetTests).
 
 /// One figure on the sheet: a value with its unit, and what it is (its date, or a note such as "so far today").
@@ -32,11 +32,11 @@ struct MetricFigure: Codable, Equatable {
     }
 }
 
-/// Where the latest reading sits, in the words the dashboard's cards use for it ("Within your usual", "High zone, 67–100").
-struct MetricStatus: Codable, Equatable {
-    let text: String
-    /// "below", "within", "above", "at_or_above" or "band".
-    let position: String
+/// The window before, to hold this one's average against.
+struct MetricChange: Codable, Equatable {
+    let previous: Double
+    /// "the 30 days before".
+    let against: String
 }
 
 /// A sheet's window, as the server sends it. Only the metric, its range and the headline are needed: an older server
@@ -77,20 +77,18 @@ struct MetricSheetData: Decodable {
     var headline: MetricFigure
     /// Lowest, highest and latest (or a Day's own three).
     var tiles: [MetricFigure]
+    var change: MetricChange?
     /// The latest reading as the card shows it (it may be older than the window).
     var latest: Point?
-    var status: MetricStatus?
     /// Steps: the daily goal, for the chart's goal line.
     var goal: Double?
-    /// One plain sentence the server builds from the figures.
-    var narrative: String?
     /// false: never measured at all, "No measurement yet". nil (an older server) counts as measured.
     var everMeasured: Bool?
 
     init(key: MetricKey, metric: String? = nil, unit: String? = nil, digits: Int? = nil, range: MetricRange, ranges: [MetricRange]? = nil,
          from: String = "", to: String = "", today: String = "", resolution: Resolution? = nil, points: [Point] = [], day: DayData? = nil,
          sources: [String] = [], days: Int = 0, partialToday: Bool = false, headline: MetricFigure, tiles: [MetricFigure] = [],
-         latest: Point? = nil, status: MetricStatus? = nil, goal: Double? = nil, narrative: String? = nil, everMeasured: Bool? = nil) {
+         change: MetricChange? = nil, latest: Point? = nil, goal: Double? = nil, everMeasured: Bool? = nil) {
         let info = key.info
         self.key = key
         self.metric = metric
@@ -110,10 +108,9 @@ struct MetricSheetData: Decodable {
         self.partialToday = partialToday
         self.headline = headline
         self.tiles = tiles
+        self.change = change
         self.latest = latest
-        self.status = status
         self.goal = goal
-        self.narrative = narrative
         self.everMeasured = everMeasured
     }
 
@@ -127,7 +124,7 @@ struct MetricSheetData: Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case key, metric, label, unit, digits, range, ranges, from, to, today, resolution, points, day, sources, days, partialToday
-        case headline, tiles, latest, status, goal, narrative, everMeasured
+        case headline, tiles, change, latest, goal, everMeasured
     }
 
     init(from decoder: Decoder) throws {
@@ -160,9 +157,8 @@ struct MetricSheetData: Decodable {
         partialToday = (try? c.decodeIfPresent(Bool.self, forKey: .partialToday)).flatMap { $0 } ?? false
         tiles = try c.decode(LossyArray<MetricFigure>.self, forKey: .tiles).wrappedValue
         latest = try c.decode(Lossy<Point>.self, forKey: .latest).wrappedValue.flatMap { SheetDate.valid($0.date) == nil ? nil : $0 }
-        status = try c.decode(Lossy<MetricStatus>.self, forKey: .status).wrappedValue
+        change = try c.decode(Lossy<MetricChange>.self, forKey: .change).wrappedValue
         goal = (try? c.decodeIfPresent(Double.self, forKey: .goal)).flatMap { $0 }
-        narrative = text(.narrative).flatMap { $0.isEmpty ? nil : $0 }
         everMeasured = (try? c.decodeIfPresent(Bool.self, forKey: .everMeasured)).flatMap { $0 }
     }
 }
@@ -227,27 +223,22 @@ extension MetricSheetData {
     /// measured.
     var neverMeasured: Bool { everMeasured == false }
 
-    /// The line over the figures (sourceLine): where the values came from, how HRV was measured, what one day's value is,
-    /// and the window's days. "From Apple Health and WHOOP · Oct 1 – Oct 30, 2026".
-    var sourceLine: String {
-        // Devices are "From …"; entries the person typed in are said apart: "From Apple Health, and added by you".
-        let names = sources.filter { $0 != "manual" }.map { SheetWords.sources[$0] ?? $0 }
-        let devices = names.isEmpty ? "" : "From \(names.joined(separator: " and "))"
-        let origin = sources.contains("manual") ? (devices.isEmpty ? SheetWords.sources["manual"]! : "\(devices), and added by you") : devices
-        let method = key == .hrv ? (metric == "hrv_sdnn" ? "SDNN, from Apple Watch" : "RMSSD, measured during sleep") : ""
-        var span = ""
-        if SheetDate.valid(from) != nil, SheetDate.valid(to) != nil {
-            span = from == to
-                ? Fmt.day(from, "EEEMMMdyyyy")
-                : "\(Fmt.day(from, from.prefix(4) == to.prefix(4) ? "MMMd" : "MMMdyyyy")) – \(Fmt.day(to, "MMMdyyyy"))"
-        }
-        return [origin, method, SheetWords.dayNotes[key] ?? "", span].filter { !$0.isEmpty }.joined(separator: " · ")
+    /// Where the values came from, how HRV was measured, what one day's value is, and how many days have one (sourceText).
+    /// "From Apple Health and WHOOP. 28 of 30 days with data."
+    var sourceText: String {
+        // Devices are "From …"; what the person typed in is said apart: "From Apple Health, and added by you."
+        let devices = sources.filter { $0 != "manual" }.map { SheetWords.sources[$0] ?? $0 }
+        let from = !devices.isEmpty ? "From \(devices.joined(separator: " and "))\(sources.contains("manual") ? ", and added by you" : "")" : sources.isEmpty ? nil : "Added by you"
+        let method = metric == "hrv_sdnn" ? "Measured as SDNN, by Apple Watch" : metric == "hrv_rmssd" ? "Measured as RMSSD, during sleep" : nil
+        // A day's own note stands beside its number instead.
+        let days = range == .day ? [] : [SheetWords.dayNotes[key], headline.note?.replacingOccurrences(of: "; t", with: ". T")]
+        return ([from, method] + days).compactMap { $0.map { "\($0)." } }.joined(separator: " ")
     }
 
     /// The line where the figures would be, for a window with nothing to show.
     var emptyMessage: String {
         if range == .day, day?.metrics[key.rawValue] == nil { return SheetWords.noHours }
-        return emptyWindowText ?? SheetWords.empty[key] ?? SheetWords.nothingRecorded
+        return emptyWindowText ?? SheetWords.empty[key] ?? (to == today ? "Nothing recorded yet today." : "Nothing recorded on this day.")
     }
 }
 
@@ -293,196 +284,5 @@ struct SheetRanges: Equatable {
     func note(shown: MetricSheetData?) -> String? {
         guard let widened, !picked, let shown, shown.range == range, shown.stillEmpty(from: widened) else { return nil }
         return MetricSheetData.widenedNote(from: widened, to: range)
-    }
-}
-
-// MARK: - Formatting (formatter, tickFormatter and bigValue in MetricSheet.tsx)
-
-/// A sheet's values as the cards write them.
-struct SheetFormat {
-    let key: MetricKey
-    let unit: String
-    let digits: Int
-
-    init(key: MetricKey, unit: String, digits: Int) {
-        self.key = key
-        self.unit = unit
-        self.digits = digits
-    }
-
-    init(_ sheet: MetricSheetData) { self.init(key: sheet.key, unit: sheet.unit, digits: sheet.digits) }
-
-    /// A value with its unit: "54 bpm", "96.5%", "7h 05m", "8,400 steps", "12.4" (strain has none).
-    func value(_ v: Double) -> String {
-        if key.info.duration { return Self.hoursMinutes(v) }
-        let n = Self.number(v, digits)
-        return unit == "%" ? "\(n)%" : unit.isEmpty ? n : "\(n) \(unit)"
-    }
-
-    /// An axis label: steps and energy compact (8K), the rest with at least the decimals the tick step needs, so 0.25
-    /// steps don't round to repeated or wrong labels. Sleep is in hours, with the step's decimals too: the web writes
-    /// whole hours, which repeats a label on half-hour steps ("8h, 8h, 7h").
-    func tick(_ v: Double, step: Double?) -> String {
-        if key.info.duration { return "\(Self.number(v, Self.stepDigits(step)))h" }
-        if key == .steps || key == .activeEnergy { return Self.compact(v) }
-        return Self.number(v, max(digits != 0 && abs(v) < 100 ? 1 : 0, Self.stepDigits(step)))
-    }
-
-    /// The big number and its unit, set smaller as on the cards; sleep is all one ("7h 05m"), and a missing value "—".
-    func big(_ figure: MetricFigure) -> (value: String, unit: String?) {
-        guard let v = figure.value else { return (String.emptyValue, nil) }
-        if key.info.duration { return (Self.hoursMinutes(v), nil) }
-        return (Self.number(v, digits), figure.unit.isEmpty ? nil : figure.unit == "%" ? "%" : figure.unit)
-    }
-
-    /// A tile's value: in the sheet's unit as the cards write it, or its own ("5 hours").
-    func tile(_ figure: MetricFigure) -> String {
-        guard let v = figure.value else { return String.emptyValue }
-        return figure.unit == unit ? value(v) : "\(Self.number(v)) \(figure.unit)"
-    }
-
-    /// A number as the web and the server write it (toLocaleString): grouped, with these decimals, a half rounded away
-    /// from zero, so a figure reads as it does in the server's sentence beside it (68.5 ms is "69 ms" in both).
-    static func number(_ value: Double, _ digits: Int = 0) -> String {
-        let f = numberFormatters[digits] ?? {
-            let f = NumberFormatter()
-            f.numberStyle = .decimal
-            f.minimumFractionDigits = digits
-            f.maximumFractionDigits = digits
-            f.roundingMode = .halfUp
-            numberFormatters[digits] = f
-            return f
-        }()
-        return f.string(from: NSNumber(value: value)) ?? String(value)
-    }
-
-    private static var numberFormatters: [Int: NumberFormatter] = [:]
-
-    /// 12,400 -> "12.4K"; 10,000 -> "10K" (compact in src/lib.ts).
-    static func compact(_ value: Double) -> String {
-        abs(value) >= 1000 ? number(value / 1000, value.truncatingRemainder(dividingBy: 1000) == 0 ? 0 : 1) + "K" : number(value)
-    }
-
-    /// 7.42 hours -> "7h 25m"; 0.75 -> "45m"; rounded to the minute first, so 59.6 minutes is "1h 00m" (duration in
-    /// src/lib.ts).
-    static func hoursMinutes(_ hours: Double) -> String {
-        let total = Int((hours * 60).rounded())
-        let h = total / 60, m = total % 60
-        return h != 0 ? "\(h)h \(String(format: "%02d", m))m" : "\(m)m"
-    }
-
-    /// Decimals a tick step needs (stepDigits in src/charts/core.tsx): 0.5 needs one, 0.25 two.
-    static func stepDigits(_ step: Double?) -> Int {
-        guard let step, step != 0, step.isFinite else { return 0 }
-        var text = String(format: "%.10f", step)
-        while text.hasSuffix("0") { text.removeLast() }
-        guard let dot = text.firstIndex(of: ".") else { return 0 }
-        return text.distance(from: dot, to: text.endIndex) - 1
-    }
-
-    /// "2 PM" (the phone's own form) for hour 0–24; 24 is midnight at the end of the day (hourLabel in src/charts/day.ts).
-    static func hourLabel(_ h: Int) -> String {
-        hourFormatter.string(from: Date(timeIntervalSince1970: 946_684_800 + Double(((h % 24) + 24) % 24) * 3600))
-    }
-
-    /// "2 PM–3 PM" for the hour starting at h.
-    static func hourSpan(_ h: Int) -> String { "\(hourLabel(h))–\(hourLabel(h + 1))" }
-
-    private static let hourFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.setLocalizedDateFormatFromTemplate("j")
-        return f
-    }()
-}
-
-/// The chart maths the web's charts share (src/charts/core.tsx).
-enum SheetMath {
-    /// Clean axis ticks: 1, 2, 2.5 or 5 times a power of ten (niceTicks).
-    static func niceTicks(_ low: Double, _ high: Double, count: Double = 4) -> [Double] {
-        guard low.isFinite, high.isFinite else { return [] }
-        var lo = low, hi = high
-        if lo == hi {
-            lo -= 1
-            hi += 1
-        }
-        let raw = (hi - lo) / count
-        let power = pow(10, floor(log10(raw)))
-        let step = [1, 2, 2.5, 5, 10].map { $0 * power }.first { $0 >= raw } ?? raw
-        var out: [Double] = []
-        var t = floor(lo / step) * step
-        while t <= hi + step * 0.001 {
-            out.append(Double(String(format: "%.10f", t)) ?? t)
-            t += step
-        }
-        if let last = out.last, last < hi { out.append(last + step) }
-        return out
-    }
-
-    /// The middle value (the mean of the two middle values for an even count); nil when there are none.
-    static func median(_ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let s = values.sorted()
-        let mid = s.count / 2
-        return s.count % 2 == 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2
-    }
-
-    /// Fewer points than this and a "typical" level means little, so no median line is drawn (MEDIAN_MIN_POINTS).
-    static let medianMinPoints = 5
-
-    /// The x-axis labels' points (xLabels in src/charts/Charts.tsx): two to six, evenly spread by index, one per 90 points
-    /// of width; a span over 200 days is labelled by month and year.
-    static func xLabels(_ dates: [String], width: CGFloat) -> [(index: Int, text: String)] {
-        guard let first = dates.first, let last = dates.last else { return [] }
-        let span = Fmt.daysBetween(first, last)
-        let count = max(2, min(6, Int((width / 90).rounded(.down))))
-        var out: [(index: Int, text: String)] = []
-        for k in 0..<count {
-            let i = Int((Double(k) / Double(count - 1) * Double(dates.count - 1)).rounded())
-            if !out.contains(where: { $0.index == i }) { out.append((i, Fmt.day(dates[i], span > 200 ? "MMMyy" : "MMMd"))) }
-        }
-        return out
-    }
-
-    /// Where the line breaks: points further apart than `gapDays` start a new run, numbered from 0.
-    static func runs(_ points: [Point], gapDays: Int) -> [Int] {
-        var out: [Int] = []
-        var run = 0
-        for (i, p) in points.enumerated() {
-            if i > 0, Fmt.daysBetween(points[i - 1].date, p.date) > gapDays { run += 1 }
-            out.append(run)
-        }
-        return out
-    }
-}
-
-/// "Open Vitals", "Open Recovery on Body": the card's own page, named (pageName in MetricSheet.tsx).
-enum SheetPage {
-    /// The web names a page by the address a card links to, and Body's Activity tab has two: Home's cards (Activity,
-    /// Strain, Active energy) link its old address, #/activity, "Activity"; Body's own card links #/body?tab=activity,
-    /// "Activity on Body". Both are `AppRoute.activity` here, so `origin`, the page the sheet was opened over, tells them
-    /// apart: from Body it's Body's tab, from anywhere else the old address.
-    static func name(_ route: AppRoute, over origin: AppRoute? = nil) -> String {
-        let page = route.page.title
-        guard let tab = route.query["tab"], let first = tab.first else { return page }
-        if route.page == .body, tab == "activity", let origin, origin.page != .body { return "Activity" }
-        return "\(first.uppercased())\(tab.dropFirst()) on \(page)"
-    }
-}
-
-extension Dashboard {
-    /// The page on screen under the sheet, as the web reads its address: the top page pushed on this tab, else the tab's
-    /// own page with the query its last link carried. nil under More's list, which is no page of the web's.
-    var pageOnScreen: AppRoute? {
-        if let top = paths[tab]?.last { return top }
-        let page: AppPage? = switch tab {
-        case .home: .home
-        case .vitals: .vitals
-        case .body: .body
-        case .nutrition: .nutrition
-        case .more, .settings: nil
-        }
-        guard let page else { return nil }
-        return requests[page]?.route ?? AppRoute(page)
     }
 }

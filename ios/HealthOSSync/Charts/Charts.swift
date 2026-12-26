@@ -14,19 +14,21 @@ typealias TickFormat = (Double, Double) -> String
     let span: Int
     let width: CGFloat
     var step = 1
+    /// Bars stand half a slot in from each end; a line runs from edge to edge.
+    var bars = false
 
     @AxisContentBuilder var marks: some AxisContent {
         let room = max(1, min(6, Int((width - 50) / 84)))
         let days = ChartMath.dayTicks(from: from, span: span, room: room, step: step).map { Day.add(from, $0) }
-        AxisMarks(values: days.map { Fmt.chartDate($0) }) { value in
+        // Only `aligned` puts a label's middle under its day: the usual preset starts it there, whatever the anchor.
+        AxisMarks(preset: .aligned, values: days.map { Fmt.chartDate($0) }) { value in
             AxisValueLabel(anchor: anchor(value.index, of: days.count)) { Text(label(value.index, days)).font(.axis).foregroundStyle(Palette.muted) }
         }
     }
 
-    /// The first and last labels stay inside the chart.
+    /// The last label stays inside the chart: under its bar when that's far enough in, or else up to the edge.
     private func anchor(_ i: Int, of count: Int) -> UnitPoint {
-        if count < 2 { return .top }
-        if i == 0 { return .topLeading }
+        if count < 2 || bars && (width - 50) / CGFloat(span / step + 1) / 2 >= 20 { return .top }
         return i == count - 1 && span <= ChartMath.long ? .topTrailing : .top
     }
 
@@ -320,7 +322,7 @@ struct StackedBars: View {
         .chartYScale(domain: 0...top)
         .chartXScale(domain: Fmt.chartDate(start).addingTimeInterval(-half)...Fmt.chartDate(end).addingTimeInterval(half))
         .chartYAxis { ValueAxis(ticks: ticks, format: tick ?? { v, _ in format(v) }).marks }
-        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays).marks }
+        .chartXAxis { DayAxis(from: start, span: span, width: width, step: stepDays, bars: true).marks }
         .chartScrub(Binding(get: { nil }, set: { (at: Date?) in
             guard let at else { return }
             own = rows.min { abs(Fmt.chartDate($0.date).timeIntervalSince(at)) < abs(Fmt.chartDate($1.date).timeIntervalSince(at)) }?.date
@@ -505,6 +507,7 @@ struct TrendPanel: View {
     var dots = false
     var from: String?
     var to: String?
+    var cursor: Binding<String?>?
     var onOpen: (() -> Void)?
 
     var body: some View {
@@ -514,7 +517,7 @@ struct TrendPanel: View {
                    table: ChartTable(columns: ["Day", title] + (usual ? ["Your usual"] : []),
                                      rows: points.map { [Fmt.tableDate($0.date, long: long), format($0.value)] + (usual ? [Usual.text($0, format: format)] : []) }),
                    onOpen: onOpen) {
-            TrendChart(points: points, format: format, tick: tick, label: "\(title) over time", from: from, to: to, dots: dots)
+            TrendChart(points: points, format: format, tick: tick, label: "\(title) over time", from: from, to: to, cursor: cursor, dots: dots)
         }
     }
 
