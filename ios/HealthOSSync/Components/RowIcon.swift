@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A row's icon in the accent (More's pages, a Collapsible's title): an SF Symbol that grows with the text up to
+/// A row's icon in the accent (More's pages, a panel's rows): an SF Symbol that grows with the text up to
 /// xxLarge and then stays, in a column that grows with it, so the names beside it line up and never sit under it at the
 /// largest text sizes.
 struct RowIcon: View {

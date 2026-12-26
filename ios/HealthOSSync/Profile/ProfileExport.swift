@@ -536,35 +536,3 @@ final class ProfileExportJob {
         watch()
     }
 }
-
-/// Profile's "Export your data" row: Download JSON (Preparing… while the server builds it), then the share sheet.
-/// Under the row, "Saved <name>." or what went wrong, read out as it changes. A server that answers it has no export
-/// (older than it) gets no button again. On the open iPhone Duo the share sheet is a popover from Download JSON.
-struct ProfileExportRow: View {
-    var divider = true
-    @Environment(Dashboard.self) private var dashboard
-
-    var body: some View {
-        let job = ProfileExportJob.shared
-        ProfileRow("Export your data", divider: divider) {
-            Text(ProfileWords.exportLine)
-            if let result = job.result {
-                Text(result.text).foregroundStyle(result.ok ? Palette.accent : Palette.error)
-                    .accessibilityIdentifier("exportResult")
-            }
-        } action: {
-            if !job.missing {
-                Button(job.busy ? "Preparing…" : "Download JSON") { job.start(dashboard) }
-                    .buttonStyle(.btn(small: true))
-                    .disabled(job.busy)
-                    .accessibilityIdentifier("exportData")
-                    // Where the share sheet points from as a popover (the open iPhone Duo).
-                    .background(ProfileExportAnchorView().accessibilityHidden(true))
-            }
-        }
-        .onChange(of: job.result?.text) { _, text in
-            if let text { UIAccessibility.post(notification: .announcement, argument: text) }
-        }
-        // Its line goes when Profile goes (ProfileScreen), not when a fold only moves this row into a pane.
-    }
-}

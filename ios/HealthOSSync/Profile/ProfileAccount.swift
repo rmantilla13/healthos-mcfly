@@ -10,70 +10,44 @@ extension APIClient {
     }
 }
 
-/// Profile's Account row (G28): the email (" · admin" for an admin), the Signed in badge and a quiet Change password
-/// that opens the form under the row, as the web's does. A server without sign-in is "This Mac, no sign-in", with
-/// nothing to change. While the sign-in mode isn't known yet (offline at launch), the email kept from the last status
-/// with nothing to change, and no row at all when there's no email to show. Whether the form is open, and what's typed
-/// in it, is the page's (`draft`), so it outlives a fold on the open iPhone Duo.
-struct ProfileAccountRow: View {
+/// Who's signed in, changing the password, and signing out. A server without accounts says so. While that isn't known
+/// yet (offline at launch) there's only the email kept from the last status, and no panel without one.
+struct AccountPanel: View {
     let draft: ProfilePasswordDraft
-    var divider = true
     @Environment(Dashboard.self) private var dashboard
 
-    /// Whether the row shows at all: something to say, or sign-in to change.
-    @MainActor
-    static func shown(_ dashboard: Dashboard) -> Bool {
-        line(dashboard) != nil || dashboard.signOutOffered
-    }
-
-    @MainActor
-    private static func line(_ dashboard: Dashboard) -> String? {
-        let user = dashboard.status?.user ?? dashboard.account
-        return ProfileWords.account(mode: dashboard.authMode, email: user?.email ?? dashboard.account?.email, role: user?.role)
-    }
-
     var body: some View {
-        let signedIn = dashboard.signOutOffered
-        let line = Self.line(dashboard)
-        if line != nil || signedIn {
-            row(line: line, signedIn: signedIn)
-        }
-    }
-
-    private func row(line: String?, signedIn: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ProfileRow("Account", divider: false) {
-                if let line {
-                    Text(line).accessibilityIdentifier("accountEmail")
-                }
-            } action: {
-                if signedIn {
-                    // Side by side, or one over the other at the largest text sizes.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { actions }
-                        VStack(alignment: .leading, spacing: 6) { actions }
+        let user = dashboard.status?.user ?? dashboard.account
+        let email = [user?.email, dashboard.account?.email].compactMap { $0 }.first { !$0.isEmpty }
+        if dashboard.authMode == "open" {
+            Panel("Account") { Text(ProfileWords.noAccounts).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
+        } else if email != nil || dashboard.signOutOffered {
+            Panel("Account") {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let email {
+                        PanelRow(email, note: user?.role == "admin" ? "You're an admin" : nil, icon: "person")
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("accountEmail")
+                    }
+                    if dashboard.signOutOffered {
+                        if email != nil { Hairline() }
+                        PanelRow("Password", icon: "lock") {
+                            Button("Change password") { draft.toggle() }
+                                .buttonStyle(.btn(small: true))
+                                .accessibilityValue(draft.open ? "Expanded" : "Collapsed")
+                                .accessibilityIdentifier("changePassword")
+                        }
+                        if draft.open { ProfilePasswordForm(draft: draft).padding(.vertical, 14) }
+                        Hairline()
+                        PanelRow("This device", icon: "rectangle.portrait.and.arrow.right") {
+                            Button("Sign out") { Task { await dashboard.signOut() } }
+                                .buttonStyle(.btn(small: true))
+                                .accessibilityIdentifier("profileSignOut")
+                        }
                     }
                 }
             }
-            if signedIn, draft.open {
-                ProfilePasswordForm(draft: draft)
-                    .padding(.top, 2)
-                    .padding(.bottom, 18)
-                    .transition(.opacity)
-            }
         }
-        .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.line).frame(height: 1) }
-        }
-    }
-
-    @ViewBuilder
-    private var actions: some View {
-        Chip("Signed in")
-        Button("Change password") { draft.toggle() }
-            .buttonStyle(.btnPlain(small: true))
-            .accessibilityValue(draft.open ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier("changePassword")
     }
 }
 
@@ -81,7 +55,7 @@ struct ProfileAccountRow: View {
 /// came of it. The passwords live only here, in memory, while the form is open: closing it (`toggle()`) clears them and
 /// its last line, as closing the form always has; `reset()` clears everything (signed out, someone else signed in), and
 /// a change that went through clears them itself. Kept on the page only so a fold that swaps Profile's one column for
-/// its two panes doesn't close the open form (P4).
+/// its two panes doesn't close the open form.
 @MainActor
 @Observable
 final class ProfilePasswordDraft {
@@ -116,8 +90,8 @@ final class ProfilePasswordDraft {
     }
 }
 
-/// Current, new and confirm (the web's PasswordForm): Change password once the new one is at least 10 characters and
-/// typed the same twice. The fields are marked for passwords, so iOS offers to keep the new one. Then the web's
+/// The current password and the new one twice (the web's PasswordForm): Change password once the new one is at least 10
+/// characters and typed the same twice. The fields are marked for passwords, so iOS offers to keep the new one. Then the web's
 /// "Password changed. Other devices are signed out." or the server's words. The passwords live only in the page's
 /// draft while the form is open, and are cleared once changed or when the form closes.
 struct ProfilePasswordForm: View {
@@ -129,50 +103,40 @@ struct ProfilePasswordForm: View {
 
     var body: some View {
         let ready = ProfileWords.passwordReady(current: draft.current, next: draft.next, confirm: draft.confirm)
+        let done = draft.result?.ok == true
         VStack(alignment: .leading, spacing: 16) {
             ProfileField("Current password") {
-                SecureField("", text: $draft.current)
+                SecureField("Password", text: $draft.current, prompt: Text(""))
                     .textContentType(.password)
                     .focused($focus, equals: .current)
                     .submitLabel(.next)
                     .onSubmit { focus = .next }
                     .inputBox()
-                    .accessibilityLabel("Current password")
                     .accessibilityIdentifier("currentPassword")
             }
-            ProfileField("New password", hint: ProfileWords.passwordHint, hintIsBad: !draft.next.isEmpty && draft.next.count < ProfileWords.passwordMinimum) {
-                SecureField("", text: $draft.next)
+            ProfileField("New password", hint: ProfileWords.passwordHint) {
+                SecureField("Password", text: $draft.next, prompt: Text(""))
                     .textContentType(.newPassword)
                     .focused($focus, equals: .next)
                     .submitLabel(.next)
                     .onSubmit { focus = .confirm }
                     .inputBox()
-                    .accessibilityLabel("New password")
                     .accessibilityIdentifier("newPassword")
             }
-            ProfileField("Confirm new password", hint: !draft.confirm.isEmpty && draft.confirm != draft.next ? ProfileWords.passwordsDiffer : nil, hintIsBad: true) {
-                SecureField("", text: $draft.confirm)
+            ProfileField("New password again", error: !draft.confirm.isEmpty && draft.confirm != draft.next ? ProfileWords.passwordsDiffer : nil) {
+                SecureField("Password", text: $draft.confirm, prompt: Text(""))
                     .textContentType(.newPassword)
                     .focused($focus, equals: .confirm)
                     .submitLabel(.go)
                     .onSubmit { if ready { Task { await change() } } }
                     .inputBox()
-                    .accessibilityLabel("Confirm new password")
                     .accessibilityIdentifier("confirmPassword")
             }
-            Button(draft.busy ? "Changing…" : "Change password") { Task { await change() } }
-                .buttonStyle(.btnPrimary)
-                .disabled(draft.busy || !ready)
-                .accessibilityIdentifier("submitPassword")
-            if let result = draft.result {
-                Text(result.text).font(.app(.small)).foregroundStyle(result.ok ? Palette.ink : Palette.error).accessibilityIdentifier("passwordResult")
-            }
+            ProfileSave(label: "Change password", ready: ready, busy: draft.busy, done: done ? ProfileWords.passwordChanged : "", error: done ? nil : draft.result?.text,
+                        id: "submitPassword") { Task { await change() } }
         }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .onChange(of: draft.result?.text) { _, text in
-            if let text { UIAccessibility.post(notification: .announcement, argument: text) }
-        }
     }
 
     private func change() async {

@@ -538,11 +538,6 @@ final class Dashboard {
         try await save(settings: ["nutrition": true, "nutritionNumbers": mode.rawValue])
     }
 
-    /// Sets or clears (nil) one of the person's own targets: "energy_kcal", "protein_g" or "water_ml".
-    func setNutritionTarget(_ key: String, _ value: Double?) async throws {
-        try await save(settings: ["nutritionTargets": [key: value.map { $0 as Any } ?? NSNull()]])
-    }
-
     func sleepTiming(days: Int) async throws -> SleepTiming? {
         if let hit = sleepCache[days] { return hit }
         let s = try await fetchForThisSession { try await $0.sleepTiming(days: days) }
@@ -641,12 +636,6 @@ final class Dashboard {
     func setFamilySharing(_ on: Bool) async throws {
         try await save(settings: ["familySharing": on])
         await loadFamily(force: true)
-    }
-
-    /// Shows or hides your cycle phase on your tile; the server keeps it off unless tracking and sharing are on.
-    func setShareCyclePhase(_ on: Bool) async throws {
-        try await save(settings: ["shareCyclePhase": on])
-        if familyBoard?.sharing == true { await loadFamily(force: true) }
     }
 
     /// The one-time Today note: gone at once, and for good once the server has it.
@@ -799,8 +788,8 @@ final class Dashboard {
     /// Shows or hides one card (Profile → Cards). Throws when the server refuses, after the switch went back.
     func setCard(_ id: String, shown: Bool) async throws { try await changeCards(.card(id, shown: shown)) }
 
-    /// Every default card back on (the web's Show all). The optional cards stay as they are: the list sent keeps the
-    /// ones that are off.
+    /// Every default card back on (the web's Show all). The optional cards stay as they are, and the ones no longer
+    /// offered: the list sent keeps the ones that are off.
     func showAllCards() async throws { try await changeCards(.list(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))) }
 
     /// Shows a change at once, then sends it after any still on their way (the web's useCardEditor). When the last

@@ -4,7 +4,7 @@ import Foundation
 // them) by the web's own route ids, so a link from the server (an insight's page, a flag's) opens the same page here.
 
 /// A page of the app. The web's ids ('labs' is Blood records, 'mcfly' is Ask McFly, 'welcome' is the welcome steps again,
-/// shown over the app rather than pushed), plus one only the iPhone has: Insights (the weekly digest and patterns).
+/// shown over the app rather than pushed), plus one only the iPhone has: Insights (the weekly digest).
 enum AppPage: String, CaseIterable, Hashable {
     case home, family, vitals, sleep, body, nutrition, journal, labs, cycle, mcfly, integrations, profile, admin, welcome
     case insights

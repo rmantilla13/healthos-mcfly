@@ -11,27 +11,33 @@ struct AccountLinkView: View {
     @Environment(Dashboard.self) private var dashboard
     /// nil while checking.
     @State private var check: LinkCheckResult?
+    @State private var tries = 0
 
     var body: some View {
         Group {
             switch check {
             case nil:
+                WelcomeCard { WelcomeHead(title: title, lede: SignInWords.checking).accessibilityIdentifier("checkingLink") }
+            case .offline:
+                // Look again rather than ask for a new link.
                 WelcomeCard {
-                    Text(SignInWords.checking)
-                        .font(.app(.small))
-                        .foregroundStyle(Palette.muted)
-                        .accessibilityIdentifier("checkingLink")
+                    WelcomeHead(title: title)
+                    Problem(SignInWords.offline).accessibilityIdentifier("linkError")
+                    Button(SignInWords.tryAgain) {
+                        check = nil
+                        tries += 1
+                    }
+                    .buttonStyle(.btnPrimary)
+                    .accessibilityIdentifier("tryAgain")
                 }
             case .bad(let error):
                 WelcomeCard {
                     WelcomeHead(title: title)
                     Problem(error).accessibilityIdentifier("linkError")
-                    Text(SignInWords.newLink).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                    WelcomeFoot {
-                        Button(action: leave) { Text(SignInWords.goToSignIn) }
-                            .buttonStyle(.btnPrimary)
-                            .accessibilityIdentifier("goToSignIn")
-                    }
+                    Text(SignInWords.newLink).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                    Button(SignInWords.goToSignIn, action: leave)
+                        .buttonStyle(.btnPrimary)
+                        .accessibilityIdentifier("goToSignIn")
                 }
             case .ok(let email):
                 LinkForm(kind: kind, token: token, lockedEmail: email)
@@ -39,7 +45,7 @@ struct AccountLinkView: View {
                 LinkForm(kind: kind, token: token, lockedEmail: nil)
             }
         }
-        .task {
+        .task(id: tries) {
             guard check == nil else { return }
             guard let client = APIClient.current() else {
                 check = .bad("Enter the server address in Profile.")
@@ -62,6 +68,8 @@ private struct LinkForm: View {
     @State private var name = ""
     @State private var password = ""
     @State private var confirm = ""
+    /// Pressed once: from then on the fields say what's wrong with them.
+    @State private var tried = false
     @State private var error: String?
     @State private var busy = false
     @FocusState private var focus: Field?
@@ -92,19 +100,14 @@ private struct LinkForm: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 WelcomeField("Password", text: $password, secure: true, focus: $focus, field: .password, invalid: tooShort, id: "newPassword") {
-                    Text(SignInWords.passwordHint)
-                        .font(.app(.small))
-                        .foregroundStyle(tooShort ? Palette.error : Palette.muted)
+                    Text(SignInWords.passwordHint).font(.app(.small)).foregroundStyle(Palette.muted)
+                    if tooShort { Problem(SignInWords.passwordTooShort) }
                 }
                 .textContentType(.newPassword)
                 .submitLabel(.next)
                 .onSubmit { focus = .confirm }
                 WelcomeField("Confirm password", text: $confirm, secure: true, focus: $focus, field: .confirm, invalid: mismatch, id: "confirmPassword") {
-                    if mismatch {
-                        Text(SignInWords.passwordsDiffer)
-                            .font(.app(.small))
-                            .foregroundStyle(Palette.error)
-                    }
+                    if mismatch { Problem(SignInWords.passwordsDiffer) }
                 }
                 .textContentType(.newPassword)
                 .submitLabel(kind == .invite ? .join : .done)
@@ -112,15 +115,13 @@ private struct LinkForm: View {
             }
             if let error { Problem(error).accessibilityIdentifier("formError") }
             WelcomeFoot {
-                Text(SignInWords.nextSteps)
-                    .font(.app(.small))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 6)
+                if kind == .invite {
+                    Text(SignInWords.nextSteps).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
             } main: {
                 Button(action: submit) { Text(busy ? SignInWords.saving : kind == .invite ? SignInWords.createAccount : SignInWords.setPassword) }
                     .buttonStyle(.btnPrimary)
-                    .disabled(!ready || busy)
+                    .disabled(busy || !hasEmail)
                     .accessibilityIdentifier(kind == .invite ? "createAccount" : "setPassword")
             }
         }
@@ -131,12 +132,17 @@ private struct LinkForm: View {
         .keyboardDismissal()
     }
 
-    private var tooShort: Bool { AccountLink.tooShort(password) }
-    private var mismatch: Bool { AccountLink.mismatch(password, confirm: confirm) }
-    private var ready: Bool { AccountLink.canSubmit(kind, email: email, password: password, confirm: confirm) }
+    private var tooShort: Bool { tried && AccountLink.tooShort(password) }
+    private var mismatch: Bool { tried && !tooShort && confirm != password }
+    private var hasEmail: Bool { kind == .reset || !email.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private func submit() {
-        guard ready, !busy else { return }
+        guard !busy, hasEmail else { return }
+        tried = true
+        guard !tooShort, !mismatch else {
+            focus = tooShort ? .password : .confirm
+            return
+        }
         focus = nil
         busy = true
         error = nil

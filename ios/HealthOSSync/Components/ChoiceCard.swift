@@ -1,20 +1,21 @@
 import SwiftUI
 
-/// A radio card (.ai-choice on the web): a round mark, a name and a muted line, and anything else under them (a Badge).
-/// The chosen one has the ink edge.
+/// One of a few to choose (.choice in src/ui/ui.css): an icon, a name and a line under it, and anything at the far end.
+/// The chosen one has the accent's edge and the ground of a row under a finger.
 ///
-///     ChoiceCard("Anthropic", subtitle: "Claude", isOn: provider == .anthropic) { provider = .anthropic }
+///     ChoiceCard("3D body", subtitle: "Your readings where they're taken", icon: "figure.stand", isOn: on) { … }
 struct ChoiceCard<Accessory: View>: View {
     let title: String
     var subtitle: String?
+    var icon: String?
     let isOn: Bool
     let action: () -> Void
     @ViewBuilder var accessory: Accessory
-    @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, subtitle: String? = nil, isOn: Bool, action: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory) {
+    init(_ title: String, subtitle: String? = nil, icon: String? = nil, isOn: Bool, action: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory) {
         self.title = title
         self.subtitle = subtitle
+        self.icon = icon
         self.isOn = isOn
         self.action = action
         self.accessory = accessory()
@@ -23,23 +24,23 @@ struct ChoiceCard<Accessory: View>: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         Button(action: action) {
-            HStack(alignment: .top, spacing: 10) {
-                RadioMark(isOn: isOn).padding(.top, 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+            HStack(spacing: 12) {
+                if let icon { RowIcon(systemName: icon, color: Palette.ink) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.app(.text)).foregroundStyle(Palette.ink)
                     if let subtitle { Text(subtitle).font(.app(.small)).foregroundStyle(Palette.muted) }
-                    accessory
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                accessory
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
-            .background {
-                shape.fill(Palette.surface)
-            }
-            .overlay(shape.strokeBorder(isOn ? Palette.ink : Palette.mark))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
+            .background(isOn ? Palette.hover : Palette.surface, in: shape)
+            .overlay(shape.strokeBorder(isOn ? Palette.accent : Palette.mark, lineWidth: isOn ? 2 : 1))
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.7)
         }
         .buttonStyle(.plain)
         // Choosing one card turns another off: only the one chosen taps.
@@ -50,24 +51,8 @@ struct ChoiceCard<Accessory: View>: View {
 }
 
 extension ChoiceCard where Accessory == EmptyView {
-    init(_ title: String, subtitle: String? = nil, isOn: Bool, action: @escaping () -> Void) {
-        self.init(title, subtitle: subtitle, isOn: isOn, action: action) { EmptyView() }
-    }
-}
-
-/// A radio's round mark: an empty ring, or the accent with its dot. It grows with the card's name.
-struct RadioMark: View {
-    let isOn: Bool
-    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 16
-
-    var body: some View {
-        ZStack {
-            Circle().fill(isOn ? Palette.accent : Palette.surface)
-            Circle().strokeBorder(isOn ? Palette.accent : Palette.mark)
-            if isOn { Circle().fill(Palette.surface).padding(size * 0.3) }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+    init(_ title: String, subtitle: String? = nil, icon: String? = nil, isOn: Bool, action: @escaping () -> Void) {
+        self.init(title, subtitle: subtitle, icon: icon, isOn: isOn, action: action) { EmptyView() }
     }
 }
 

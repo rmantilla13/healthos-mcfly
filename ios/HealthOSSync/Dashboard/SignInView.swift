@@ -134,6 +134,7 @@ private struct SignInForm: View {
                 // The web opens a reset link in the browser; here it's pasted (only the iPhone has this).
                 Button(SignInWords.haveResetLink, action: reset)
                     .buttonStyle(.btnPlain)
+                    .padding(.leading, -16) // its words under the line's, as a link's are
                     .accessibilityIdentifier("haveResetLink")
             }
         }

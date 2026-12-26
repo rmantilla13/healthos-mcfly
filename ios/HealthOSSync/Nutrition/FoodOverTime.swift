@@ -223,7 +223,7 @@ struct FoodOverTimePage: View {
                 VStack(spacing: 0) {
                     ForEach(found) { p in
                         if p.id != found.first?.id { Hairline() }
-                        PanelRow(p.text, note: p.detail, icon: HomeInsightsCard.symbol(p.icon ?? ""))
+                        PanelRow(p.text, note: p.detail, icon: HomeWeek.symbol(p.icon ?? ""))
                     }
                 }
             }
