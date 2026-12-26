@@ -23,14 +23,14 @@ struct EditWidgetsSheet: View {
 
     var body: some View {
         let groups = Self.groups(nutrition: dashboard.status?.settings?.nutrition == true, optionalCards: dashboard.optionalCards)
-        SheetScaffold(eyebrow: "Home", title: "Edit widgets") {
-            Text(Self.intro).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+        SheetScaffold(title: "Edit widgets") {
+            Text(Self.intro).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             group("On this page", groups.onPage)
             if !groups.more.isEmpty { group("More you can add", groups.more) }
             if let error {
                 Label(error, systemImage: "exclamationmark.circle")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Palette.critical)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.error)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("editWidgetsError")
             }
@@ -57,25 +57,25 @@ struct EditWidgetsSheet: View {
 
         private var everyPageButton: some View {
             Button("Every page's cards", action: everyPage)
-                .buttonStyle(HomeQuietButtonStyle())
+                .buttonStyle(.btnPlain(small: true))
                 .accessibilityHint("Opens Profile")
                 .accessibilityIdentifier("everyPagesCards")
         }
 
         private var doneButton: some View {
             Button("Done", action: done)
-                .buttonStyle(.accentPill)
+                .buttonStyle(.btnPrimary)
                 .accessibilityIdentifier("editWidgetsDone")
         }
     }
 
     private func group(_ title: String, _ cards: [DashboardCard]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.app(.caption, weight: .semibold)).foregroundStyle(Palette.ink2).accessibilityAddTraits(.isHeader)
+            Text(title).font(.app(.small, weight: .semibold)).foregroundStyle(Palette.muted).accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 2)
             ForEach(cards) { card in
                 Toggle(isOn: Binding(get: { dashboard.cardShown(card.id) }, set: { set(card.id, shown: $0) })) {
-                    Text(Cards.label(card, optionalCards: dashboard.optionalCards)).font(.app(.subheadline)).foregroundStyle(Palette.ink)
+                    Text(Cards.label(card, optionalCards: dashboard.optionalCards)).font(.app(.text)).foregroundStyle(Palette.ink)
                 }
                 .toggleStyle(CardChoicesCheckboxStyle())
                 .accessibilityIdentifier("widget-\(card.id)")

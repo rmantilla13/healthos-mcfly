@@ -40,8 +40,8 @@ struct OnboardingView: View {
         .onChange(of: dashboard.phase) { _, phase in
             if phase != .ready { reference?.forget() }
         }
-        .font(.app(.body))
-        .tint(Palette.tint)
+        .font(.app(.text))
+        .tint(Palette.accent)
         .toggleStyle(.appSwitch)
     }
 
@@ -81,13 +81,13 @@ struct OnboardingSteps: View {
         WelcomeFrame(spacing: 30, scrollTop: toTop) {
             if model.mode == .edit {
                 Button(OnboardingWords.backToProfile) { dashboard.closeWelcome() }
-                    .buttonStyle(.welcomeTopLink)
+                    .buttonStyle(.btnPlain)
                     .accessibilityIdentifier("backToProfile")
             } else if dashboard.signOutOffered {
                 // Not while a step saves: its answer, landing after the sign-out, would put this person's settings
                 // back in memory behind the sign-in screen.
                 Button(OnboardingWords.signOut) { Task { await dashboard.signOut() } }
-                    .buttonStyle(.welcomeTopLink)
+                    .buttonStyle(.btnPlain)
                     .disabled(model.busy)
                     .accessibilityIdentifier("welcomeSignOut")
             }
@@ -96,7 +96,7 @@ struct OnboardingSteps: View {
                 StepTabs(step: model.step, furthest: model.furthest, busy: model.busy) { target in
                     Task { await model.go(target) }
                 }
-                WelcomeHead(eyebrow: OnboardingWords.eyebrow, title: model.step.title, lede: model.step.lede, lede14: true)
+                WelcomeHead(title: model.step.title, lede: model.step.lede)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($headingFocused)
@@ -108,23 +108,22 @@ struct OnboardingSteps: View {
                 case .community: CommunityStep(model: model)
                 }
                 if let error = model.error {
-                    ErrorNote(error).padding(.top, 18).accessibilityIdentifier("stepError")
+                    Problem(error).padding(.top, 18).accessibilityIdentifier("stepError")
                 }
-                WelcomeFoot(top: 22) {
+                WelcomeFoot {
                     WrapLayout(spacing: 18, lineSpacing: 2) {
                         back
                         Text(model.step.hint)
-                            .font(.app(size: 12, relativeTo: .footnote))
-                            .foregroundStyle(Palette.ink3)
+                            .font(.app(.small))
+                            .foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 6)
                     }
                 } main: {
                     Button { Task { await model.next() } } label: {
-                        WelcomeButtonLabel(model.busy ? OnboardingWords.saving : model.nextTitle,
-                                           arrow: !model.busy && !(model.step == .community && model.mode == .edit))
+                        Text(model.busy ? OnboardingWords.saving : model.nextTitle)
                     }
-                    .buttonStyle(.accentPill)
+                    .buttonStyle(.btnPrimary)
                     .disabled(model.busy)
                     .accessibilityIdentifier("stepNext")
                 }
@@ -143,13 +142,13 @@ struct OnboardingSteps: View {
     @ViewBuilder
     private var back: some View {
         if let previous = model.step.previous {
-            Button { Task { await model.go(previous) } } label: { BackLabel() }
-                .buttonStyle(.welcomeLink)
+            Button { Task { await model.go(previous) } } label: { Text("Back") }
+                .buttonStyle(.btnPlain)
                 .disabled(model.busy)
                 .accessibilityIdentifier("stepBack")
         } else if model.mode == .edit {
-            Button { dashboard.closeWelcome() } label: { BackLabel() }
-                .buttonStyle(.welcomeLink)
+            Button { dashboard.closeWelcome() } label: { Text("Back") }
+                .buttonStyle(.btnPlain)
                 .accessibilityLabel(OnboardingWords.backToProfile)
                 .accessibilityIdentifier("stepBack")
         }
@@ -189,18 +188,18 @@ private struct StepTabs: View {
                 Button { if opens { open(tab) } } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(tab.numeral)
-                            .font(.app(size: 11, relativeTo: .caption2))
+                            .font(.app(.small))
                             .overlay(alignment: .bottom) {
                                 RoundedRectangle(cornerRadius: 1).frame(height: 1.5).offset(y: 7)
                             }
                         if current || named {
                             Text(tab.label)
-                                .font(.app(size: 12.5, relativeTo: .footnote))
+                                .font(.app(.small))
                                 .lineLimit(1)
                                 .minimumScaleFactor(named ? 1 : 0.8)
                         }
                     }
-                    .foregroundStyle(reached ? Palette.ink : WelcomeLook.stepOff.color)
+                    .foregroundStyle(reached ? Palette.ink : Palette.muted)
                     .padding(.bottom, 8)
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())

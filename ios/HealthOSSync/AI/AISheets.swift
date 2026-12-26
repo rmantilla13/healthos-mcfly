@@ -25,7 +25,7 @@ struct ChatbotSheet: View {
 
     var body: some View {
         // The web's Sheet size="md": a centred sheet's content stays 650 wide at most on the open iPhone Duo.
-        SheetScaffold(eyebrow: "Chatbot", title: "Manage chatbot AI", size: .md, onClose: close) {
+        SheetScaffold(title: "Manage chatbot AI", size: .md, onClose: close) {
             if let status = model.status, form.pick != nil {
                 AIStatusLine(status: status)
                 if !status.byok {
@@ -58,15 +58,15 @@ struct ChatbotSheet: View {
         if let status = model.status, form.pick != nil, status.byok {
             let primary = form.primary(status, busy: model.busy)
             AIFooterButtons {
-                Button("Close", action: close).buttonStyle(AITextButtonStyle())
+                Button("Close", action: close).buttonStyle(.btnPlain)
             } primary: {
                 Button { save(status) } label: { AIButtonLabel(primary.title) }
-                    .buttonStyle(.accentPill)
+                    .buttonStyle(.btnPrimary)
                     .disabled(!primary.enabled)
                     .accessibilityIdentifier("chatbotPrimary")
             }
         } else {
-            Button("Done", action: close).buttonStyle(.accentPill)
+            Button("Done", action: close).buttonStyle(.btnPrimary)
         }
     }
 
@@ -74,15 +74,15 @@ struct ChatbotSheet: View {
     private func choices(_ status: AiStatus) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Who answers Ask McFly")
-                .font(.app(size: 12.5, weight: .medium, relativeTo: .footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small, weight: .medium))
+                .foregroundStyle(Palette.muted)
                 .accessibilityAddTraits(.isHeader)
             let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(AIProvider.allCases) { p in
                     ChoiceCard(p.label, isOn: form.pick == .own(p), action: { pick(.own(p), status) }) {
                         if status.key(p.rawValue) != nil {
-                            Badge("Key added", tone: .sage).padding(.top, 2)
+                            Chip("Key added").padding(.top, 2)
                         }
                     }
                     .accessibilityIdentifier("choice-\(p.rawValue)")
@@ -118,7 +118,7 @@ struct ChatbotSheet: View {
         if let pick = form.pick {
             AIWherePanel {
                 Text(AIWords.whereQuestionsGo(pick))
-                if pick == .own(.gemini) { Text(AIWords.geminiTip).foregroundStyle(ColorToken.badgePeachInk.color) }
+                if pick == .own(.gemini) { Text(AIWords.geminiTip).foregroundStyle(Palette.ink) }
             }
         }
         AIFeedback(note: model.note)
@@ -190,7 +190,7 @@ struct OpenAIKeySheet: View {
 
     var body: some View {
         // The web's Sheet size="sm": 480 wide at most where the sheet is wider (the open iPhone Duo).
-        SheetScaffold(eyebrow: "OpenAI · Nutrition & portraits", title: "Connect AI key", size: .sm, onClose: close) {
+        SheetScaffold(title: "Connect AI key", size: .sm, onClose: close) {
             if let status = model.status {
                 if !status.byok {
                     AINotHere(detail: AIWords.instead(status))
@@ -224,23 +224,23 @@ struct OpenAIKeySheet: View {
         if model.status?.byok == true, entering {
             AIFooterButtons {
                 Button(replacing ? "Cancel" : "Close") { if replacing { replacing = false; key = "" } else { close() } }
-                    .buttonStyle(AITextButtonStyle())
+                    .buttonStyle(.btnPlain)
             } primary: {
                 Button(action: save) { AIButtonLabel(model.busy ? "Checking with OpenAI…" : "Verify & save") }
-                    .buttonStyle(.accentPill)
+                    .buttonStyle(.btnPrimary)
                     .disabled(model.busy || !keyTyped)
                     .accessibilityIdentifier("openAIPrimary")
             }
         } else {
-            Button("Done", action: close).buttonStyle(.accentPill)
+            Button("Done", action: close).buttonStyle(.btnPrimary)
         }
     }
 
     @ViewBuilder
     private func form(_ status: AiStatus) -> some View {
         Text(AIWords.openAILede)
-            .font(.app(size: 14, relativeTo: .subheadline))
-            .foregroundStyle(Palette.ink2)
+            .font(.app(.text))
+            .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
         if let info {
             if removing {
@@ -260,14 +260,14 @@ struct OpenAIKeySheet: View {
         }
         if info == nil {
             Text(AIWords.instead(status))
-                .font(.app(size: 12, relativeTo: .caption))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         AIWherePanel {
             Text(AIWords.openAIWhere(connected: info != nil))
             Text(AIWords.openAIPortraits(connected: info != nil, serverPortraits: status.portraits))
-            Text(AIWords.openAIChatbotNote).foregroundStyle(Palette.ink3)
+            Text(AIWords.openAIChatbotNote).foregroundStyle(Palette.muted)
         }
         AIFeedback(note: model.note)
     }

@@ -94,16 +94,15 @@ struct Avatar: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Palette.accentSoft
+                Palette.hover
                 // 12px in the web's 32px circle.
-                Text(initial).font(.app(fixedSize: size * 0.375, weight: .medium)).foregroundStyle(Palette.accentSoftInk)
+                Text(initial).font(.app(fixedSize: size * 0.375, weight: .medium)).foregroundStyle(Palette.accent)
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .padding(2)
         .background(Circle().fill(Palette.surface))
-        .tokenShadow(.pill, in: Circle())
         .task(id: "\(photo?.versionKey ?? "none")-\(scheme == .dark)") {
             image = nil
             guard let photo else { return }

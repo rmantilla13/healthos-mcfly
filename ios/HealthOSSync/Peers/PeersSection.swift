@@ -83,7 +83,7 @@ struct PeerContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let error {
-                Text(PeerWords.loadFailed(error)).foregroundStyle(Palette.critical).fixedSize(horizontal: false, vertical: true)
+                Text(PeerWords.loadFailed(error)).foregroundStyle(Palette.error).fixedSize(horizontal: false, vertical: true)
             } else if let data {
                 if !data.participating {
                     if let note = PeerWords.notTakingPart(data.reason, editLink: editLink) { PeerNote(markdown: note) }
@@ -93,12 +93,12 @@ struct PeerContent: View {
                     }
                     if data.demo == true {
                         Text(PeerWords.demo)
-                            .font(.app(size: 12, relativeTo: .caption))
-                            .foregroundStyle(ColorToken.badgePeachInk.color)
+                            .font(.app(.small))
+                            .foregroundStyle(Palette.ink)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             // A pill on one line; rounded corners, not a blob, when large text wraps it.
-                            .background(ColorToken.badgePeachBg.color, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .background(Palette.watchSoft, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if data.gathering { PeerNote(markdown: PeerWords.gathering) }
@@ -110,7 +110,7 @@ struct PeerContent: View {
                 }
                 Text(PeerWords.fine).modifier(PeerFine())
             } else {
-                Text(PeerWords.loading).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(PeerWords.loading).font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,9 +147,9 @@ private struct PeerNote: View {
 
     var body: some View {
         Text(attributed)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Palette.muted)
             .lineSpacing(3)
-            .tint(Palette.accentText)
+            .tint(Palette.accent)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -157,7 +157,7 @@ private struct PeerNote: View {
         var text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
         for run in text.runs where run.link != nil {
             text[run.range].underlineStyle = .single
-            text[run.range].foregroundColor = Palette.accentText
+            text[run.range].foregroundColor = Palette.accent
         }
         return text
     }
@@ -166,7 +166,7 @@ private struct PeerNote: View {
 /// .profile-peer-window and .profile-fine: 12 px in ink-3.
 private struct PeerFine: ViewModifier {
     func body(content: Content) -> some View {
-        content.font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+        content.font(.app(.small)).foregroundStyle(Palette.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -182,13 +182,13 @@ struct PeerRow: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(PeerWords.heading(m))
-                    .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
+                    .font(.app(.small, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if m.status == "ready", let band = m.quarter, let group = m.group {
                     Text(PeerWords.bandLabel(band))
-                        .font(.app(size: 13.5, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(Palette.accentText)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(Palette.accent)
                         .fixedSize(horizontal: false, vertical: true)
                     if let yours = PeerWords.yours(m) { line(yours) }
                     line(PeerWords.group(group, m))
@@ -208,14 +208,14 @@ struct PeerRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
     }
 
     private func line(_ text: String) -> some View {
         Text(text)
-            .font(.app(size: 12, relativeTo: .caption))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -51,7 +51,7 @@ enum VitalsWords {
 /// The five signal cards, in the web's order (RestingHrCard, Spo2Card, HrvCard, RecoveryCard, RespRateCard), drawn
 /// compact by Home's SignalCard. Each opens its metric's sheet with "Open Vitals" (its page).
 enum VitalsSignals {
-    static func all(_ s: Summary) -> [Signal] {
+    static func all(_ s: Summary) -> [HomeSignal] {
         [.restingHr(s, variant: .compact), .spo2(s, variant: .compact), .hrv(s, variant: .compact),
          .recovery(s, variant: .compact), .respRate(s, variant: .compact)]
     }
@@ -90,7 +90,7 @@ struct VitalsTrend: Identifiable {
     let points: [Point]
     let format: (Double) -> String
     var note: String?
-    var color: Color = Palette.series1
+    var color: Color = Palette.accent
     var id: String { metric }
 }
 
@@ -129,13 +129,13 @@ enum VitalsTrendCards {
     static func cards(_ t: Trends, status: ServerStatus?, units: Units) -> [VitalsTrend] {
         let has = { (m: String) in !(t[m]?.isEmpty ?? true) }
         var out: [VitalsTrend] = []
-        if has("recovery") { out.append(VitalsTrend(metric: "recovery", title: "Recovery", points: t["recovery"] ?? [], format: { "\(Fmt.number($0))%" }, color: Palette.series3)) }
-        out.append(VitalsTrend(metric: "resting_hr", title: "Resting heart rate", points: t["resting_hr"] ?? [], format: { "\(Fmt.number($0)) bpm" }, color: Palette.series2))
+        if has("recovery") { out.append(VitalsTrend(metric: "recovery", title: "Recovery", points: t["recovery"] ?? [], format: { "\(Fmt.number($0))%" }, color: Palette.data3)) }
+        out.append(VitalsTrend(metric: "resting_hr", title: "Resting heart rate", points: t["resting_hr"] ?? [], format: { "\(Fmt.number($0)) bpm" }, color: Palette.data2))
         if has("hrv_rmssd") || !has("hrv_sdnn") {
             out.append(VitalsTrend(metric: "hrv_rmssd", title: "HRV (RMSSD)", points: t["hrv_rmssd"] ?? [], format: { "\(Fmt.number($0)) ms" }, note: VitalsWords.rmssdNote(status)))
         }
         if has("hrv_sdnn") { out.append(VitalsTrend(metric: "hrv_sdnn", title: "HRV (SDNN)", points: t["hrv_sdnn"] ?? [], format: { "\(Fmt.number($0)) ms" }, note: "Apple Watch")) }
-        out.append(VitalsTrend(metric: "spo2", title: "Blood oxygen", points: t["spo2"] ?? [], format: { "\(Fmt.number($0, 1))%" }, color: Palette.series2))
+        out.append(VitalsTrend(metric: "spo2", title: "Blood oxygen", points: t["spo2"] ?? [], format: { "\(Fmt.number($0, 1))%" }, color: Palette.data2))
         out.append(VitalsTrend(metric: "resp_rate", title: "Respiratory rate", points: t["resp_rate"] ?? [], format: { "\(Fmt.number($0, 1)) rpm" }))
         let unit = units.temp(0).unit
         for (m, title, note) in [("body_temp", "Body temperature", nil), ("wrist_temp", "Wrist temperature", "Apple Watch, during sleep"),

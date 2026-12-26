@@ -260,14 +260,13 @@ private struct ProfileIdentity: View {
             Avatar(photo: dashboard.status?.photo, name: name, size: 128)
             VStack(spacing: 4) {
                 Text(name ?? "Your profile")
-                    .font(.app(size: 26, weight: .medium, relativeTo: .title2))
-                    .tracking(-0.4)
+                    .font(.app(.reading, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 if let email, !email.isEmpty {
                     Text(email)
-                        .font(.app(.footnote))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                 }
             }
             .multilineTextAlignment(.center)
@@ -357,8 +356,7 @@ private struct ProfilePaneHeading: View {
 
     var body: some View {
         Text(title)
-            .font(.app(size: 17, weight: .medium, relativeTo: .headline))
-            .tracking(-0.17)
+            .font(.app(.reading, weight: .medium))
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
@@ -377,7 +375,7 @@ struct ProfilePaneCard<Content: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+            .panelSurface()
     }
 }
 
@@ -468,7 +466,7 @@ private struct ProfileYoursRow: View {
                 Text(ProfileWords.peers(settings))
             } action: {
                 Button("Edit preferences") { dashboard.open(.welcome) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityIdentifier("editPreferences")
             }
         case .chatbot:
@@ -477,7 +475,7 @@ private struct ProfileYoursRow: View {
                 if let own = ProfileWords.ownChat(availability.ai.value) { Text(own) }
             } action: {
                 Button("Manage chatbot AI") { open(.chatbot) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityIdentifier("manageChatbot")
             }
         case .account:
@@ -486,16 +484,16 @@ private struct ProfileYoursRow: View {
             let openAIKey = availability.ai.value?.key("openai")
             ProfileRow("OpenAI · Nutrition & portraits", divider: divider) {
                 Text(ProfileWords.openAI(byok: availability.byok))
-                if let openAIKey { Text(ProfileWords.openAIConnected(last4: openAIKey.last4)).foregroundStyle(Palette.accentText) }
+                if let openAIKey { Text(ProfileWords.openAIConnected(last4: openAIKey.last4)).foregroundStyle(Palette.accent) }
             } action: {
                 Button(openAIKey == nil ? "Connect AI key" : "Manage AI key") { open(.openai) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityIdentifier("manageOpenAI")
             }
         case .sources:
             ProfileRow("Connected sources", lines: ["Manage what comes into your health profile."], divider: divider) {
                 Button("Manage sources") { dashboard.open(.integrations) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityIdentifier("manageSources")
             }
         case .export:
@@ -503,14 +501,14 @@ private struct ProfileYoursRow: View {
         case .privacy:
             ProfileRow("Privacy & data use", lines: ["Understand how files, food descriptions and recordings are handled."], divider: divider) {
                 Button("Read details") { dashboard.showWeb("privacy.html") }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityHint("Opens the privacy page")
                     .accessibilityIdentifier("privacyDetails")
             }
         case .signOut:
             ProfileRow("End your session", lines: ["Sign out on this device."], divider: divider) {
                 Button("Sign out") { Task { await dashboard.signOut() } }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityIdentifier("profileSignOut")
             }
         case .basics, .cards, .family, .cycle, .nutrition:
@@ -548,7 +546,7 @@ private struct ProfileSettingsRow: View {
             let (title, line, action) = words
             ProfileRow(title, lines: [line], divider: divider) {
                 Button(action) { open(sheet) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .accessibilityLabel("\(action), \(title)")
                     .accessibilityIdentifier(sheet == .cards ? "cards" : "settings-\(sheet.rawValue)")
             }

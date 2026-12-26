@@ -52,8 +52,8 @@ struct FoodTotalsCard: View {
                     }
                 }
             }
-            .card(.peach)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card()
+            .contentShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         }
         .buttonStyle(CardPressStyle())
         .accessibilityLabel(spoken(m))
@@ -64,21 +64,21 @@ struct FoodTotalsCard: View {
     @ViewBuilder private func values(_ m: Model) -> some View {
         if let latest = m.latest {
             if m.shown.isEmpty {
-                Text("Logged in \(latest.app)").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                Text("Logged in \(latest.app)").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
             } else {
                 // Wraps like the web's row of values: as many to a line as fit.
                 HomeFlowRow(spacing: 28, lineSpacing: 10) {
                     ForEach(m.shown, id: \.self) { key in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(FoodMath.name(key)).font(.app(.caption)).foregroundStyle(Palette.ink2)
+                            Text(FoodMath.name(key)).font(.app(.small)).foregroundStyle(Palette.muted)
                             Text(FoodMath.amount(key, latest.values[key] ?? 0))
-                                .font(.app(size: 22, weight: .medium, relativeTo: .title2)).tracking(-0.44).foregroundStyle(Palette.ink)
+                                .font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                         }
                     }
                 }
             }
         } else {
-            Text("Nothing logged in the last 7 days.").font(.app(.caption)).foregroundStyle(Palette.ink2)
+            Text("Nothing logged in the last 7 days.").font(.app(.small)).foregroundStyle(Palette.muted)
         }
     }
 
@@ -86,10 +86,10 @@ struct FoodTotalsCard: View {
         VStack(alignment: alignment, spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(m.days, id: \.date) { day in
-                    RoundedRectangle(cornerRadius: 4).fill(day.logged ? Palette.barAccent : Palette.grid).frame(width: 16, height: 16)
+                    RoundedRectangle(cornerRadius: 4).fill(day.logged ? Palette.accent : Palette.line).frame(width: 16, height: 16)
                 }
             }
-            Text(m.note).font(.app(.caption)).foregroundStyle(Palette.ink2)
+            Text(m.note).font(.app(.small)).foregroundStyle(Palette.muted)
         }
     }
 

@@ -30,13 +30,13 @@ struct Collapsible<Content: View>: View {
                 HStack(spacing: 12) {
                     if let systemImage { RowIcon(systemName: systemImage, width: 22) }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.accentText)
-                        if let meta, !meta.isEmpty { Text(meta).font(.app(.caption)).foregroundStyle(Palette.ink3) }
+                        Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.accent)
+                        if let meta, !meta.isEmpty { Text(meta).font(.app(.small)).foregroundStyle(Palette.muted) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: open ? "minus" : "plus")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 18)
@@ -51,7 +51,7 @@ struct Collapsible<Content: View>: View {
 
             if open {
                 VStack(alignment: .leading, spacing: 14) { content }
-                    .font(.app(.footnote))
+                    .font(.app(.small))
                     .padding(.horizontal, 18)
                     .padding(.top, 2)
                     .padding(.bottom, 18)
@@ -60,6 +60,6 @@ struct Collapsible<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+        .panelSurface()
     }
 }

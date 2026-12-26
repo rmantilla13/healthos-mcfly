@@ -14,8 +14,7 @@ struct ProfileCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.app(size: 17, weight: .medium, relativeTo: .headline))
-                    .tracking(-0.17)
+                    .font(.app(.reading, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
@@ -26,7 +25,7 @@ struct ProfileCard<Content: View>: View {
         .padding(.top, 18)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+        .panelSurface()
     }
 }
 
@@ -34,7 +33,7 @@ struct ProfileCard<Content: View>: View {
 /// layout, and a hairline under the row unless it's the card's last.
 ///
 ///     ProfileRow("Units & daily goal", lines: ["Metric · 10,000 steps"], divider: false) {
-///         Button("Change") { … }.buttonStyle(.quietPill(size: .compact))
+///         Button("Change") { … }.buttonStyle(.btn(small: true))
 ///     }
 struct ProfileRow<Detail: View, Action: View>: View {
     let title: String
@@ -52,11 +51,11 @@ struct ProfileRow<Detail: View, Action: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                 VStack(alignment: .leading, spacing: 2) { detail }
-                    .font(.app(.footnote))
+                    .font(.app(.small))
                     .lineSpacing(3)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
@@ -65,7 +64,7 @@ struct ProfileRow<Detail: View, Action: View>: View {
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.border).frame(height: 1) }
+            if divider { Rectangle().fill(Palette.line).frame(height: 1) }
         }
     }
 }

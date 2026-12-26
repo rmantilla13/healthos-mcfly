@@ -121,22 +121,21 @@ struct AIStatusLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Orb(size: 20)
+            BrandMark().frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(AIWords.using(status))
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if status.chat != nil, let model = status.chat?.model, !model.isEmpty {
-                    Text(model).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                    Text(model).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-        .tokenShadow(.pill, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -148,20 +147,20 @@ struct AINotHere: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "checkmark.shield")
-                .font(.app(size: 17, relativeTo: .body))
-                .foregroundStyle(Palette.accentText)
+                .font(.app(.reading))
+                .foregroundStyle(Palette.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(AIWords.notHere).font(.app(size: 13.5, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                Text(AIWords.notHere).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                 if let detail, !detail.isEmpty {
-                    Text(detail).font(.app(size: 13.5, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                    Text(detail).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -172,8 +171,8 @@ private struct AIFieldLabel: View {
     var optional = false
 
     var body: some View {
-        (Text(text).foregroundStyle(Palette.ink2) + Text(optional ? " (optional)" : "").foregroundStyle(Palette.ink3))
-            .font(.app(size: 12.5, weight: .medium, relativeTo: .footnote))
+        (Text(text).foregroundStyle(Palette.muted) + Text(optional ? " (optional)" : "").foregroundStyle(Palette.muted))
+            .font(.app(.small, weight: .medium))
     }
 }
 
@@ -181,13 +180,13 @@ private struct AIFieldLabel: View {
 private struct FieldBox: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.app(size: 14, relativeTo: .subheadline))
+            .font(.app(.text))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(minHeight: 44)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.border))
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
     }
 }
 
@@ -201,7 +200,7 @@ struct AIKeyField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             AIFieldLabel(text: "Your \(provider.label) API key")
-            SecureField("", text: $key, prompt: Text("Paste your key").foregroundStyle(Palette.ink3))
+            SecureField("", text: $key, prompt: Text("Paste your key").foregroundStyle(Palette.muted))
                 .textContentType(nil)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -223,7 +222,7 @@ struct AIModelField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             AIFieldLabel(text: "Model", optional: true)
-            TextField("", text: $model, prompt: Text("The default model").foregroundStyle(Palette.ink3))
+            TextField("", text: $model, prompt: Text("The default model").foregroundStyle(Palette.muted))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.asciiCapable)
@@ -258,35 +257,35 @@ struct AIConnectedKey: View {
             }
             if info.lastError != nil, let problem = AIWords.problem(info.lastError) {
                 Text(problem)
-                    .font(.app(size: 12.5, relativeTo: .footnote))
-                    .foregroundStyle(ColorToken.badgePeachInk.color)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.leading, 14)
         .padding([.vertical, .trailing], 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
     }
 
     private var words: some View {
         HStack(spacing: 8) {
             if info.lastError != nil {
-                Badge("Needs attention", tone: .peach, systemImage: "exclamationmark.triangle")
+                Chip("Needs attention")
                     // The key's own label says it ("…, needs attention"): VoiceOver reads it once.
                     .accessibilityHidden(true)
             } else {
                 Image(systemName: "checkmark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(ColorToken.badgeSageInk.color)
+                    .foregroundStyle(Palette.accent)
                     .frame(width: 20, height: 20)
-                    .background(ColorToken.badgeSageBg.color, in: Circle())
+                    .background(Palette.hover, in: Circle())
                     .accessibilityHidden(true)
             }
             (Text(info.lastError != nil ? "Key ending " : "Connected · key ending ")
-                + Text(info.last4).fontWeight(.semibold).monospacedDigit().tracking(0.5))
-                .font(.app(size: 13.5, relativeTo: .subheadline))
+                + Text(info.last4).fontWeight(.semibold).monospacedDigit())
+                .font(.app(.small))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(info.lastError != nil ? "Key ending \(spelled), needs attention" : "Connected, key ending \(spelled)")
@@ -300,9 +299,9 @@ struct AIConnectedKey: View {
     private var actions: some View {
         let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
         return row {
-            Button(action: onReplace) { AIButtonLabel("Replace") }.buttonStyle(.quietPill(size: .compact)).accessibilityIdentifier("aiReplace")
+            Button(action: onReplace) { AIButtonLabel("Replace") }.buttonStyle(.btn(small: true)).accessibilityIdentifier("aiReplace")
             Button(action: onRemove) { AIButtonLabel("Remove key") }
-                .buttonStyle(AITextButtonStyle(color: ColorToken.badgeBadInk.color, size: .compact))
+                .buttonStyle(.btnDanger(small: true))
                 .accessibilityIdentifier("aiRemove")
         }
         .disabled(busy)
@@ -323,25 +322,25 @@ struct AIConfirmRemove: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(text)
-                .font(.app(size: 13.5, relativeTo: .subheadline))
+                .font(.app(.small))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             // One above the other at the accessibility text sizes, so neither is cut short.
             let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             row {
                 Button(action: onRemove) { AIButtonLabel(busy ? "Removing…" : "Remove key") }
-                    .buttonStyle(AIDangerPillStyle())
+                    .buttonStyle(.btnDanger)
                     .accessibilityIdentifier("aiRemoveConfirm")
                 Button(action: onKeep) { AIButtonLabel("Keep it") }
                     .accessibilityIdentifier("aiKeep")
-                    .buttonStyle(AITextButtonStyle())
+                    .buttonStyle(.btnPlain)
                     .accessibilityFocused($keepFocused)
             }
             .disabled(busy)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ColorToken.badgeBadBg.color, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+        .background(Palette.errorSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Remove your \(provider.label) key")
         .onAppear { keepFocused = true }
@@ -355,14 +354,14 @@ struct AIWherePanel<Lines: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "checkmark.shield")
-                .font(.app(size: 15, relativeTo: .footnote))
-                .foregroundStyle(Palette.accentText)
+                .font(.app(.text))
+                .foregroundStyle(Palette.accent)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) { lines }
-                .font(.app(size: 12.5, relativeTo: .footnote))
+                .font(.app(.small))
                 .lineSpacing(3)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -381,8 +380,8 @@ struct AIFeedback: View {
                 Image(systemName: note.ok ? "checkmark" : "exclamationmark.triangle").accessibilityHidden(true)
                 Text(note.text).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.app(size: 13, relativeTo: .footnote))
-            .foregroundStyle(note.ok ? Palette.goodText : Palette.critical)
+            .font(.app(.small))
+            .foregroundStyle(note.ok ? Palette.accent : Palette.error)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("aiFeedback")
         }
@@ -399,10 +398,10 @@ struct AILoading: View {
                 Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                 Text(error).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.app(size: 13, relativeTo: .footnote))
-            .foregroundStyle(Palette.critical)
+            .font(.app(.small))
+            .foregroundStyle(Palette.error)
         } else {
-            Text("Loading…").font(.app(.subheadline)).foregroundStyle(Palette.ink3)
+            Text("Loading…").font(.app(.text)).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -443,43 +442,5 @@ struct AIButtonLabel: View {
             .fixedSize(horizontal: false, vertical: true)
             // Room above and below once it takes two lines; one line stays inside the pill's own height.
             .padding(.vertical, 4)
-    }
-}
-
-/// The web's quiet button (.btn-quiet): words only, no pill, in the muted ink, or a colour of its own (Remove key's
-/// red). Close, Cancel, Keep it.
-struct AITextButtonStyle: ButtonStyle {
-    var color: Color = Palette.ink3
-    var size: PillSize = .regular
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(size.font)
-            .foregroundStyle(configuration.isPressed && color == Palette.ink3 ? Palette.ink : color)
-            .padding(.horizontal, size.padding - 4)
-            .frame(minHeight: size.height)
-            .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
-    }
-}
-
-/// Remove key's own pill (.ai-danger): the red words on a white pill.
-struct AIDangerPillStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(PillSize.regular.font)
-            .foregroundStyle(ColorToken.badgeBadInk.color)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 6)
-            .frame(minHeight: 40)
-            .background(Palette.surface, in: Capsule())
-            .tokenShadow(.pill, in: Capsule())
-            .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
     }
 }

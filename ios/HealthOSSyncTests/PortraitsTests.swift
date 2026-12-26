@@ -681,7 +681,7 @@ final class PortraitsTests: XCTestCase {
     /// A compact pill's height for `text` in `width` points.
     private func pillHeight(_ text: String, width: CGFloat, _ size: DynamicTypeSize = .large) throws -> CGFloat {
         let view = Button {} label: { PillText(text) }
-            .buttonStyle(.quietPill(size: .compact))
+            .buttonStyle(.btn(small: true))
             .frame(width: width)
             .dynamicTypeSize(size)
         return try XCTUnwrap(Snapshot.render(view, scale: 1)).size.height
@@ -699,12 +699,12 @@ final class PortraitsTests: XCTestCase {
         // At the accessibility sizes it never shrinks: a few points short of one line, where a little smaller would
         // fit, it wraps at the space.
         let natural = try XCTUnwrap(Snapshot.render(Button {} label: { PillText(PortraitWords.makeMine) }
-            .buttonStyle(.quietPill(size: .compact)).fixedSize().dynamicTypeSize(.accessibility5), scale: 1)).size
+            .buttonStyle(.btn(small: true)).fixedSize().dynamicTypeSize(.accessibility5), scale: 1)).size
         XCTAssertEqual(try pillHeight(PortraitWords.makeMine, width: natural.width, .accessibility5), natural.height, accuracy: 0.5)
         XCTAssertGreaterThan(try pillHeight(PortraitWords.makeMine, width: natural.width - 8, .accessibility5), natural.height + 20,
                              "wrapped at the space, not shrunk")
         let largeWidth = try XCTUnwrap(Snapshot.render(Button {} label: { PillText(PortraitWords.makeMine) }
-            .buttonStyle(.quietPill(size: .compact)).fixedSize(), scale: 1)).size.width
+            .buttonStyle(.btn(small: true)).fixedSize(), scale: 1)).size.width
         XCTAssertEqual(try pillHeight(PortraitWords.makeMine, width: largeWidth - 8), oneLine, accuracy: 0.5, "at the default size, shrunk a little")
     }
 
@@ -734,10 +734,10 @@ final class PortraitsTests: XCTestCase {
         // full size, as they would alone. "Making…" shrank this way beside Delete in a reference row.
         for label in [PortraitWords.makingShort, PortraitWords.makeMine, PortraitWords.useThis, PortraitWords.usingShort, PortraitWords.add,
                       PortraitWords.adding, PhotoWords.chooseAgain, PhotoWords.choose] {
-            let alone = try XCTUnwrap(Snapshot.render(Button {} label: { Text(label).lineLimit(1) }.buttonStyle(.quietPill(size: .compact)).fixedSize()))
+            let alone = try XCTUnwrap(Snapshot.render(Button {} label: { Text(label).lineLimit(1) }.buttonStyle(.btn(small: true)).fixedSize()))
             for width in [CGFloat(239), 238.7, 238.3] {
                 let row = HStack(spacing: 6) {
-                    Button {} label: { PillText(label) }.buttonStyle(.quietPill(size: .compact))
+                    Button {} label: { PillText(label) }.buttonStyle(.btn(small: true))
                     Color.clear.frame(width: 50, height: 10)
                 }
                 .frame(width: width, alignment: .leading)

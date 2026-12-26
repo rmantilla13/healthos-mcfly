@@ -315,7 +315,7 @@ final class HomeDuoTests: XCTestCase {
         // Its words on one line at the width the row gives the pill. Laid out on the window's pixel grid it gets 130 of
         // the 130.33 its words want, and words free to wrap went onto two lines there (the pill's 34pt floor hid it).
         let words = { (oneLine: Bool, width: CGFloat) in
-            UIHostingController(rootView: EditWidgetsLabel(oneLine: oneLine).font(.app(.footnote, weight: .medium)))
+            UIHostingController(rootView: EditWidgetsLabel(oneLine: oneLine).font(.app(.small, weight: .medium)))
                 .sizeThatFits(in: CGSize(width: width, height: 1000))
         }
         let natural = words(false, 1000), given = edit.width - 30

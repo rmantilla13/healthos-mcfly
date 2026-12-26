@@ -36,12 +36,12 @@ struct ProfileFamilySheet: View {
 
     var body: some View {
         let sharing = pending ?? dashboard.status?.settings?.familySharing ?? false
-        SheetScaffold(eyebrow: "Profile", title: "Family board", onClose: close) {
+        SheetScaffold(title: "Family board", onClose: close) {
             ProfileSheetPart("Family", text: ProfileWords.familyTile) {
                 ProfileSwitch("Share with family", text: shareText(on: sharing), isOn: Binding(get: { sharing }, set: { set($0) }))
                     .disabled(pending != nil)
                     .accessibilityIdentifier("familySharing")
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
         }
         // For "Sharing with: …".
@@ -99,12 +99,12 @@ struct ProfileCycleSheet: View {
         // The web's `family`: signed in, with sharing on.
         let family = dashboard.signOutOffered && s?.familySharing == true
         let busy = pending.any || sexPending != nil
-        SheetScaffold(eyebrow: "Profile", title: "Cycle tracking", onClose: close) {
+        SheetScaffold(title: "Cycle tracking", onClose: close) {
             ProfileSheetPart("Health profile", text: ProfileWords.healthProfile) {
                 ProfileField("Sex for health calculations") {
-                    ProfileSegments(label: "Sex for health calculations", options: ProfileWords.sexChoices, selection: sex, disabled: busy) { value in
-                        saveSex(value)
-                    }
+                    Segmented("Sex for health calculations", value: Binding(get: { sex ?? "" }, set: { saveSex($0) }),
+                              options: ProfileWords.sexChoices.map { .init(value: $0.value, label: $0.title) })
+                        .disabled(busy)
                 }
                 ProfileSwitch("Track my cycle", text: ProfileWords.trackCycle + (sex == "female" && !tracking ? ProfileWords.trackWhenever : ""),
                               isOn: Binding(get: { tracking }, set: { save("cycleTracking", $0) }))
@@ -117,7 +117,7 @@ struct ProfileCycleSheet: View {
                         .accessibilityIdentifier("shareCyclePhase")
                 }
                 if !tracking { ProfileFine(ProfileWords.cycleOff) }
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
             ProfileSheetPart("Delete cycle data", text: ProfileWords.deleteCycle, divided: true) {
                 ProfileDeleteLine(title: "Delete all cycle data", id: "deleteCycle", busy: deleting, done: deleted.map(ProfileWords.cycleDeleted)) { confirmDelete = true }
@@ -199,7 +199,7 @@ struct ProfileNutritionSheet: View {
         let s = dashboard.status?.settings
         let on = s?.nutrition == true
         let numbers = s?.nutritionNumbers
-        SheetScaffold(eyebrow: "Profile", title: "Nutrition", onClose: close) {
+        SheetScaffold(title: "Nutrition", onClose: close) {
             ProfileSheetPart {
                 // On while choosing too: it turns on once a choice is made.
                 ProfileSwitch("Nutrition", text: ProfileWords.nutritionAbout,
@@ -212,7 +212,7 @@ struct ProfileNutritionSheet: View {
                     ProfileField(on ? "What you see" : ProfileWords.chooseFirst) {
                         VStack(spacing: 8) {
                             ForEach(ProfileWords.numbersChoices, id: \.value) { choice in
-                                ProfileChoice(title: choice.title, text: choice.text, isOn: on && numbers == choice.value) {
+                                ChoiceCard(choice.title, subtitle: choice.text, isOn: on && numbers == choice.value) {
                                     guard !(on && numbers == choice.value) else { return }
                                     save(on ? ["nutritionNumbers": choice.value] : ["nutrition": true, "nutritionNumbers": choice.value])
                                 }
@@ -228,7 +228,7 @@ struct ProfileNutritionSheet: View {
                     ProfileNutritionTargets(mode: mode, busy: busy)
                 }
                 ProfileFine(!on ? ProfileWords.nutritionOff : dashboard.status?.hosted == true ? ProfileWords.nutritionHosted : ProfileWords.nutritionMac)
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
             // Done over the targets' number pads, inside the sheet: from iOS 27.1 the sheet sits in a navigation stack
             // (DuoSheetStack), and a keyboard toolbar from outside it doesn't reach these fields.
@@ -303,7 +303,7 @@ private struct ProfileNutritionTargets: View {
                     // No return key on the number pads: on iPhone Duo (iOS 27.1) one Done for them sits after the
                     // fields while one is focused, so the fields don't move along their rows as it comes and goes.
                     .duoFieldDone(focus != nil, under: true)
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
         }
         .onChange(of: focus) { old, _ in
@@ -320,17 +320,17 @@ private struct ProfileNutritionTargets: View {
     private var fields: some View {
         ForEach(NutritionTargetField.all.filter { $0.key != "energy_kcal" || mode == .all }) { f in
             VStack(alignment: .leading, spacing: 4) {
-                Text(f.label).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(f.label).font(.app(.small)).foregroundStyle(Palette.muted)
                 HStack(spacing: 6) {
                     TextField("None", text: Binding(get: { drafts[f.key] ?? current(f.key) }, set: { drafts[f.key] = $0.filter(\.isNumber) }))
                         .keyboardType(.numberPad)
                         .focused($focus, equals: f.key)
                         .disabled(busy)
-                        .profileInput()
+                        .inputBox()
                         .frame(width: min(fieldWidth, 180))
                         .accessibilityLabel("\(f.label) target in \(f.unit)")
                         .accessibilityIdentifier("target-\(f.key)")
-                    Text(f.unit).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                    Text(f.unit).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -406,13 +406,13 @@ private struct ProfileDeleteLine: View {
     @ViewBuilder
     private var content: some View {
         Button(title, role: .destructive, action: action)
-            .buttonStyle(ProfilePillStyle(.danger, size: .regular))
+            .buttonStyle(.btnDanger)
             .disabled(busy)
             .accessibilityIdentifier(id)
         if busy {
             ProgressView()
         } else if let done {
-            Text(done).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(done).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

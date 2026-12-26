@@ -135,17 +135,17 @@ enum IntegrationsWords {
 enum IntegrationsRules {
     struct Chip: Equatable {
         let text: String
-        let tone: Badge.Tone
+        var tone: Tone?
     }
 
     // MARK: WHOOP
 
     static func whoopChip(_ w: ServerStatus.Whoop, hosted: Bool, admin: Bool) -> Chip {
-        if let error = w.lastError, !error.isEmpty { return Chip(text: "Needs attention", tone: .bad) }
-        if w.connected == true { return w.syncing == true ? Chip(text: "Syncing…", tone: .muted) : Chip(text: "Connected", tone: .sage) }
-        if w.configured == true { return Chip(text: "Ready to connect", tone: .peach) }
-        if hosted, !admin { return Chip(text: "Not available yet", tone: .muted) }
-        return Chip(text: "Needs a developer app", tone: .peach)
+        if let error = w.lastError, !error.isEmpty { return Chip(text: "Needs attention", tone: .error) }
+        if w.connected == true { return w.syncing == true ? Chip(text: "Syncing…") : Chip(text: "Connected") }
+        if w.configured == true { return Chip(text: "Ready to connect") }
+        if hosted, !admin { return Chip(text: "Not available yet") }
+        return Chip(text: "Needs a developer app")
     }
 
     /// "Synced 5 min ago · syncs every hour" (with " while healthOS is running" off the hosted server).
@@ -176,8 +176,8 @@ enum IntegrationsRules {
     // MARK: NOOP
 
     static func noopChip(_ n: ServerStatus.Noop) -> Chip {
-        if let last = n.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)", tone: .sage) }
-        return Chip(text: "File import available", tone: .sage)
+        if let last = n.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)") }
+        return Chip(text: "File import available")
     }
 
     /// "21 days · Oct 2026 – Nov 2026 · 4 workouts", the workouts only when there are some.
@@ -191,8 +191,8 @@ enum IntegrationsRules {
     // MARK: Fitbit
 
     static func fitbitChip(_ f: ServerStatus.Fitbit) -> Chip {
-        if let last = f.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)", tone: .sage) }
-        return Chip(text: "File import available", tone: .sage)
+        if let last = f.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)") }
+        return Chip(text: "File import available")
     }
 
     /// "1,204 days · Mar 2021 – Oct 2026".
@@ -210,12 +210,12 @@ enum IntegrationsRules {
     static func phone(_ a: ServerStatus.Apple?) -> Bool { a?.iphoneToken == true || a?.lastSync != nil }
 
     static func appleChip(_ a: ServerStatus.Apple?) -> Chip {
-        if phone(a) { return Chip(text: "Syncing from iPhone", tone: .sage) }
-        if appleBusy(a) { return Chip(text: "Importing…", tone: .muted) }
-        if let last = a?.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)", tone: .sage) }
+        if phone(a) { return Chip(text: "Syncing from iPhone") }
+        if appleBusy(a) { return Chip(text: "Importing…") }
+        if let last = a?.lastImport, let day = IntegrationsWords.shortDay(last.importedAt) { return Chip(text: "Imported \(day)") }
         // The iPhone's, on every server: the web's local "File import available" offers its export import, which runs
         // on the Mac (the card says so), so here, as on the hosted server, this iPhone app is how Apple Health gets there.
-        return Chip(text: "Ready to connect", tone: .peach)
+        return Chip(text: "Ready to connect")
     }
 
     /// "Imported 2 h ago · 12,345 records · Mar 2021 – Oct 2026", as the web's line; an older server's import without

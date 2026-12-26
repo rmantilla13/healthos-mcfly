@@ -73,8 +73,8 @@ final class FamilyBoardTests: XCTestCase {
     func testStatusWordingMatchesTheWeb() throws {
         let b = try board()
         XCTAssertEqual(b.members.map(FamilyText.status), ["Off your usual", "All good", nil, "No new data since Tue"])
-        XCTAssertEqual(FamilyText.dot("good"), Palette.good)
-        XCTAssertEqual(FamilyText.dot("check"), Palette.serious)
+        XCTAssertEqual(FamilyText.dot("good"), Palette.accent)
+        XCTAssertEqual(FamilyText.dot("check"), Palette.watch)
         XCTAssertNil(FamilyText.dot("quiet"))
 
         // Fresh phone data, but nothing from a watch or WHOOP since Monday.

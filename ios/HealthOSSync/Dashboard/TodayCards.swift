@@ -29,7 +29,7 @@ struct TodayGrid: View {
     }
 
     @ViewBuilder private func card(_ id: String) -> some View {
-        if let signal = Signal.of(id, summary) {
+        if let signal = HomeSignal.of(id, summary) {
             SignalCard(signal: signal, date: summary.date)
         } else {
             switch id {
@@ -57,7 +57,6 @@ enum MetricCardVariant {
 struct MetricCard<Content: View>: View {
     let title: String
     let route: AppRoute
-    var tint: CardTint = .plain
     var variant: MetricCardVariant = .home
     var metric: MetricKey?
     /// The sheet's line above the metric's name.
@@ -72,12 +71,11 @@ struct MetricCard<Content: View>: View {
     @Environment(Dashboard.self) private var dashboard
     @Environment(\.cardFillsRow) private var fillsRow
 
-    init(title: String, route: AppRoute, tint: CardTint = .plain, variant: MetricCardVariant = .home, metric: MetricKey? = nil,
+    init(title: String, route: AppRoute, variant: MetricCardVariant = .home, metric: MetricKey? = nil,
          section: String = "Your signals", date: String? = nil, minHeight: CGFloat? = nil, spoken: String? = nil,
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.route = route
-        self.tint = tint
         self.variant = variant
         self.metric = metric
         self.section = section
@@ -99,8 +97,8 @@ struct MetricCard<Content: View>: View {
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
-            .card(tint)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card()
+            .contentShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         }
         .buttonStyle(CardPressStyle())
         .modifier(SpokenLabel(text: spoken))
@@ -114,9 +112,9 @@ struct CardHead: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2)
+            Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                 .frame(width: 26, height: 26)
                 .padding(.vertical, -4)
                 .padding(.trailing, -6)
@@ -215,14 +213,14 @@ private struct EmptyMetric: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Spacer(minLength: 0)
-            Text(text).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             ConnectData().cardLinkSpot()
         }
     }
 }
 
 private struct ConnectData: View {
-    var body: some View { Text("Connect data").font(.app(.footnote, weight: .semibold)).foregroundStyle(Palette.ink) }
+    var body: some View { Text("Connect data").font(.app(.small, weight: .semibold)).foregroundStyle(Palette.ink) }
 }
 
 /// The date of a value when it isn't from the day on screen (Signals.tsx Stale).
@@ -230,7 +228,7 @@ private struct Stale: View {
     let date: String
     let asOf: String
     var body: some View {
-        if date != asOf { Text(Fmt.day(date)).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3) }
+        if date != asOf { Text(Fmt.day(date)).font(.app(.small)).foregroundStyle(Palette.muted) }
     }
 }
 
@@ -241,9 +239,9 @@ private struct MetricValue: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(value).font(.app(size: 40, weight: .medium, relativeTo: .largeTitle)).tracking(-0.03 * 40).foregroundStyle(Palette.ink)
+            Text(value).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(unit).font(.app(.footnote)).foregroundStyle(Palette.ink2)
+            Text(unit).font(.app(.small)).foregroundStyle(Palette.muted)
         }
         .padding(.top, 6)
     }
@@ -268,7 +266,7 @@ struct LoadCard: View {
             let strain = l.kind == "strain"
             let v = l.latest.value
             let max = strain ? 21 : Swift.max(800, (l.average ?? 0) * 1.6)
-            MetricCard(title: strain ? "Strain" : "Active energy", route: .activity, tint: .pink, metric: strain ? .strain : .activeEnergy,
+            MetricCard(title: strain ? "Strain" : "Active energy", route: .activity, metric: strain ? .strain : .activeEnergy,
                        date: summary.date, spoken: "\(strain ? "Strain \(Fmt.number(v, 1)) of 21" : "Active energy \(Fmt.number(v)) kilocalories"), \(Self.band(l))") {
                 VStack(alignment: .leading, spacing: 6) {
                     MetricValue(value: strain ? Fmt.number(v, 1) : Fmt.number(v), unit: strain ? "of 21" : "kcal")
@@ -281,18 +279,18 @@ struct LoadCard: View {
                     Spacer(minLength: 0)
                     SignalFootRow {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(Self.band(l)).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                            Text(Self.band(l)).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                             Stale(date: l.latest.date, asOf: summary.date)
                         }
                     } trailing: {
                         if let avg = l.average, avg > 0 { Text("\(Fmt.signed((v - avg) / avg * 100))% vs avg") }
                     }
-                    .font(.app(.caption))
+                    .font(.app(.small))
                 }
             }
             .accessibilityIdentifier("card-home.load")
         } else {
-            MetricCard(title: "Strain", route: .activity, tint: .pink, metric: .strain, date: summary.date) {
+            MetricCard(title: "Strain", route: .activity, metric: .strain, date: summary.date) {
                 EmptyMetric(text: "Strain comes from WHOOP; active energy from Apple Health.")
             }
             .cardLink("Connect data", hint: "Opens Integrations", id: "connect-home.load", action: { dashboard.open(.integrations) }) { ConnectData() }
@@ -322,8 +320,8 @@ struct HalfGauge: View {
                 p.addArc(center: c, radius: r * sx, startAngle: .degrees(180), endAngle: .degrees(180 + 180 * to), clockwise: false)
                 return p
             }
-            ctx.stroke(arc(1), with: .color(Palette.gaugeTrack), style: StrokeStyle(lineWidth: 6, lineCap: .round))
-            if t > 0 { ctx.stroke(arc(t), with: .color(Palette.gaugeFill), style: StrokeStyle(lineWidth: 6, lineCap: .round)) }
+            ctx.stroke(arc(1), with: .color(Palette.line), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            if t > 0 { ctx.stroke(arc(t), with: .color(Palette.accent), style: StrokeStyle(lineWidth: 6, lineCap: .round)) }
             for i in 0...20 {
                 var tick = Path()
                 tick.move(to: point(Double(i) / 20, radius: r - 12))
@@ -332,8 +330,8 @@ struct HalfGauge: View {
             }
             let e = point(t, radius: r)
             let dot = Path(ellipseIn: CGRect(x: e.x - 5, y: e.y - 5, width: 10, height: 10))
-            ctx.stroke(dot, with: .color(Palette.ringOnCard), lineWidth: 4)
-            ctx.fill(dot, with: .color(Palette.gaugeFill))
+            ctx.stroke(dot, with: .color(Palette.line), lineWidth: 4)
+            ctx.fill(dot, with: .color(Palette.accent))
         }
         .accessibilityHidden(true)
     }
@@ -358,11 +356,11 @@ struct ActivityCard: View {
                     Spacer(minLength: 0)
                     VStack(spacing: 6) {
                         SignalFootRow { Text("\(pct)% of goal") } trailing: { Text(Fmt.compact(goal)) }
-                            .font(.app(.caption))
+                            .font(.app(.small))
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Palette.goalTrack)
-                                Capsule().fill(Palette.good).frame(width: geo.size.width * min(1, l.value / goal))
+                                Capsule().fill(Palette.line)
+                                Capsule().fill(Palette.accent).frame(width: geo.size.width * min(1, l.value / goal))
                             }
                         }
                         .frame(height: 6)
@@ -428,7 +426,7 @@ struct MiniBars: View {
                 let x = CGFloat(i) * slot + slot / 2 - w / 2
                 let r = min(4, w / 2, h)
                 let bar = Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadii: RectangleCornerRadii(topLeading: r, topTrailing: r))
-                ctx.fill(bar, with: .color(i == n - 1 ? Palette.barNeutralAccent : Palette.barNeutral))
+                ctx.fill(bar, with: .color(i == n - 1 ? Palette.accent : Palette.accent))
             }
         }
         .accessibilityHidden(true)
@@ -441,10 +439,10 @@ enum HomeTimelineCard {
     /// Each kind of event's colour on the track and in the list (Home.tsx KIND_COLOR).
     static func color(_ kind: String) -> Color {
         switch kind {
-        case "sleep", "nap": Palette.series1
-        case "workout": Palette.series2
-        case "mindful": Palette.series3
-        default: Palette.ink3
+        case "sleep", "nap": Palette.accent
+        case "workout": Palette.data2
+        case "mindful": Palette.data3
+        default: Palette.muted
         }
     }
 
@@ -474,29 +472,29 @@ struct HomeInsightsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Recent insights").font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+            Text("Recent insights").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 14)
             if insights.isEmpty {
-                Text("Insights appear after a week or two of data.").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                Text("Insights appear after a week or two of data.").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             ForEach(insights) { insight in
-                let (symbol, tone) = Self.style(insight.icon)
+                let symbol = Self.symbol(insight.icon)
                 Button {
                     if let route = AppRoute(page: insight.page) { dashboard.open(route) }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: symbol)
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(tone.ink)
+                            .foregroundStyle(Palette.muted)
                             .frame(width: 36, height: 36)
-                            .background(tone.background, in: Circle())
+                            .background(Palette.hover, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(insight.text).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
-                            Text(Fmt.relativeDay(insight.date, today: today)).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                            Text(insight.text).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
+                            Text(Fmt.relativeDay(insight.date, today: today)).font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink3)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
                     }
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -509,16 +507,16 @@ struct HomeInsightsCard: View {
         .accessibilityIdentifier("card-home.insights")
     }
 
-    static func style(_ icon: String) -> (String, Tone) {
+    static func symbol(_ icon: String) -> String {
         switch icon {
-        case "trend-up": ("arrow.up.right", .green)
-        case "trend-down": ("arrow.down.right", .peach)
-        case "moon": ("moon.fill", .blue)
-        case "shield": ("checkmark.shield.fill", .green)
-        case "sun": ("sun.max.fill", .yellow)
-        case "steps": ("figure.walk", .neutral)
-        case "heart": ("heart.fill", .pink)
-        default: ("sparkles", .neutral)
+        case "trend-up": "arrow.up.right"
+        case "trend-down": "arrow.down.right"
+        case "moon": "moon"
+        case "shield": "checkmark.shield"
+        case "sun": "sun.max"
+        case "steps": "figure.walk"
+        case "heart": "heart"
+        default: "sparkles"
         }
     }
 }

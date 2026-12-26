@@ -137,8 +137,8 @@ private struct VitalsPage: View {
                     VitalsDayCard(series: hr, data: d).dimmed(dayLoading, reduceMotion)
                         .id(VitalsRows.day)
                     Text(VitalsWords.dayFootnote)
-                        .font(.app(.footnote))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                         .dimmed(dayLoading, reduceMotion)
@@ -192,8 +192,7 @@ private struct VitalsPage: View {
 
     private var heading: some View {
         Text(VitalsWords.trends)
-            .font(.app(size: 17, weight: .medium, relativeTo: .headline))
-            .tracking(-0.17)
+            .font(.app(.reading, weight: .medium))
             .foregroundStyle(Palette.ink)
             .accessibilityAddTraits(.isHeader)
     }
@@ -252,8 +251,8 @@ private struct VitalsPage: View {
 
     private func message(_ text: String) -> some View {
         Text(text)
-            .font(.app(.footnote))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 24)
@@ -354,7 +353,7 @@ private struct ManageSourcesPill: View {
                 Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
             }
         }
-        .buttonStyle(.quietPill)
+        .buttonStyle(.btn)
         .accessibilityHint("Opens Integrations")
         .accessibilityIdentifier("vitals-manage-sources")
     }

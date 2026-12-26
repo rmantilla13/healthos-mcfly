@@ -411,7 +411,7 @@ struct TimelineScrubber: View {
             readout
                 .accessibilityHidden(true) // the track speaks all of it, as its value
             track
-            if let note = notes { Text(note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true) }
+            if let note = notes { Text(note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -425,24 +425,24 @@ struct TimelineScrubber: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(live ? liveName : TimelineScrub.clock(moment.minute))
-                    .font(.app(.title2, weight: .semibold)).monospacedDigit()
+                    .font(.app(.reading, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .fixedSize()
                 // One line, so the track below never moves while the marker does.
                 HStack(spacing: 10) {
                     if moment.events.isEmpty {
-                        Text("Nothing logged").foregroundStyle(Palette.ink3)
+                        Text("Nothing logged").foregroundStyle(Palette.muted)
                     }
                     ForEach(moment.events) { e in
                         HStack(spacing: 5) {
                             Circle().fill(HomeTimelineCard.color(e.kind)).frame(width: 8, height: 8)
                             Text(TimelineScrub.doing(e)).foregroundStyle(Palette.ink)
-                            Text("\(Fmt.clock(e.start))–\(Fmt.clock(e.end))").font(.app(.caption)).monospacedDigit().foregroundStyle(Palette.ink3)
+                            Text("\(Fmt.clock(e.start))–\(Fmt.clock(e.end))").font(.app(.small)).monospacedDigit().foregroundStyle(Palette.muted)
                         }
                     }
                 }
-                .font(.app(.footnote, weight: .medium))
+                .font(.app(.small, weight: .medium))
                 .lineLimit(1)
             }
             if moment.hasFigures {
@@ -487,8 +487,8 @@ struct TimelineScrubber: View {
             let x = { (m: Int) in CGFloat(m) / CGFloat(TimelineScrub.dayMinutes) * w }
             let minute = moment.minute
             ZStack(alignment: .topLeading) {
-                Capsule().fill(Palette.surface2)
-                    .overlay(Capsule().strokeBorder(Palette.border))
+                Capsule().fill(Palette.hover)
+                    .overlay(Capsule().strokeBorder(Palette.line))
                     .frame(width: w, height: Self.trackHeight)
                     .offset(y: Self.trackTop)
                 ForEach(events) { e in
@@ -503,14 +503,14 @@ struct TimelineScrubber: View {
                         p.move(to: CGPoint(x: x(upper), y: Self.trackTop - 6))
                         p.addLine(to: CGPoint(x: x(upper), y: Self.trackTop + Self.trackHeight + 2))
                     }
-                    .stroke(Palette.ink3, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .stroke(Palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
                 Rectangle().fill(Palette.ink)
                     .frame(width: 1.5, height: Self.trackTop + Self.trackHeight - 16)
                     .offset(x: x(minute) - 0.75, y: 18)
                 // The pill slides from left-aligned at 00:00 to right-aligned at 24:00, so it never leaves the card.
                 Text(TimelineScrub.clock(minute))
-                    .font(.app(.caption2, weight: .semibold)).monospacedDigit()
+                    .font(.app(.small, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Palette.surface)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Palette.ink, in: Capsule())
@@ -556,7 +556,7 @@ struct TimelineScrubber: View {
         ZStack(alignment: .topLeading) {
             ForEach([0, 6, 12, 18, 24], id: \.self) { h in
                 Text(TimelineScrub.hourClock(h))
-                    .font(.app(.caption2)).monospacedDigit().foregroundStyle(Palette.ink3)
+                    .font(.app(.small)).monospacedDigit().foregroundStyle(Palette.muted)
                     .fixedSize()
                     .frame(width: w, alignment: h == 0 ? .leading : h == 24 ? .trailing : .center)
                     .offset(x: h == 0 || h == 24 ? 0 : w * (CGFloat(h) / 24 - 0.5))
@@ -652,13 +652,13 @@ private struct ScrubStatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(.app(.caption)).foregroundStyle(Palette.ink2).lineLimit(1).minimumScaleFactor(0.8)
+            Text(name).font(.app(.small)).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value ?? "—")
-                    .font(.app(.headline)).monospacedDigit()
-                    .foregroundStyle(value == nil ? Palette.ink3 : Palette.ink)
+                    .font(.app(.title)).monospacedDigit()
+                    .foregroundStyle(value == nil ? Palette.muted : Palette.ink)
                 if value != nil, !unit.isEmpty {
-                    Text(unit).font(.app(.caption2, weight: .medium)).foregroundStyle(Palette.ink3)
+                    Text(unit).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
                 }
             }
             .lineLimit(1)
@@ -666,14 +666,14 @@ private struct ScrubStatTile: View {
             .padding(.vertical, 1)
             ForEach(0..<2, id: \.self) { i in
                 Text(i < lines.count ? lines[i] : " ")
-                    .font(.app(.caption2)).monospacedDigit().foregroundStyle(Palette.ink3)
+                    .font(.app(.small)).monospacedDigit().foregroundStyle(Palette.muted)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line))
     }
 }
 

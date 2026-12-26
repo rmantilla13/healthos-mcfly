@@ -12,21 +12,20 @@ struct CommunityStep: View {
         let adult = OnboardingFlow.canJoinPeers(age)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 18) {
-                PeerBars().frame(width: 140, height: 96)
                 VStack(alignment: .leading, spacing: 12) {
                     Text(OnboardingWords.peersTitle)
-                        .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                        .font(.app(.text, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Text(OnboardingWords.peersText)
-                        .font(.app(size: 13, relativeTo: .footnote))
+                        .font(.app(.small))
                         .lineSpacing(4)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.top, 28)
             consent(age: age, adult: adult).padding(.top, 24)
-            WelcomeNote(OnboardingWords.peersNote)
+            Text(OnboardingWords.peersNote).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
         }
     }
@@ -37,17 +36,17 @@ struct CommunityStep: View {
         return Toggle(isOn: Binding(get: { adult && model.answers.peer }, set: { model.answers.peer = $0 })) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(OnboardingWords.consentTitle)
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
-                    .foregroundStyle(adult ? Palette.ink : Palette.ink3)
+                    .font(.app(.text, weight: .medium))
+                    .foregroundStyle(adult ? Palette.ink : Palette.muted)
                 Text(OnboardingWords.consentText)
-                    .font(.app(size: 12, relativeTo: .footnote))
+                    .font(.app(.small))
                     .lineSpacing(3)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if !adult {
                     Text(age == nil ? OnboardingWords.consentNeedsAge : OnboardingWords.consentAdults)
-                        .font(.app(size: 12, relativeTo: .footnote))
-                        .foregroundStyle(ColorToken.badgePeachInk.color)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("consentWhy")
                 }
@@ -57,8 +56,8 @@ struct CommunityStep: View {
         .disabled(!adult)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { GradientLayers(layers: WelcomeLook.consentBg).clipShape(shape) }
-        .overlay(shape.strokeBorder(WelcomeLook.consentBorder.color))
+        .background { shape.fill(Palette.hover) }
+        .overlay(shape.strokeBorder(Palette.line))
         .accessibilityIdentifier("peerConsent")
     }
 }
@@ -77,11 +76,11 @@ struct CheckboxStyle: ToggleStyle {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(configuration.isOn ? Palette.accent : Palette.surface)
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(configuration.isOn ? Palette.accent : Palette.ink3, lineWidth: 1)
+                        .strokeBorder(configuration.isOn ? Palette.accent : Palette.muted, lineWidth: 1)
                     if configuration.isOn {
                         Image(systemName: "checkmark")
-                            .font(.app(fixedSize: 11, weight: .bold))
-                            .foregroundStyle(Palette.accentInk)
+                            .font(.app(fixedSize: 11, weight: .semibold))
+                            .foregroundStyle(Palette.surface)
                     }
                 }
                 .frame(width: min(box, 30), height: min(box, 30))

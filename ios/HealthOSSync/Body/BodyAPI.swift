@@ -36,15 +36,6 @@ enum BodyMetric: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The card's wash (MeasurementCard.tsx TONE).
-    var tint: CardTint {
-        switch self {
-        case .weight: .slate
-        case .bodyFat: .peach
-        case .leanMass: .green
-        }
-    }
-
     /// The sheet's title (AddEntrySheet.tsx TITLE).
     var addTitle: String {
         switch self {

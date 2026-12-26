@@ -70,28 +70,28 @@ struct PortraitStudioContent: View {
             head
             if let keyNote = model.keyNote(byok: byok) {
                 Text(keyNote)
-                    .font(.app(size: 12.5, relativeTo: .footnote))
-                    .foregroundStyle(ColorToken.badgePeachInk.color)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.ink)
                     .lineSpacing(2)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(ColorToken.badgePeachBg.color, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+                    .background(Palette.watchSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("portraits.keyNote")
             }
-            if model.full { Text(PortraitWords.full).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3) }
+            if model.full { Text(PortraitWords.full).font(.app(.small)).foregroundStyle(Palette.muted) }
             if let note = model.note { BadNote(text: note) }
             if let error = model.loadError, model.list == nil { BadNote(text: PortraitWords.loadFailed(error), icon: false) }
             if model.list != nil, model.references.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "camera").font(.system(size: 18)).accessibilityHidden(true)
-                    Text(PortraitWords.empty).font(.app(size: 12.5, relativeTo: .footnote)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    Text(PortraitWords.empty).font(.app(.small)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Palette.muted)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+                .background(Palette.hover, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             }
             if !model.references.isEmpty {
                 VStack(spacing: 0) {
@@ -106,8 +106,8 @@ struct PortraitStudioContent: View {
             if !model.orphans.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(PortraitWords.orphans)
-                        .font(.app(size: 12.5, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(Palette.muted)
                         .accessibilityAddTraits(.isHeader)
                     TileGrid(model: model, portraits: model.orphans, use: use, delete: delete, asks: asks).padding(.top, 14)
                 }
@@ -123,23 +123,23 @@ struct PortraitStudioContent: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(PortraitWords.title)
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(PortraitWords.intro(canGenerate: model.canGenerate, ownKey: ownKey))
-                    .font(.app(size: 12.5, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(action: add) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Image(systemName: "plus").imageScale(.small).accessibilityHidden(true)
-                    PillText(model.busy == "add" ? PortraitWords.adding : PortraitWords.add)
+                    Text(model.busy == "add" ? PortraitWords.adding : PortraitWords.add)
                 }
             }
-            .buttonStyle(.quietPill(size: .compact))
+            .buttonStyle(.btn(small: true))
             .disabled(model.full || model.locked)
             .accessibilityIdentifier("portraits.add")
             .modifier(AddSourceDialog(asks: asks))
@@ -168,12 +168,12 @@ private struct ReferenceRow: View {
                 thumbnail
                 VStack(alignment: .leading, spacing: 4) {
                     Text(PortraitWords.reference)
-                        .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                        .font(.app(.text, weight: .medium))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(PortraitWords.referenceLine(ref, made: fromIt.count))
-                        .font(.app(size: 12.5, relativeTo: .footnote))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -182,13 +182,13 @@ private struct ReferenceRow: View {
             }
             let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
             actions {
-                Button { make(ref) } label: { PillText(model.isMaking(from: ref) ? PortraitWords.makingShort : PortraitWords.makeMine) }
-                    .buttonStyle(.quietPill(size: .compact))
+                Button { make(ref) } label: { Text(model.isMaking(from: ref) ? PortraitWords.makingShort : PortraitWords.makeMine) }
+                    .buttonStyle(.btn(small: true))
                     .disabled(!model.canMake)
                     .accessibilityHint(keyNote ?? (model.making ? PortraitWords.oneAtATime : ""))
                     .accessibilityIdentifier("portraits.make.\(ref.id)")
                 Button(PortraitWords.delete) { delete(ref) }
-                    .buttonStyle(QuietTextStyle())
+                    .buttonStyle(.btnPlain(small: true))
                     .disabled(model.locked)
                     .accessibilityLabel(PortraitWords.deleteReferenceLabel(ref))
                     .accessibilityIdentifier("portraits.delete.\(ref.id)")
@@ -204,13 +204,13 @@ private struct ReferenceRow: View {
 
     private var thumbnail: some View {
         ZStack {
-            Palette.surface2
+            Palette.hover
             if let image = model.thumbs[ref.id] {
                 Image(uiImage: image).resizable().scaledToFill()
             }
         }
         .frame(width: 54, height: 70)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .accessibilityElement()
         .accessibilityLabel(PortraitWords.referenceLabel(ref))
         .accessibilityAddTraits(.isImage)
@@ -273,20 +273,20 @@ private struct PortraitTile: View {
         }
         .background(Palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(chosen ? Palette.choiceBorder : Palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(chosen ? Palette.accent : Palette.line))
     }
 
     @ViewBuilder
     private func actions(chosen: Bool, using: Bool) -> some View {
         if p.status == "ready", !chosen {
-            Button { use(p) } label: { PillText(using ? PortraitWords.usingShort : PortraitWords.useThis, size: TilePillStyle.size) }
-                .buttonStyle(TilePillStyle())
+            Button { use(p) } label: { Text(using ? PortraitWords.usingShort : PortraitWords.useThis) }
+                .buttonStyle(.btnPrimary(small: true))
                 .disabled(model.locked)
                 .accessibilityIdentifier("portraits.use.\(p.id)")
                 .modifier(ReplaceDialog(asks: asks, model: model, p: p))
         }
         Button(PortraitWords.delete) { delete(p) }
-            .buttonStyle(QuietTextStyle(height: 30))
+            .buttonStyle(.btnPlain(small: true))
             .disabled(model.locked)
             .accessibilityLabel(PortraitWords.deletePortraitLabel(p))
             .accessibilityIdentifier("portraits.deletePortrait.\(p.id)")
@@ -301,8 +301,8 @@ private struct PortraitTile: View {
             .background {
                 ZStack {
                     switch TileArt.wash(p.status) {
-                    case .cream: GradientFill(.gradCream)
-                    case .failed: Palette.surface2
+                    case .cream: Palette.hover
+                    case .failed: Palette.hover
                     }
                     // .portrait-making: the sheen moves over the tile's own cream.
                     if p.status == "pending" { PortraitSheen() }
@@ -319,12 +319,12 @@ private struct PortraitTile: View {
                 } else if p.status != "pending" {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 20))
-                        .foregroundStyle(ColorToken.badgeBadInk.color)
+                        .foregroundStyle(Palette.error)
                         .accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .topLeading) {
-                if chosen { Badge(PortraitWords.inUse, tone: .sage).padding(8) }
+                if chosen { Chip(PortraitWords.inUse).padding(8) }
             }
             .clipped()
             // Its full 2:3 first; the words and buttons under it take what's left of the row's height.
@@ -334,8 +334,8 @@ private struct PortraitTile: View {
 
     private func state(_ text: String, bad: Bool = false) -> some View {
         Text(text)
-            .font(.app(size: 12, relativeTo: .caption))
-            .foregroundStyle(bad ? ColorToken.badgeBadInk.color : Palette.ink2)
+            .font(.app(.small))
+            .foregroundStyle(bad ? Palette.error : Palette.muted)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -459,9 +459,9 @@ private struct PortraitSheen: View {
     var body: some View {
         GeometryReader { geo in
             if reduceMotion {
-                Palette.surfaceHover
+                Palette.hover
             } else {
-                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: Palette.surfaceHover, location: 0.5), .init(color: .clear, location: 0.7)],
+                LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: Palette.hover, location: 0.5), .init(color: .clear, location: 0.7)],
                                startPoint: .leading, endPoint: .trailing)
                     .frame(width: geo.size.width * 2.5)
                     .offset(x: moved ? -geo.size.width * 2.5 : geo.size.width)
@@ -485,99 +485,8 @@ struct BadNote: View {
             if icon { Image(systemName: "exclamationmark.triangle").imageScale(.small).accessibilityHidden(true) }
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.app(size: 13, relativeTo: .footnote))
-        .foregroundStyle(Palette.critical)
+        .font(.app(.small))
+        .foregroundStyle(Palette.error)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A hairline above a row (border-top: 1px var(--border)).
-struct Hairline: View {
-    var body: some View { Palette.border.frame(height: 1).accessibilityHidden(true) }
-}
-
-/// The web's quiet button (.btn-quiet): ink-3 words on nothing, ink while pressed.
-struct QuietTextStyle: ButtonStyle {
-    var height: CGFloat = 34
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink3)
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .padding(.horizontal, 8)
-            .frame(minHeight: height)
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-/// A tile's primary button (.portrait-tile-actions .btn-primary): the forest pill, a little smaller, so it fits half
-/// a phone's width.
-private struct TilePillStyle: ButtonStyle {
-    /// .portrait-tile-actions .btn: 12.5 px.
-    static let size: CGFloat = 12.5
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(size: Self.size, weight: .medium, relativeTo: .footnote))
-            .foregroundStyle(Palette.accentInk)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 30)
-            .background { GradientFill(configuration.isPressed ? .accentGradHover : .accentGrad).clipShape(Capsule()) }
-            .tokenShadow(.pill, in: Capsule())
-            .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-/// A pill's words: one line, as the web's, when they fit; else a little smaller (not at the accessibility text sizes,
-/// where they stay as large as asked for); else wrapped onto more lines at the spaces between words, the pill growing
-/// to fit. Never cut off. `size` is the size the pill's style sets (a compact pill's footnote, a tile's 12.5), for the
-/// smaller step.
-struct PillText: View {
-    let text: String
-    var size: CGFloat
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// How much smaller the second try is.
-    static let smaller: CGFloat = 0.85
-
-    init(_ text: String, size: CGFloat = AppFont.size(.footnote)) {
-        self.text = text
-        self.size = size
-    }
-
-    var body: some View {
-        let large = typeSize.isAccessibilitySize
-        ViewThatFits(in: .horizontal) {
-            line(nil)
-            // A stack lays a pill out a fraction of a point narrower than it asked for (rounded to the screen's
-            // pixels): the same line again, measured a point narrower each side, so that never makes it shrink or wrap.
-            line(nil).padding(.horizontal, -1)
-            if !large {
-                line(size * Self.smaller)
-                line(size * Self.smaller).padding(.horizontal, -1)
-            }
-            Text(text)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, large ? 0 : 6)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.vertical, large ? 6 : 0)
-    }
-
-    /// The words on one line, in the pill's own font or at `smaller` points.
-    @ViewBuilder
-    private func line(_ smaller: CGFloat?) -> some View {
-        if let smaller {
-            Text(text).lineLimit(1).font(.app(size: smaller, weight: .medium, relativeTo: .footnote))
-        } else {
-            Text(text).lineLimit(1)
-        }
     }
 }

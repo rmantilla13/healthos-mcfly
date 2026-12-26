@@ -235,13 +235,13 @@ struct PhotoAsIsContent: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(PhotoWords.title)
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(PhotoWords.line)
-                    .font(.app(size: 12, relativeTo: .caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -259,7 +259,7 @@ struct PhotoAsIsContent: View {
             if let error = model.error { BadNote(text: error) }
             if hasPhoto, !model.busy, model.preview == nil {
                 Button(PhotoWords.remove) { Task { await model.remove() } }
-                    .buttonStyle(QuietTextStyle())
+                    .buttonStyle(.btnPlain(small: true))
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("photo.remove")
             }
@@ -271,19 +271,19 @@ struct PhotoAsIsContent: View {
     private var dropzone: some View {
         VStack(spacing: 10) {
             if model.busy {
-                Text(model.step ?? "Working…").font(.app(.footnote)).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
+                Text(model.step ?? "Working…").font(.app(.small)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             } else {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 20)).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                Image(systemName: "square.and.arrow.up").font(.system(size: 20)).foregroundStyle(Palette.muted).accessibilityHidden(true)
                 PhotosPicker(selection: $item, matching: .images, photoLibrary: .shared()) {
-                    PillText(hasPhoto ? PhotoWords.chooseAgain : PhotoWords.choose)
+                    Text(hasPhoto ? PhotoWords.chooseAgain : PhotoWords.choose)
                 }
-                .buttonStyle(.quietPill(size: .compact))
+                .buttonStyle(.btn(small: true))
                 .accessibilityIdentifier("photo.choose")
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: 150)
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.axis, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.mark, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
     }
 }
 
@@ -294,7 +294,7 @@ private struct CutoutFrame: View {
 
     var body: some View {
         ZStack {
-            Palette.surface2
+            Palette.hover
             if let image { Image(uiImage: image).resizable().scaledToFit() }
         }
         .frame(width: 120, height: 150)
@@ -325,11 +325,11 @@ struct PhotoPreviewRow: View {
                     .clipShape(Circle())
                     .padding(3)
                     .background(Circle().fill(Palette.surface))
-                    .overlay(Circle().strokeBorder(Palette.border))
+                    .overlay(Circle().strokeBorder(Palette.line))
                     .accessibilityLabel(PhotoWords.newAvatar)
                 Text(PhotoWords.previewLine)
-                    .font(.app(size: 12, relativeTo: .caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                 ViewThatFits(in: .horizontal) {
@@ -343,12 +343,12 @@ struct PhotoPreviewRow: View {
 
     @ViewBuilder
     private var buttons: some View {
-        Button(action: save) { PillText(saving ? PhotoWords.saving : PhotoWords.save) }
-            .buttonStyle(.accentPill(size: .compact))
+        Button(action: save) { Text(saving ? PhotoWords.saving : PhotoWords.save) }
+            .buttonStyle(.btnPrimary(small: true))
             .disabled(saving)
             .accessibilityIdentifier("photo.save")
         Button(PhotoWords.cancel, action: cancel)
-            .buttonStyle(QuietTextStyle())
+            .buttonStyle(.btnPlain(small: true))
             .disabled(saving)
     }
 }
@@ -378,8 +378,8 @@ struct PhotoPreview: View {
             .navigationTitle("New photo")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .font(.app(.body))
-        .tint(Palette.tint)
+        .font(.app(.text))
+        .tint(Palette.accent)
         .interactiveDismissDisabled(saving)
         .onAppear { if person == nil { person = dashboard.signedInPerson } }
     }

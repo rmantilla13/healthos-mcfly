@@ -24,7 +24,7 @@ struct MetricSheetView: View {
     }
 
     var body: some View {
-        SheetScaffold(eyebrow: request.section, title: request.key.info.label) {
+        SheetScaffold(title: request.key.info.label) {
             MetricSheetContent(
                 key: request.key, range: model.range, sheet: model.data, picked: model.ranges.picked, note: model.note,
                 loading: model.loading, error: model.error, openPage: openPage,
@@ -95,8 +95,8 @@ struct MetricSheetContent: View {
                     SheetBody(sheet: shown, note: note)
                 } else {
                     Text(error.map { SheetWords.couldNotLoad + $0 } ?? SheetWords.loading)
-                        .font(.app(size: 14, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.ink2)
+                        .font(.app(.text))
+                        .foregroundStyle(Palette.muted)
                         .padding(.vertical, 28)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -111,7 +111,7 @@ struct MetricSheetContent: View {
                         Text("Open \(openPage)")
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
                     }
-                    .font(.app(size: 14, weight: .semibold, relativeTo: .subheadline))
+                    .font(.app(.text, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
@@ -187,12 +187,12 @@ struct SheetRangeButtons: View {
                 let on = r == range
                 Button { pick(r) } label: {
                     Text(r.label)
-                        .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(on ? Palette.ink : Palette.muted)
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background { if on { Capsule().fill(Palette.surface).tokenShadow(.pill, in: Capsule()) } }
+                        .background { if on { Capsule().fill(Palette.surface) } }
                         // Each is wider than 44 points already; its tap target is 44 tall too, past the well it's drawn in.
                         .sheetTapTarget()
                 }
@@ -201,8 +201,8 @@ struct SheetRangeButtons: View {
             }
         }
         .padding(3)
-        .background(Palette.surface2, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.border))
+        .background(Palette.hover, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.line))
         .fixedSize()
     }
 }
@@ -218,17 +218,17 @@ private struct NeverMeasured: View {
     var body: some View {
         let leading = SheetMiddle.sideWidth(column: column) != nil
         VStack(alignment: leading ? .leading : .center, spacing: 6) {
-            Text(SheetWords.neverTitle).font(.app(size: 14, weight: .semibold, relativeTo: .subheadline))
-            Text(SheetWords.neverText).font(.app(size: 13, relativeTo: .footnote))
+            Text(SheetWords.neverTitle).font(.app(.text, weight: .semibold))
+            Text(SheetWords.neverText).font(.app(.small))
             if SheetWords.ownEntries.contains(key) {
-                Text(SheetWords.ownEntry).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(SheetWords.ownEntry).font(.app(.small)).foregroundStyle(Palette.muted)
             }
             ManageConnectionsButton(action: manageConnections)
                 .sheetOneSide()
                 .padding(.top, 16)
         }
         .multilineTextAlignment(leading ? .leading : .center)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Palette.muted)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: leading ? .leading : .center)
         .padding(.top, 34)
@@ -249,7 +249,7 @@ struct ManageConnectionsButton: View {
             Button(action: action) {
                 Text("\(Text(verbatim: SheetWords.manageConnections)) \(Image(systemName: "arrow.up.right"))")
             }
-            .buttonStyle(GrowingPillStyle())
+            .buttonStyle(.btn(small: true))
             .accessibilityLabel(SheetWords.manageConnections)
         } else {
             Button(action: action) {
@@ -258,32 +258,8 @@ struct ManageConnectionsButton: View {
                     Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
                 }
             }
-            .buttonStyle(.quietPill(size: .compact))
+            .buttonStyle(.btn(small: true))
         }
-    }
-}
-
-/// The quiet pill's look (QuietPillStyle) for words that need more than one line: ink on white with the pill's shadow,
-/// in a rounded box as wide as there's room for and as tall as its words.
-private struct GrowingPillStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        configuration.label
-            .font(PillSize.compact.font)
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink2)
-            .multilineTextAlignment(.center)
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, PillSize.compact.padding)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: SheetTapArea.least)
-            .background(Palette.surface, in: shape)
-            .tokenShadow(.pill, in: shape)
-            .contentShape(shape)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -322,19 +298,19 @@ private struct SheetBody: View {
         let format = SheetFormat(sheet)
         VStack(alignment: .leading, spacing: 14) {
             if let note {
-                Text(note).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink2)
+                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .onAppear { AccessibilityNotification.Announcement(note).post() }
             }
             let line = sheet.sourceLine
             if !line.isEmpty {
-                Text(line).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(line).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if sheet.nothingToShow {
                 Text(sheet.emptyMessage)
-                    .font(.app(size: 14, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 28)
             } else {
@@ -368,23 +344,22 @@ private struct Headline: View {
         let h = sheet.headline
         let big = format.big(h)
         VStack(alignment: .leading, spacing: 4) {
-            Text(h.label).font(.app(size: 12, weight: .medium, relativeTo: .caption)).foregroundStyle(Palette.ink2)
+            Text(h.label).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
             HStack(alignment: .firstTextBaseline, spacing: big.unit == "%" ? 0 : 4) {
                 Text(big.value)
-                    .font(.app(size: 40, weight: .medium, relativeTo: .largeTitle))
-                    .tracking(-1.2)
-                    .foregroundStyle(h.value == nil ? Palette.ink3 : Palette.ink)
+                    .font(.app(.reading, weight: .medium))
+                    .foregroundStyle(h.value == nil ? Palette.muted : Palette.ink)
                 if let unit = big.unit {
-                    Text(unit).font(.app(size: 15, relativeTo: .subheadline)).foregroundStyle(Palette.ink2)
+                    Text(unit).font(.app(.text)).foregroundStyle(Palette.muted)
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             if sheet.key == .glucose, let v = h.value {
-                Text("\(SheetFormat.number(Glucose.mmol(fromMgDl: v), 1)) mmol/L").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2)
+                Text("\(SheetFormat.number(Glucose.mmol(fromMgDl: v), 1)) mmol/L").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             if let note = h.note {
-                Text(note).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -399,10 +374,10 @@ private struct Headline: View {
 /// The sheet's soft white chip (--chip on .msheet-panel), solid with Reduce Transparency.
 private struct ChipFill: ShapeStyle {
     /// White in light mode, the raised surface in dark.
-    static let solid = Themed(ColorToken.surface.value.light, ColorToken.surfaceHover.value.dark).color
+    static let solid = Themed(ColorToken.surface.value.light, ColorToken.hover.value.dark).color
 
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.accessibilityReduceTransparency ? Self.solid : Palette.chip
+        environment.accessibilityReduceTransparency ? Self.solid : Palette.hover
     }
 }
 
@@ -413,14 +388,13 @@ private struct StatusPill: View {
     var body: some View {
         // One line, as the web's; at the largest text sizes it wraps rather than cut its words.
         Text(status.text)
-            .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
+            .font(.app(.small, weight: .medium))
             .foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
             .frame(minHeight: 34)
             .background(ChipFill(), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .tokenShadow(.pill, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .accessibilityLabel(status.text + SheetWords.latestReading)
     }
 }
@@ -437,15 +411,15 @@ private struct Tiles: View {
             ForEach(Array(sheet.tiles.enumerated()), id: \.offset) { _, tile in
                 let small = [tile.date.map { Fmt.day($0, sheet.range == .year ? "MMMdyyyy" : "MMMd") }, tile.note].compactMap { $0 }.joined(separator: " · ")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(tile.label).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2)
+                    Text(tile.label).font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(format.tile(tile))
-                        .font(.app(size: 15, weight: .semibold, relativeTo: .subheadline))
-                        .foregroundStyle(tile.value == nil ? Palette.ink3 : Palette.ink)
+                        .font(.app(.text, weight: .semibold))
+                        .foregroundStyle(tile.value == nil ? Palette.muted : Palette.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.75)
                     // A space keeps the tiles one height when one has no date.
-                    Text(small.isEmpty ? " " : small).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                    Text(small.isEmpty ? " " : small).font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -468,12 +442,12 @@ private struct SheetInsight: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "sparkles")
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Palette.muted)
                 .frame(width: 28, height: 28)
                 .background(Palette.surface, in: Circle())
                 .accessibilityHidden(true)
             Text(text)
-                .font(.app(size: 14, relativeTo: .subheadline))
+                .font(.app(.text))
                 .lineSpacing(3)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -483,7 +457,7 @@ private struct SheetInsight: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(ChipFill(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.cardEdge))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line))
         .accessibilityElement(children: .combine)
     }
 }
@@ -496,24 +470,23 @@ private struct AboutMetric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(SheetWords.understandYour + info.label)
+            Text(SheetWords.understandYour + info.label).font(.app(.small)).foregroundStyle(Palette.muted)
             Text(SheetWords.whatThisMeans)
-                .font(.app(size: 20, weight: .medium, relativeTo: .title3))
-                .tracking(-0.2)
+                .font(.app(.reading, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .padding(.vertical, 4)
                 .accessibilityAddTraits(.isHeader)
-            Text(info.about.what).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink2)
+            Text(info.about.what).font(.app(.text)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(info.about.caveat).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+            Text(info.about.caveat).font(.app(.small)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Button { readMore(info.about.sourceURL) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(info.about.sourceLabel).underline().multilineTextAlignment(.leading)
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).accessibilityHidden(true)
                 }
-                .font(.app(size: 12, relativeTo: .caption))
-                .foregroundStyle(Palette.accentText)
+                .font(.app(.small))
+                .foregroundStyle(Palette.accent)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -523,6 +496,6 @@ private struct AboutMetric: View {
         }
         .padding(.top, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 }

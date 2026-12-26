@@ -79,7 +79,7 @@ private struct ProfileIPhoneRow: View {
             ProfileBlock("Simulator", divider: divider) {
                 ProfileFine("Fake data for testing. Use a scratch server only, never your real dashboard.")
                 Button("Add sample Health data") { confirmSample = true }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .disabled(model.working)
                     .accessibilityIdentifier("addSampleData")
                     .confirmationDialog("Add fake Health data?", isPresented: $confirmSample, titleVisibility: .visible) {
@@ -95,7 +95,7 @@ private struct ProfileIPhoneRow: View {
             ProfileBlock("Upload all history again", divider: divider) {
                 ProfileFine("Use this after clearing Apple Health data on the server, or after deleting old entries in Health.")
                 Button("Upload all history again", role: .destructive) { confirmReupload = true }
-                    .buttonStyle(ProfilePillStyle(.danger))
+                    .buttonStyle(.btnDanger(small: true))
                     .disabled(model.syncing)
                     .accessibilityIdentifier("uploadAgain")
                     .confirmationDialog("Upload all history again?", isPresented: $confirmReupload, titleVisibility: .visible) {
@@ -129,7 +129,7 @@ struct ProfileBlock<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.app(.subheadline, weight: .medium))
+                .font(.app(.text, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             content
@@ -137,7 +137,7 @@ struct ProfileBlock<Content: View>: View {
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.border).frame(height: 1) }
+            if divider { Rectangle().fill(Palette.line).frame(height: 1) }
         }
     }
 }
@@ -157,18 +157,18 @@ private struct ProfileServerRow: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .onSubmit { Task { await dashboard.start() } }
-                .profileInput()
+                .inputBox()
                 .accessibilityLabel("Server address")
                 .accessibilityIdentifier("serverURL")
             Text(accountText)
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .accessibilityIdentifier("serverState")
             ProfileFine("The dashboard reads from your healthOS server, which merges Apple Health with WHOOP.")
             if dashboard.phase == .signIn {
                 // The sign-in screen is on Home.
                 Button("Sign in") { dashboard.open(.home) }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .accessibilityIdentifier("profileSignIn")
             }
         }
@@ -207,7 +207,7 @@ private struct ProfileSyncRow: View {
             }
             HStack(spacing: 10) {
                 Button("Sync now") { Task { await model.syncAll(force: true) } }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .disabled(model.syncingSources || !model.serverValid)
                     .accessibilityIdentifier("syncNow")
                 if model.syncingSources { ProgressView() }
@@ -224,12 +224,12 @@ private struct ProfileSyncRow: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                    .profileInput()
+                    .inputBox()
                     .accessibilityLabel("Ingest token")
                     .accessibilityIdentifier("token")
             }
             Button("Test connection") { Task { await model.testConnection() } }
-                .buttonStyle(ProfilePillStyle())
+                .buttonStyle(.btn(small: true))
                 .disabled(!model.serverValid || model.token.isEmpty || model.working)
                 .accessibilityIdentifier("testConnection")
             ProfileFine("One tap syncs both: this iPhone's Apple Health data goes to your account, and the server refreshes WHOOP. It also runs when you open the app. Get your ingest token on the dashboard under Integrations → iPhone app.")
@@ -269,7 +269,7 @@ private struct ProfileHealthRow: View {
         ProfileBlock("Health data", divider: divider) {
             if !model.healthRequested {
                 Button("Allow Health access") { Task { await model.requestHealthAccess() } }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .accessibilityIdentifier("allowHealth")
             }
             ProfileSwitch("Sync in the background", text: "Background sync runs when Health gets new data, as often as iOS allows (hourly for steps). Health data can't be read while the phone is locked.",
@@ -277,7 +277,7 @@ private struct ProfileHealthRow: View {
                 .accessibilityIdentifier("backgroundSync")
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text("First upload covers")
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
                 Menu {
@@ -289,8 +289,8 @@ private struct ProfileHealthRow: View {
                         Text(model.history.label)
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
-                    .font(.app(size: 14, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.accentText)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.accent)
                 }
                 .accessibilityLabel("First upload covers")
                 .accessibilityValue(model.history.label)
@@ -324,7 +324,7 @@ private struct ProfileDigestRow: View {
                 Button("Open notification settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 }
-                .buttonStyle(ProfilePillStyle())
+                .buttonStyle(.btn(small: true))
             }
         }
         .task {
@@ -378,8 +378,8 @@ private struct ProfileIconLine: View {
             Image(systemName: systemImage).imageScale(.small).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.app(.footnote))
-        .foregroundStyle(bad ? Palette.critical : Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(bad ? Palette.error : Palette.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

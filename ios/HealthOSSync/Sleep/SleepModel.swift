@@ -368,10 +368,7 @@ struct SleepInsightRow: Identifiable, Equatable {
         return Array((own + fromHome + fromPatterns).prefix(4))
     }
 
-    /// The icon and its tone (Home.tsx INSIGHT_TONE, with the patterns' spark in blue).
-    static func style(_ icon: String) -> (String, Tone) {
-        icon == "spark" ? ("sparkles", .blue) : HomeInsightsCard.style(icon)
-    }
+    static func symbol(_ icon: String) -> String { icon == "spark" ? "sparkles" : HomeInsightsCard.symbol(icon) }
 }
 
 /// The Stages tab's nights (Sleep.tsx StagesTab): each night's hours by stage, week averages past 90 days (each week's

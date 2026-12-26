@@ -132,15 +132,6 @@ enum JournalText {
         return out
     }
 
-    /// Softer colours for the harder days, the app's sage for the good ones; the word always says which (MOOD_BADGE).
-    static func tone(_ mood: Mood) -> Badge.Tone {
-        switch mood {
-        case .rough, .low: .peach
-        case .okay: .muted
-        case .good, .great: .sage
-        }
-    }
-
     private static let utc: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

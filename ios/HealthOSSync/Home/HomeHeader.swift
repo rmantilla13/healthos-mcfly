@@ -73,15 +73,14 @@ struct HomeHeader: View {
 
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Hello,").font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink2).padding(.bottom, 2)
+            Text("Hello,").font(.app(.text)).foregroundStyle(Palette.muted).padding(.bottom, 2)
             Text("\(Self.name(settings: dashboard.status?.settings?.name, summary: summary.name)).")
-                .font(.app(size: 34, weight: .medium, relativeTo: .largeTitle))
-                .tracking(-0.68)
+                .font(.app(.reading, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(Self.subtitle(date: summary.date, today: summary.today))
-                .font(.app(.footnote)).foregroundStyle(Palette.ink2).padding(.top, 6)
+                .font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 6)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -124,7 +123,7 @@ struct HomeHeader: View {
 
     private var demoPill: some View {
         Button("Demo data · Connect yours") { dashboard.open(.integrations) }
-            .buttonStyle(HomePillStyle())
+            .buttonStyle(.btn(small: true))
             .accessibilityHint("Opens Integrations")
             .accessibilityIdentifier("demoPill")
     }
@@ -132,7 +131,7 @@ struct HomeHeader: View {
     private var dayPicker: some View {
         let isToday = summary.date >= summary.today
         return HStack(spacing: 6) {
-            Text(Fmt.day(summary.date, "EEEMMMd")).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(Fmt.day(summary.date, "EEEMMMd")).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 2) {
                 DayButton(symbol: "chevron.left", label: "Previous day") {
                     Task { await dashboard.show(date: Day.add(summary.date, -1)) }
@@ -164,7 +163,7 @@ struct HomeHeader: View {
         if editable {
             // Its words go on a narrow phone (the web hides them at 420px and below); VoiceOver still says them.
             Button { editing = true } label: { EditWidgetsLabel(words: width + 32 > 420, oneLine: oneLine) }
-            .buttonStyle(HomePillStyle())
+            .buttonStyle(.btn(small: true))
             .accessibilityLabel("Edit widgets")
             .accessibilityHint("Choose what Home shows")
             .accessibilityIdentifier("editWidgets")
@@ -215,30 +214,6 @@ struct HomeHeaderRow: Layout {
     }
 }
 
-/// The top bar's pills (.pill): ink-2 words on a white pill with a soft shadow, 34pt tall at least, as QuietPillStyle
-/// draws them, except that at the largest text sizes its words wrap rather than being cut off.
-struct HomePillStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(.footnote, weight: .medium))
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink2)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 15)
-            .padding(.vertical, 7)
-            .frame(minHeight: 34)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .tokenShadow(.pill, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
 /// The day's previous and next: a small round button (.day-btn, 24pt) with a full-size place to tap.
 private struct DayButton: View {
     let symbol: String
@@ -249,7 +224,7 @@ private struct DayButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Palette.muted)
                 .frame(width: 24, height: 24)
                 .frame(width: 34, height: 44)
                 .contentShape(Rectangle())
@@ -281,7 +256,7 @@ struct RefreshPill: View {
                 Text("Refresh")
             }
         }
-        .buttonStyle(HomePillStyle())
+        .buttonStyle(.btn(small: true))
         .disabled(running)
         .accessibilityLabel(running ? "Refreshing" : "Refresh")
         .accessibilityHint("Syncs Apple Health and WHOOP")
@@ -320,9 +295,9 @@ enum SyncFreshness: Equatable {
 
     var color: Color {
         switch self {
-        case .syncing: Palette.warning
-        case .synced: Palette.good
-        case .stale: Palette.critical
+        case .syncing: Palette.watch
+        case .synced: Palette.accent
+        case .stale: Palette.error
         }
     }
 
@@ -386,8 +361,8 @@ struct SyncFreshnessLine: View {
                 .accessibilityHidden(true)
             Text(freshness.words(now: now))
         }
-        .font(.app(.caption))
-        .foregroundStyle(Palette.ink3)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { startPulse() }
         .onChange(of: freshness == .syncing) { startPulse() }
@@ -400,22 +375,6 @@ struct SyncFreshnessLine: View {
         guard freshness == .syncing, !reduceMotion else { return pulse = false }
         pulse = false
         withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulse = true }
-    }
-}
-
-/// The web's quiet button (.btn-quiet): its words only, in ink-3, with a full-size place to tap. Home's own, by name:
-/// Nutrition (slice G) has a quiet text style of its own.
-struct HomeQuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(.footnote, weight: .medium))
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink3)
-            // Its words wrap rather than being cut off, at the largest text sizes.
-            .multilineTextAlignment(.trailing)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
     }
 }
 
@@ -439,7 +398,7 @@ struct HomeBanner<Trailing: View>: View {
         let words = HStack(alignment: .center, spacing: 8) {
             Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(iconColor).accessibilityHidden(true)
             text
-                .font(.app(size: 14, weight: weight, relativeTo: .subheadline))
+                .font(.app(.text, weight: weight))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -462,7 +421,7 @@ struct HomeBanner<Trailing: View>: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
     }
 }
 
@@ -483,7 +442,7 @@ struct NoSourcesBanner: View {
     var body: some View {
         Button { dashboard.open(.integrations) } label: {
             HomeBanner(icon: "powerplug", text: Text(Self.text)) {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink3)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
             }
             .contentShape(Rectangle())
         }
@@ -509,7 +468,7 @@ struct FamilyNotice: View {
 
     private var gotIt: some View {
         Button("Got it") { Task { await dashboard.dismissFamilyNotice() } }
-            .buttonStyle(HomeQuietButtonStyle())
+            .buttonStyle(.btnPlain(small: true))
             // Beside the words, it keeps its own width; they wrap.
             .layoutPriority(1)
             .accessibilityHint("Hides this note")
@@ -526,8 +485,8 @@ struct HomeFooter: View {
 
     var body: some View {
         Text(Self.text)
-            .font(.app(size: 11, relativeTo: .caption2))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
             .padding(.top, 28)
@@ -554,18 +513,18 @@ struct HomeTagline: View {
                     link
                 }
             }
-            .font(.app(.caption))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .padding(.top, 4)
             .padding(.horizontal, 4)
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 Text("A clearer picture.\nA healthier you.")
-                    .font(.app(.footnote))
+                    .font(.app(.small))
                     .lineSpacing(5)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                link.font(.app(.caption)).foregroundStyle(Palette.ink2)
+                link.font(.app(.small)).foregroundStyle(Palette.muted)
             }
             .padding(.top, 8)
             .padding(.horizontal, 4)

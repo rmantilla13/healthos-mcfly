@@ -30,11 +30,11 @@ struct BodyChange: View {
                     .accessibilityHidden(true)
                 Text("\(n)%")
             }
-            .font(.app(.caption, weight: .medium))
+            .font(.app(.small, weight: .medium))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(good ? Palette.chipGreen : Palette.chip, in: Capsule())
+            .background(good ? Palette.hover : Palette.hover, in: Capsule())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(up ? "Up" : "Down") \(n)%, \(spoken)")
         }
@@ -49,7 +49,7 @@ struct BodyTrendCard: View {
     let format: (Double) -> String
     var tick: ((Double) -> String)?
     var note: String?
-    var color: Color = Palette.series1
+    var color: Color = Palette.accent
     var zero = false
     @State private var selected: Date?
 
@@ -64,12 +64,11 @@ struct BodyTrendCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
             Text(points.last.map { format($0.value) } ?? String.emptyValue)
-                .font(.app(size: 28, weight: .medium, relativeTo: .title))
-                .tracking(-0.5)
+                .font(.app(.reading, weight: .medium))
                 .foregroundStyle(Palette.ink)
-            Text(Self.note(points, format: format, unitNote: note)).font(.app(.caption)).foregroundStyle(Palette.ink2)
+            Text(Self.note(points, format: format, unitNote: note)).font(.app(.small)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if !points.isEmpty { chart.duoChartHeight(150).padding(.top, 6) }
         }
@@ -96,7 +95,7 @@ struct BodyTrendCard: View {
             }
             if let picked {
                 RuleMark(x: .value("Day", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
+                    .foregroundStyle(Palette.muted.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         BodyTooltip(value: format(picked.value), caption: Fmt.day(picked.date))
                     }
@@ -107,8 +106,8 @@ struct BodyTrendCard: View {
         .chartScrub($selected)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                AxisGridLine().foregroundStyle(Palette.grid)
-                AxisValueLabel { if let n = v.as(Double.self) { Text(tick?(n) ?? Fmt.number(n, abs(hi - lo) < 4 ? 1 : 0)) } }.font(.axis).foregroundStyle(Palette.ink3)
+                AxisGridLine().foregroundStyle(Palette.line)
+                AxisValueLabel { if let n = v.as(Double.self) { Text(tick?(n) ?? Fmt.number(n, abs(hi - lo) < 4 ? 1 : 0)) } }.font(.axis).foregroundStyle(Palette.muted)
             }
         }
         .chartXAxis { BodyAxis.dates() }
@@ -124,11 +123,11 @@ struct BodyTooltip: View {
 
     var body: some View {
         VStack(spacing: 1) {
-            Text(value).font(.app(.caption, weight: .semibold))
-            Text(caption).font(.app(.caption2))
+            Text(value).font(.app(.small, weight: .semibold))
+            Text(caption).font(.app(.small))
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
         .foregroundStyle(Palette.ink)
     }
 }
@@ -136,7 +135,7 @@ struct BodyTooltip: View {
 enum BodyAxis {
     static func dates() -> some AxisContent {
         AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -158,10 +157,10 @@ struct BodyStepsCard: View {
     var body: some View {
         let bars = points.weekly(days: days)
         VStack(alignment: .leading, spacing: 6) {
-            Text(days > 90 ? "Steps, weekly daily average" : "Steps").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+            Text(days > 90 ? "Steps, weekly daily average" : "Steps").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
             Text(points.average.map { "\(Fmt.number($0)) / day" } ?? String.emptyValue)
-                .font(.app(size: 28, weight: .medium, relativeTo: .title)).tracking(-0.5).foregroundStyle(Palette.ink)
-            Text("goal \(Fmt.number(goal))").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                .font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
+            Text("goal \(Fmt.number(goal))").font(.app(.small)).foregroundStyle(Palette.muted)
             if !bars.isEmpty {
                 let picked = selected.flatMap { s in bars.min { abs(Fmt.chartDate($0.date).timeIntervalSince(s)) < abs(Fmt.chartDate($1.date).timeIntervalSince(s)) } }
                 let lit = picked?.date ?? bars.last?.date
@@ -169,21 +168,21 @@ struct BodyStepsCard: View {
                 Chart {
                     ForEach(bars) { p in
                         BarMark(x: .value("Day", Fmt.chartDate(p.date), unit: days > 90 ? .weekOfYear : .day), y: .value("Steps", p.value))
-                            .foregroundStyle(p.date == lit ? Palette.barAccent : Palette.bar)
+                            .foregroundStyle(p.date == lit ? Palette.accent : Palette.accent)
                     }
                     if let median {
                         RuleMark(y: .value("Median", median))
-                            .foregroundStyle(Palette.ink2.opacity(0.7))
+                            .foregroundStyle(Palette.muted.opacity(0.7))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             .annotation(position: .top, alignment: .leading) {
-                                Text("Median \(Fmt.number(median)) steps").font(.app(.caption2)).foregroundStyle(Palette.ink2)
+                                Text("Median \(Fmt.number(median)) steps").font(.app(.small)).foregroundStyle(Palette.muted)
                             }
                     }
                     RuleMark(y: .value("Goal", goal))
-                        .foregroundStyle(Palette.ink3.opacity(0.6))
+                        .foregroundStyle(Palette.muted.opacity(0.6))
                         .lineStyle(StrokeStyle(lineWidth: 1))
                         .annotation(position: .top, alignment: .trailing) {
-                            Text("Goal \(Fmt.compact(goal))").font(.app(.caption2)).foregroundStyle(Palette.ink2)
+                            Text("Goal \(Fmt.compact(goal))").font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                     if let picked {
                         RuleMark(x: .value("Day", Fmt.chartDate(picked.date), unit: days > 90 ? .weekOfYear : .day))
@@ -196,8 +195,8 @@ struct BodyStepsCard: View {
                 .chartScrub($selected)
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                        AxisGridLine().foregroundStyle(Palette.grid)
-                        AxisValueLabel { if let n = v.as(Double.self) { Text(Fmt.compact(n)) } }.font(.axis).foregroundStyle(Palette.ink3)
+                        AxisGridLine().foregroundStyle(Palette.line)
+                        AxisValueLabel { if let n = v.as(Double.self) { Text(Fmt.compact(n)) } }.font(.axis).foregroundStyle(Palette.muted)
                     }
                 }
                 .chartXAxis { BodyAxis.dates() }
@@ -237,17 +236,17 @@ struct BodyHourCurve: View {
             ForEach(usual) { p in
                 let h = p.h, v = p.v
                 LineMark(x: .value("Hour", Double(h) + 0.5), y: .value("Typical", v), series: .value("Line", "typical"))
-                    .foregroundStyle(Palette.ink2.opacity(0.75))
+                    .foregroundStyle(Palette.muted.opacity(0.75))
                     .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 4]))
                     .interpolationMethod(.monotone)
             }
             ForEach(pts) { p in
                 let h = p.h, v = p.v
                 AreaMark(x: .value("Hour", Double(h) + 0.5), yStart: .value("Base", lo), yEnd: .value("Heart", v), series: .value("Line", "area"))
-                    .foregroundStyle(LinearGradient(colors: [(h <= mh ? Palette.good : Palette.series2).opacity(0.26), .clear], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [(h <= mh ? Palette.accent : Palette.data2).opacity(0.26), .clear], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("Hour", Double(h) + 0.5), y: .value("Heart", v), series: .value("Line", "day"))
-                    .foregroundStyle(h <= mh ? Palette.good : Palette.series2)
+                    .foregroundStyle(h <= mh ? Palette.accent : Palette.data2)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
                     .interpolationMethod(.monotone)
             }
@@ -256,11 +255,11 @@ struct BodyHourCurve: View {
                     .foregroundStyle(Palette.ink)
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text(format(mv)).font(.app(.caption2, weight: .semibold)).foregroundStyle(Palette.surface)
+                        Text(format(mv)).font(.app(.small, weight: .semibold)).foregroundStyle(Palette.surface)
                             .padding(.horizontal, 10).padding(.vertical, 3)
                             .background(Palette.ink, in: Capsule())
                     }
-                PointMark(x: .value("Hour", Double(mh) + 0.5), y: .value("Heart", mv)).foregroundStyle(Palette.good).symbolSize(50)
+                PointMark(x: .value("Hour", Double(mh) + 0.5), y: .value("Heart", mv)).foregroundStyle(Palette.accent).symbolSize(50)
             }
         }
         .chartXScale(domain: 0...24)
@@ -268,7 +267,7 @@ struct BodyHourCurve: View {
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: [0.0, 6, 12, 18, 24]) { v in
-                AxisValueLabel { Text(String(format: "%02d:00", Int(v.as(Double.self) ?? 0))) }.font(.axis).foregroundStyle(Palette.ink3)
+                AxisValueLabel { Text(String(format: "%02d:00", Int(v.as(Double.self) ?? 0))) }.font(.axis).foregroundStyle(Palette.muted)
             }
         }
         .accessibilityLabel(label)
@@ -322,7 +321,7 @@ struct BodyHourBars: View {
                 let slot = geo.size.width / CGFloat(max(1, shown.count))
                 ForEach(Array(shown.indices), id: \.self) { i in
                     if (from + i) % 3 == 0 {
-                        Text("\(from + i):00").font(.axis).foregroundStyle(Palette.ink3).fixedSize()
+                        Text("\(from + i):00").font(.axis).foregroundStyle(Palette.muted).fixedSize()
                             .position(x: CGFloat(i) * slot + slot / 2, y: 7)
                     }
                 }

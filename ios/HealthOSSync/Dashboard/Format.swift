@@ -8,6 +8,8 @@ enum Fmt {
         let f = numberFormatters[digits] ?? {
             let f = NumberFormatter()
             f.numberStyle = .decimal
+            // As the web rounds: 52.5 is 53, not the nearest even number.
+            f.roundingMode = .halfUp
             f.minimumFractionDigits = digits
             f.maximumFractionDigits = digits
             numberFormatters[digits] = f

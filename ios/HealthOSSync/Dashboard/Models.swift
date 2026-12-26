@@ -7,6 +7,9 @@ import Foundation
 struct Point: Codable, Hashable, Identifiable {
     let date: String
     let value: Double
+    /// The person's usual range around that day, when it was asked for (usual=1) and there are readings enough to say.
+    var low: Double? = nil
+    var high: Double? = nil
     var id: String { date }
 }
 

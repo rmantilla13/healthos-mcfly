@@ -90,7 +90,7 @@ struct FoodLogTab<Header: View>: View {
 
     @ViewBuilder private var status: some View {
         if let error {
-            Text("Couldn't load your food log: \(error)").font(.app(.footnote)).foregroundStyle(Palette.ink2).card()
+            Text("Couldn't load your food log: \(error)").font(.app(.small)).foregroundStyle(Palette.muted).card()
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: 200)
         }
@@ -328,7 +328,7 @@ private struct FoodLogDayCard: View {
                 stepButton("chevron.left", "Day before", enabled: day > log.start) { step(-1) }
                 Spacer(minLength: 0)
                 VStack(spacing: 2) {
-                    Text(Fmt.relativeDay(day, today: log.today)).font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(Fmt.relativeDay(day, today: log.today)).font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(Fmt.day(day, "EEEEMMMMd")).mutedSmall()
                 }
@@ -337,7 +337,7 @@ private struct FoodLogDayCard: View {
                 stepButton("chevron.right", "Day after", enabled: day < log.today) { step(1) }
             }
             if entries.isEmpty {
-                Text("Nothing logged in healthOS on this day.").font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                Text("Nothing logged in healthOS on this day.").font(.app(.text)).foregroundStyle(Palette.muted)
                     .padding(.vertical, 8)
             } else {
                 FoodEntryList(entries: entries, mode: log.mode, units: units)
@@ -346,11 +346,11 @@ private struct FoodLogDayCard: View {
             if !entries.isEmpty, log.mode != .none, !sum.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Logged here").mutedSmall()
-                    Text(sum).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    Text(sum).font(.app(.text)).foregroundStyle(Palette.ink)
                 }
                 .padding(.top, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+                .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
                 .accessibilityElement(children: .combine)
             }
             if let counted, !entries.isEmpty, counted != "healthOS" {
@@ -371,7 +371,7 @@ private struct FoodLogDayCard: View {
             Image(systemName: symbol)
                 .font(.footnote.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Palette.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -394,7 +394,7 @@ struct FoodEntryList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                 FoodEntryRow(entry: e, mode: mode, units: units)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) } }
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.line).frame(height: 1) } }
             }
         }
     }
@@ -445,7 +445,7 @@ struct FoodEntryRow: View {
                     actions
                 }
             }
-            if let error { NoteBad(error, size: 12) }
+            if let error { Problem(error) }
             if let draft { FoodEntryEditor(entry: entry, mode: mode, units: units, draft: draft) { setDraft(nil) } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -465,10 +465,10 @@ struct FoodEntryRow: View {
         let line = FoodText.amounts(entry.values, units: units)
         let detail = FoodText.detail(entry)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(entry.name).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+            Text(entry.name).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if !detail.isEmpty { Text(detail).mutedSmall() }
-            if !line.isEmpty { Text(line).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true) }
+            if !line.isEmpty { Text(line).font(.app(.small)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -476,10 +476,10 @@ struct FoodEntryRow: View {
     private var actions: some View {
         HStack(spacing: 2) {
             Button(editing ? "Close" : "Edit") { setDraft(editing ? nil : FoodEntryDraft(entry: entry, mode: mode, units: units)) }
-                .buttonStyle(.quietText(size: 12))
+                .buttonStyle(.btnPlain(small: true))
                 .accessibilityLabel(editing ? "Close" : "Edit \(entry.name)")
             Button(confirming ? "Delete it?" : "Delete", action: remove)
-                .buttonStyle(.quietText(size: 12))
+                .buttonStyle(.btnPlain(small: true))
                 .accessibilityLabel(confirming ? "Delete \(entry.name)? Press again to delete" : "Delete \(entry.name)")
         }
     }
@@ -586,37 +586,37 @@ struct FoodEntryEditor: View {
         let fields = FoodField.typed(mode)
         VStack(alignment: .leading, spacing: 10) {
             FoodLabeled("Name") {
-                TextField("Name", text: $draft.name).foodInput().onChange(of: name) { _, v in if v.count > 100 { name = String(v.prefix(100)) } }
+                TextField("Name", text: $draft.name).inputBox().onChange(of: name) { _, v in if v.count > 100 { name = String(v.prefix(100)) } }
                     .accessibilityLabel("Name").accessibilityIdentifier("editName")
                     .keepsFoodFocus("edit-\(entry.id)-name")
             }
             FoodFields {
                 FoodLabeled("Time") { FoodTimePicker(label: "Time", time: $draft.time) }
                 FoodLabeled("How many \(entry.portion.isEmpty ? "" : "(\(entry.portion))")") {
-                    TextField("1", text: $draft.quantity).keyboardType(.decimalPad).foodInput()
+                    TextField("1", text: $draft.quantity).keyboardType(.decimalPad).inputBox()
                         .accessibilityLabel("How many").accessibilityIdentifier("editQuantity")
                         .keepsFoodFocus("edit-\(entry.id)-quantity")
                 }
                 ForEach(fields) { f in
                     FoodLabeled("\(f.label) (\(f.unit(units)))") {
-                        TextField("–", text: Binding(get: { typed[f.key] ?? "" }, set: { typed[f.key] = $0 })).keyboardType(.decimalPad).foodInput()
+                        TextField("–", text: Binding(get: { typed[f.key] ?? "" }, set: { typed[f.key] = $0 })).keyboardType(.decimalPad).inputBox()
                             .accessibilityLabel("\(f.label) in \(f.unit(units))")
                             .keepsFoodFocus("edit-\(entry.id)-\(f.key)")
                     }
                 }
             }
             if !fields.isEmpty { Text("Amounts are for the whole entry. Changing only how many scales them all.").mutedSmall() }
-            if let error { NoteBad(error, size: 12) }
+            if let error { Problem(error) }
             HStack(spacing: 8) {
                 Button(busy ? "Saving…" : "Save") { save(fields) }
-                    .buttonStyle(.accentPill(size: .compact))
+                    .buttonStyle(.btnPrimary(small: true))
                     .disabled(busy)
                     .accessibilityIdentifier("saveEntry")
-                Button("Cancel", action: onDone).buttonStyle(.quietText)
+                Button("Cancel", action: onDone).buttonStyle(.btnPlain(small: true))
             }
         }
         .padding(12)
-        .background(Palette.surface2.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Palette.hover.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func save(_ fields: [FoodField]) {
@@ -685,7 +685,7 @@ private struct FoodAddCard: View {
         VStack(alignment: .leading, spacing: 12) {
             NutritionFlow(spacing: 12, rowSpacing: 8) {
                 Text("Add food or drink")
-                    .font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink)
+                    .font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if log.drafts.isEmpty {
@@ -754,14 +754,14 @@ struct FoodWaterButtons: View {
             NutritionFlow(spacing: 8, rowSpacing: 8) {
                 ForEach(FoodWater.choices(units)) { w in
                     Button("+ \(w.label)") { add(w) }
-                        .buttonStyle(.chip)
+                        .buttonStyle(.btn(small: true))
                         .disabled(busy)
                         .accessibilityLabel("Add \(w.label)")
                         .accessibilityIdentifier("water-\(Int(w.ml.rounded()))")
                 }
             }
-            if let done { Text(done).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
-            if let error { NoteBad(error, size: 12) }
+            if let done { Text(done).font(.app(.small)).foregroundStyle(Palette.ink) }
+            if let error { Problem(error) }
         }
         .task(id: done) {
             guard done != nil else { return }
@@ -819,13 +819,13 @@ struct FoodSearchPanel: View {
                 .submitLabel(.search)
                 .onSubmit(search)
                 .autocorrectionDisabled()
-                .foodInput()
+                .inputBox()
                 .onChange(of: query) { _, v in if v.count > 100 { query = String(v.prefix(100)) } }
                 .accessibilityLabel("Search foods, or type a barcode")
                 .accessibilityIdentifier("foodQuery")
                 .keepsFoodFocus("search")
-            let button = Button(action: search) { PillLabel(busy ? "Searching…" : "Search") }
-                .buttonStyle(.accentPill(size: .compact))
+            let button = Button(action: search) { Text(busy ? "Searching…" : "Search") }
+                .buttonStyle(.btnPrimary(small: true))
                 .disabled(busy || query.trimmingCharacters(in: .whitespaces).count < 2)
                 .accessibilityIdentifier("foodSearch")
             if typeSize.isAccessibilitySize {
@@ -835,7 +835,7 @@ struct FoodSearchPanel: View {
             }
             if canScan {
                 Button(scanning ? "Stop scanning" : "Scan a barcode") { scanning.toggle() }
-                    .buttonStyle(.quietPill(size: .compact))
+                    .buttonStyle(.btn(small: true))
                 if scanning {
                     FoodBarcodeReader { code in
                         guard code != lastScanned, !busy else { return }
@@ -844,14 +844,14 @@ struct FoodSearchPanel: View {
                     }
                 }
             }
-            if let error { NoteBad(error, size: 12) }
-            if let added { Text("Added \(added).").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
+            if let error { Problem(error) }
+            if let added { Text("Added \(added).").font(.app(.small)).foregroundStyle(Palette.ink) }
             if let found {
                 ForEach(found.notes, id: \.self) { Text($0).mutedSmall() }
                 if found.results.isEmpty {
                     Text(barcode ? "That barcode isn’t in \(usda ? "USDA FoodData Central or " : "")Open Food Facts. Quick add from the label instead."
                                  : "Nothing found. Try fewer or other words.")
-                        .font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                        .font(.app(.text)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     FoodResultsList(results: found.results, open: Bindable(s).open, picks: s.picks, when: when, units: units, barcode: barcode) { name in
@@ -921,7 +921,7 @@ private struct FoodResultsList: View {
             ForEach(Array(results.enumerated()), id: \.element.id) { i, r in
                 FoodResultRow(food: r, open: open == r.ref, toggle: { open = open == r.ref ? nil : r.ref }, when: when, units: units,
                               barcode: barcode, state: picks.pick(r.id), onAdded: onAdded)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) } }
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.line).frame(height: 1) } }
             }
         }
     }
@@ -957,7 +957,7 @@ private struct FoodResultRow: View {
             Button(action: toggle) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(food.name).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                        Text(food.name).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Text([food.brand, food.source == "usda" ? "USDA" : "Open Food Facts"].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .mutedSmall().multilineTextAlignment(.leading)
@@ -965,7 +965,7 @@ private struct FoodResultRow: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Palette.muted)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: open)
                         .accessibilityHidden(true)
@@ -986,25 +986,25 @@ private struct FoodResultRow: View {
                         .labelsHidden()
                         .tint(Palette.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .foodInput(raised: true)
+                        .inputBox()
                         .accessibilityLabel("Portion")
                     }
                     FoodFields {
                         FoodLabeled("How many") {
-                            TextField("1", text: Bindable(s).quantity).keyboardType(.decimalPad).foodInput(raised: true)
+                            TextField("1", text: Bindable(s).quantity).keyboardType(.decimalPad).inputBox()
                                 .accessibilityLabel("How many").accessibilityIdentifier("pickQuantity")
                         }
                     }
-                    if !preview.isEmpty { Text(preview).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
-                    if let error { NoteBad(error, size: 12) }
+                    if !preview.isEmpty { Text(preview).font(.app(.small)).foregroundStyle(Palette.ink) }
+                    if let error { Problem(error) }
                     Button(busy ? "Adding…" : "Add") { add(q) }
-                        .buttonStyle(.accentPill(size: .compact))
+                        .buttonStyle(.btnPrimary(small: true))
                         .disabled(busy || !((q ?? 0) > 0) || food.portions.isEmpty)
                         .accessibilityLabel("Add \(food.name)")
                         .accessibilityIdentifier("pickAdd")
                 }
                 .padding(10)
-                .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .padding(.vertical, 10)
@@ -1090,25 +1090,25 @@ private struct FoodScanPanel: View {
                     lookUp()
                 }
             } else {
-                Text("Scanning needs the camera. Type the numbers under the barcode instead.").font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink2)
+                Text("Scanning needs the camera. Type the numbers under the barcode instead.").font(.app(.text)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                TextField("Barcode", text: Bindable(s).code).keyboardType(.numberPad).foodInput().accessibilityLabel("Barcode").accessibilityIdentifier("barcodeField")
+                TextField("Barcode", text: Bindable(s).code).keyboardType(.numberPad).inputBox().accessibilityLabel("Barcode").accessibilityIdentifier("barcodeField")
                     .keepsFoodFocus("barcode")
-                Button(action: lookUp) { PillLabel(busy ? "Looking up…" : "Look up") }
-                    .buttonStyle(.accentPill(size: .compact))
+                Button(action: lookUp) { Text(busy ? "Looking up…" : "Look up") }
+                    .buttonStyle(.btnPrimary(small: true))
                     .disabled(busy || code.filter(\.isNumber).count < 8)
                     .accessibilityIdentifier("barcodeLookUp")
             }
-            if let error { NoteBad(error, size: 12) }
-            if let added { Text("Added \(added).").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
+            if let error { Problem(error) }
+            if let added { Text("Added \(added).").font(.app(.small)).foregroundStyle(Palette.ink) }
             if let found {
                 ForEach(found.notes, id: \.self) { Text($0).mutedSmall() }
                 if found.results.isEmpty {
                     Text("That barcode isn’t in USDA FoodData Central or Open Food Facts." + (quick ? " Quick add from the label instead." : ""))
-                        .font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
-                    if quick { Button("Quick add from the label", action: toQuick).buttonStyle(.quietPill(size: .compact)) }
+                        .font(.app(.text)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                    if quick { Button("Quick add from the label", action: toQuick).buttonStyle(.btn(small: true)) }
                 } else {
                     FoodResultsList(results: found.results, open: Bindable(s).open, picks: s.picks, when: when, units: units, barcode: true) { name in
                         added = name
@@ -1162,7 +1162,7 @@ private struct FoodEstimatePanel: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("What did you have? For example: pasta with pesto, cooked in olive oil, about half a plate.", text: Bindable(s).description, axis: .vertical)
                 .lineLimit(3...8)
-                .foodInput()
+                .inputBox()
                 .onChange(of: description) { _, v in
                     let capped = NutritionChat.prefix(v, utf16: NutritionChat.maxDescription)
                     if capped != v { description = capped }
@@ -1175,19 +1175,19 @@ private struct FoodEstimatePanel: View {
                     Image(uiImage: photo.preview).resizable().scaledToFill().frame(width: 72, height: 72)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityLabel("Your photo, as it will be sent")
-                    Button("Remove photo") { self.photo = nil }.buttonStyle(.quietText)
+                    Button("Remove photo") { self.photo = nil }.buttonStyle(.btnPlain(small: true))
                 }
             } else {
-                Button("Add a photo") { choosing = true }.buttonStyle(.quietPill(size: .compact))
+                Button("Add a photo") { choosing = true }.buttonStyle(.btn(small: true))
                     // The question on its button (a popover on it at regular width, P10).
                     .mealPhotoChoice(isPresented: Bindable(s).choosing, pick: Bindable(s).pick)
             }
             Text("\(NutritionChat.estimatePrivacy(can)) Estimates are rough, often a third off on calories, so you check them before anything is saved. A few words about oil, sauces or portion size help most.")
                 .mutedSmall()
-            if let note { Text(note).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true) }
-            if let error { NoteBad(error, size: 12) }
-            Button(action: estimate) { PillLabel(busy ? "Estimating…" : "Estimate") }
-                .buttonStyle(.accentPill(size: .compact))
+            if let note { Text(note).font(.app(.text)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
+            if let error { Problem(error) }
+            Button(action: estimate) { Text(busy ? "Estimating…" : "Estimate") }
+                .buttonStyle(.btnPrimary(small: true))
                 .disabled(busy || (description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
                 .accessibilityIdentifier("estimate")
         }
@@ -1237,8 +1237,8 @@ private struct FoodLogReview: View {
     var body: some View {
         let byID = review.byID
         VStack(alignment: .leading, spacing: 10) {
-            (Text("McFly's estimate").font(.app(size: 12, weight: .semibold, relativeTo: .caption)).foregroundStyle(Palette.ink)
-             + Text(" for \(review.drafts.first?.time ?? ""). Check it, then save. Nothing counts until you do.").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3))
+            (Text("McFly's estimate").font(.app(.small, weight: .semibold)).foregroundStyle(Palette.ink)
+             + Text(" for \(review.drafts.first?.time ?? ""). Check it, then save. Nothing counts until you do.").font(.app(.small)).foregroundStyle(Palette.muted))
                 .fixedSize(horizontal: false, vertical: true)
             if !note.isEmpty { NutriNote(text: note) }
             VStack(alignment: .leading, spacing: 0) {
@@ -1246,33 +1246,33 @@ private struct FoodLogReview: View {
                     let d = byID[k.id]
                     VStack(alignment: .leading, spacing: 8) {
                         FoodLabeled(d?.portion.isEmpty == false ? d!.portion : "Item") {
-                            TextField("Name", text: review.binding(k.id, \.name)).foodInput().accessibilityLabel("Name")
+                            TextField("Name", text: review.binding(k.id, \.name)).inputBox().accessibilityLabel("Name")
                         }
                         FoodFields {
                             FoodLabeled("How many") {
-                                TextField("1", text: review.binding(k.id, \.quantity)).keyboardType(.decimalPad).foodInput().accessibilityLabel("How many of \(k.name)")
+                                TextField("1", text: review.binding(k.id, \.quantity)).keyboardType(.decimalPad).inputBox().accessibilityLabel("How many of \(k.name)")
                             }
                         }
                         Button("Leave out") { review.leaveOut(k.id) }
-                            .buttonStyle(.quietText(size: 12))
+                            .buttonStyle(.btnPlain(small: true))
                             .accessibilityLabel("Leave out \(k.name)")
                         let line = review.line(k, mode: mode, units: units)
-                        if !line.isEmpty { Text(line).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
+                        if !line.isEmpty { Text(line).font(.app(.small)).foregroundStyle(Palette.ink) }
                     }
                     .padding(.vertical, 10)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) } }
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.line).frame(height: 1) } }
                 }
             }
-            if let error = review.error { NoteBad(error, size: 12) }
+            if let error = review.error { Problem(error) }
             HStack(spacing: 8) {
                 Button {
                     Task { _ = await review.save(.dashboard(dashboard)) }
-                } label: { PillLabel(review.saveTitle) }
-                .buttonStyle(.accentPill(size: .compact))
+                } label: { Text(review.saveTitle) }
+                .buttonStyle(.btnPrimary(small: true))
                 .disabled(review.busy || review.kept.isEmpty)
                 .accessibilityIdentifier("saveDrafts")
                 Button("Discard") { Task { _ = await review.discard(.dashboard(dashboard)) } }
-                    .buttonStyle(.quietText)
+                    .buttonStyle(.btnPlain(small: true))
                     .disabled(review.busy)
             }
             Text("You can fix any amount after saving, with Edit.").mutedSmall()
@@ -1286,13 +1286,13 @@ struct NutriNote: View {
 
     var body: some View {
         Text(text)
-            .font(.app(size: 13, relativeTo: .footnote))
-            .foregroundStyle(Palette.ink2)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -1317,7 +1317,7 @@ struct FoodQuickPanel: View {
         let fields = FoodField.typed(mode)
         VStack(alignment: .leading, spacing: 10) {
             FoodLabeled("Name (optional)") {
-                TextField("Quick add", text: Bindable(s).name).foodInput()
+                TextField("Quick add", text: Bindable(s).name).inputBox()
                     .onChange(of: name) { _, v in if v.count > 100 { name = String(v.prefix(100)) } }
                     .accessibilityLabel("Name (optional)").accessibilityIdentifier("quickName")
                     .keepsFoodFocus("quickName")
@@ -1325,17 +1325,17 @@ struct FoodQuickPanel: View {
             FoodFields {
                 ForEach(fields) { f in
                     FoodLabeled("\(f.label) (\(f.unit(units)))") {
-                        TextField("", text: Binding(get: { typed[f.key] ?? "" }, set: { typed[f.key] = $0 })).keyboardType(.decimalPad).foodInput()
+                        TextField("", text: Binding(get: { typed[f.key] ?? "" }, set: { typed[f.key] = $0 })).keyboardType(.decimalPad).inputBox()
                             .accessibilityLabel("\(f.label) in \(f.unit(units))")
                             .accessibilityIdentifier("quick-\(f.key)")
                             .keepsFoodFocus("quick-\(f.key)")
                     }
                 }
             }
-            if let error { NoteBad(error, size: 12) }
-            if let added { Text("Added \(added).").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink) }
+            if let error { Problem(error) }
+            if let added { Text("Added \(added).").font(.app(.small)).foregroundStyle(Palette.ink) }
             Button(busy ? "Adding…" : "Add") { add(fields) }
-                .buttonStyle(.accentPill(size: .compact))
+                .buttonStyle(.btnPrimary(small: true))
                 .disabled(busy)
                 .accessibilityIdentifier("quickAdd")
         }

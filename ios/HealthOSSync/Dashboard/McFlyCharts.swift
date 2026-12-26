@@ -334,23 +334,23 @@ struct McFlyVisualView: View {
 private struct CardTitle: View {
     let text: String
     var body: some View {
-        Text(text).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 private func yAxis(_ f: McFlyFormat) -> some AxisContent {
     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-        AxisGridLine().foregroundStyle(Palette.grid)
-        AxisValueLabel { if let n = v.as(Double.self) { Text(f.tick(n)).font(.axis).foregroundStyle(Palette.ink3) } }
+        AxisGridLine().foregroundStyle(Palette.line)
+        AxisValueLabel { if let n = v.as(Double.self) { Text(f.tick(n)).font(.axis).foregroundStyle(Palette.muted) } }
     }
 }
 
 private func dateAxis(monthly: Bool) -> some AxisContent {
     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
         if monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits)).font(.axis).foregroundStyle(Palette.ink3)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits)).font(.axis).foregroundStyle(Palette.muted)
         } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -369,9 +369,9 @@ private struct SeriesCard: View {
         VStack(alignment: .leading, spacing: 6) {
             CardTitle(text: series.title)
             if let mean = series.mean {
-                Text(f.value(mean)).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text(f.value(mean)).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
             }
-            Text(series.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(series.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             chart(f).duoChartHeight(170).padding(.top, 6)
         }
         .card()
@@ -414,22 +414,22 @@ private struct SeriesCard: View {
                     let isLast = p.date == points.last?.date
                     let accent = series.goal.map { p.value >= $0 } ?? isLast
                     BarMark(x: .value("Date", Fmt.chartDate(p.date), unit: unit), y: .value(series.title, p.value))
-                        .foregroundStyle(accent ? Palette.series1 : Palette.bar)
+                        .foregroundStyle(accent ? Palette.accent : Palette.accent)
                         .opacity(partial != nil && isLast ? 0.4 : 1)
                         .cornerRadius(3)
                 }
             } else {
                 ForEach(plots) { p in
                     AreaMark(x: .value("Date", Fmt.chartDate(p.point.date)), yStart: .value("Base", domain.lowerBound), yEnd: .value(series.title, p.point.value), series: .value("Run", p.run))
-                        .foregroundStyle(LinearGradient(colors: [Palette.series1.opacity(0.22), Palette.series1.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Palette.accent.opacity(0.22), Palette.accent.opacity(0)], startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.monotone)
                     LineMark(x: .value("Date", Fmt.chartDate(p.point.date)), y: .value(series.title, p.point.value), series: .value("Run", p.run))
-                        .foregroundStyle(Palette.series1)
+                        .foregroundStyle(Palette.accent)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
                         .interpolationMethod(.monotone)
                     if lone.contains(p.point.date) {
                         PointMark(x: .value("Date", Fmt.chartDate(p.point.date)), y: .value(series.title, p.point.value))
-                            .foregroundStyle(Palette.series1)
+                            .foregroundStyle(Palette.accent)
                             .symbolSize(24)
                     }
                 }
@@ -438,13 +438,13 @@ private struct SeriesCard: View {
                     if let prev = solid.last, Fmt.daysBetween(prev.date, partial.date) <= series.gapDays {
                         ForEach([prev, partial]) { p in
                             LineMark(x: .value("Date", Fmt.chartDate(p.date)), y: .value(series.title, p.value), series: .value("Run", "partial"))
-                                .foregroundStyle(Palette.series1.opacity(0.7))
+                                .foregroundStyle(Palette.accent.opacity(0.7))
                                 .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
                         }
                     }
                     PointMark(x: .value("Date", Fmt.chartDate(partial.date)), y: .value(series.title, partial.value))
                         .symbol {
-                            Circle().strokeBorder(Palette.series1, lineWidth: 2)
+                            Circle().strokeBorder(Palette.accent, lineWidth: 2)
                                 .background(Circle().fill(Palette.surface))
                                 .frame(width: 9, height: 9)
                         }
@@ -452,34 +452,34 @@ private struct SeriesCard: View {
             }
             if let mean = series.mean {
                 RuleMark(y: .value("Average", mean))
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text("Average").font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                        Text("Average").font(.app(.small)).foregroundStyle(Palette.muted)
                             .padding(.horizontal, 4)
                             .background(Palette.surface.opacity(0.85), in: Capsule())
                     }
             }
             if let goal = series.goal {
                 RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(Palette.good)
+                    .foregroundStyle(Palette.accent)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                        Text("Goal \(Fmt.compact(goal))").font(.app(.caption2)).foregroundStyle(Palette.goodText)
+                        Text("Goal \(Fmt.compact(goal))").font(.app(.small)).foregroundStyle(Palette.accent)
                             .padding(.horizontal, 4)
                             .background(Palette.surface.opacity(0.85), in: Capsule())
                     }
             }
             if let picked {
                 RuleMark(x: series.style == .bars ? .value("Date", Fmt.chartDate(picked.date), unit: unit) : .value("Date", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
+                    .foregroundStyle(Palette.muted.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(spacing: 1) {
-                            Text(f.value(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(series.periodLabel(picked.date) + (partial?.date == picked.date ? " · so far" : "")).font(.app(.caption2))
+                            Text(f.value(picked.value)).font(.app(.small, weight: .semibold))
+                            Text(series.periodLabel(picked.date) + (partial?.date == picked.date ? " · so far" : "")).font(.app(.small))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(Palette.ink)
                     }
             }
@@ -505,7 +505,7 @@ private struct TrackBar: View {
     var body: some View {
         Chart {
             BarMark(xStart: .value("Start", 0), xEnd: .value("Track", max), y: .value("Row", "row"), height: .ratio(1))
-                .foregroundStyle(Palette.surface2)
+                .foregroundStyle(Palette.hover)
                 .cornerRadius(5)
             if value > 0 {
                 BarMark(xStart: .value("Start", 0), xEnd: .value("Value", Swift.min(value, max)), y: .value("Row", "row"), height: .ratio(1))
@@ -522,7 +522,7 @@ private struct TrackBar: View {
     }
 }
 
-private struct BarRow: View {
+private struct McFlyBarRow: View {
     let label: String
     let caption: String
     let value: String
@@ -534,12 +534,12 @@ private struct BarRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
-                    Text(caption).font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                    Text(label).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(caption).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Text(value).font(.app(.subheadline, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                Text(value).font(.app(.text, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.ink)
             }
             TrackBar(value: amount, max: max, color: color)
         }
@@ -562,8 +562,8 @@ private struct CompareCard: View {
                 if let chip = changeChip { chip }
             }
             ForEach(Array(compare.periods.enumerated()), id: \.offset) { i, p in
-                BarRow(label: p.label, caption: p.caption, value: p.mean.map(f.value) ?? "No data",
-                       amount: abs(p.mean ?? 0), max: top, color: i == 0 ? Palette.series1 : Palette.bar)
+                McFlyBarRow(label: p.label, caption: p.caption, value: p.mean.map(f.value) ?? "No data",
+                       amount: abs(p.mean ?? 0), max: top, color: i == 0 ? Palette.accent : Palette.accent)
             }
         }
         .card()
@@ -579,11 +579,11 @@ private struct CompareCard: View {
         return AnyView(
             Label("\(n)%", systemImage: up ? "arrow.up.right" : "arrow.down.right")
                 .labelStyle(.titleAndIcon)
-                .font(.app(.caption, weight: .semibold))
+                .font(.app(.small, weight: .semibold))
                 .monospacedDigit()
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Tone.neutral.background, in: Capsule())
-                .foregroundStyle(Tone.neutral.ink)
+                .background(Palette.hover, in: Capsule())
+                .foregroundStyle(Palette.muted)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(a) is \(n)% \(up ? "higher" : "lower") than \(b)")
         )
@@ -598,8 +598,8 @@ private struct SportsCard: View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle(text: sports.title)
             ForEach(Array(sports.items.enumerated()), id: \.offset) { _, it in
-                BarRow(label: it.sport, caption: McFlyFormat.plural(it.count, "workout", "workouts"),
-                       value: McFlyFormat.duration(minutes: it.minutes), amount: it.minutes, max: top, color: Palette.series1)
+                McFlyBarRow(label: it.sport, caption: McFlyFormat.plural(it.count, "workout", "workouts"),
+                       value: McFlyFormat.duration(minutes: it.minutes), amount: it.minutes, max: top, color: Palette.accent)
             }
         }
         .card()
@@ -620,14 +620,14 @@ private struct StatsCard: View {
                 ForEach(Array(stats.items.enumerated()), id: \.offset) { _, it in
                     let value = it.value.map { McFlyFormat(unit: it.unit, values: [$0]).value($0) } ?? "—"
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(it.label).font(.app(.caption)).foregroundStyle(Palette.ink2)
-                        Text(value).font(.app(.title3, weight: .medium)).monospacedDigit().foregroundStyle(Palette.ink)
+                        Text(it.label).font(.app(.small)).foregroundStyle(Palette.muted)
+                        Text(value).font(.app(.title, weight: .medium)).monospacedDigit().foregroundStyle(Palette.ink)
                             .lineLimit(1).minimumScaleFactor(0.7)
-                        Text(it.caption).font(.app(.caption2)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                        Text(it.caption).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(it.label)
                     .accessibilityValue(it.value == nil ? "No data" : "\(value), \(it.caption)")
@@ -666,17 +666,17 @@ private struct StagesCard: View {
         let bars = stages.rows.flatMap { r in keys.map { Bar(date: r.date, stage: $0.label, hours: r.values[$0.key] ?? 0) } }
         VStack(alignment: .leading, spacing: 6) {
             CardTitle(text: stages.title)
-            Text(McFlyFormat.plural(stages.rows.count, "night", "nights")).font(.app(.caption)).foregroundStyle(Palette.ink3)
+            Text(McFlyFormat.plural(stages.rows.count, "night", "nights")).font(.app(.small)).foregroundStyle(Palette.muted)
             Chart(bars) { b in
                 BarMark(x: .value("Night", Fmt.chartDate(b.date), unit: .day), y: .value("Hours", b.hours))
                     .foregroundStyle(by: .value("Stage", b.stage))
             }
             .chartForegroundStyleScale(domain: keys.map(\.label), range: keys.map(\.color))
-            .chartLegend(position: .bottom, alignment: .leading) { ChartLegend(keys.map { ($0.label, $0.color) }) }
+            .chartLegend(position: .bottom, alignment: .leading) { ChartLegend(keys.map { .init(label: $0.label, color: $0.color) }) }
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h").font(.axis).foregroundStyle(Palette.ink3) } }
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h").font(.axis).foregroundStyle(Palette.muted) } }
                 }
             }
             .chartXAxis { dateAxis(monthly: false) }

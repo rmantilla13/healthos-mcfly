@@ -254,9 +254,9 @@ final class HomeFigureCalloutTests: XCTestCase {
         // styles.css: --level-none: var(--callout-dot).
         XCTAssertTrue(try web("src/styles.css").contains("--level-none: var(--callout-dot);"))
         XCTAssertEqual(VitalLevel.neutral.color, Palette.calloutDot)
-        XCTAssertEqual(VitalLevel.normal.color, Palette.good)
-        XCTAssertEqual(VitalLevel.unusual.color, Palette.warning)
-        XCTAssertEqual(VitalLevel.off.color, Palette.critical)
+        XCTAssertEqual(VitalLevel.normal.color, Palette.accent)
+        XCTAssertEqual(VitalLevel.unusual.color, Palette.watch)
+        XCTAssertEqual(VitalLevel.off.color, Palette.error)
     }
 
     func testTheDotsMoveAsTheWebsKeyframes() throws {
@@ -855,7 +855,7 @@ final class HomeFitsTests: XCTestCase {
             for size in [DynamicTypeSize.large, .accessibility3, .accessibility5] {
                 let line = UIHostingController(rootView: SyncFreshnessLine(freshness: freshness, now: now).environment(\.dynamicTypeSize, size))
                     .sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
-                let words = Text(freshness.words(now: now)).font(.app(.caption)).fixedSize(horizontal: false, vertical: true).environment(\.dynamicTypeSize, size)
+                let words = Text(freshness.words(now: now)).font(.app(.small)).fixedSize(horizontal: false, vertical: true).environment(\.dynamicTypeSize, size)
                 let needed = UIHostingController(rootView: words).sizeThatFits(in: CGSize(width: narrow, height: .greatestFiniteMagnitude))
                 XCTAssertGreaterThanOrEqual(line.height, needed.height - 0.5, "\(freshness.words(now: now)) is cut off at \(size)")
             }
@@ -870,9 +870,9 @@ final class HomeFitsTests: XCTestCase {
         XCTAssertEqual(SyncFreshness.of(syncing: false, last: now.addingTimeInterval(-86_400), now: now), .synced(now.addingTimeInterval(-86_400)), "exactly 24 hours is still green")
         XCTAssertEqual(SyncFreshness.of(syncing: false, last: now.addingTimeInterval(-86_401), now: now), .stale(now.addingTimeInterval(-86_401)))
         XCTAssertEqual(SyncFreshness.of(syncing: false, last: nil, now: now), .stale(nil))
-        XCTAssertEqual(SyncFreshness.syncing.color, Palette.warning)
-        XCTAssertEqual(SyncFreshness.synced(now).color, Palette.good)
-        XCTAssertEqual(SyncFreshness.stale(nil).color, Palette.critical)
+        XCTAssertEqual(SyncFreshness.syncing.color, Palette.watch)
+        XCTAssertEqual(SyncFreshness.synced(now).color, Palette.accent)
+        XCTAssertEqual(SyncFreshness.stale(nil).color, Palette.error)
         XCTAssertEqual(SyncFreshness.syncing.words(now: now), "Syncing…")
         XCTAssertEqual(SyncFreshness.synced(now.addingTimeInterval(-20)).words(now: now), "Synced just now")
         XCTAssertEqual(SyncFreshness.stale(nil).words(now: now), "Not synced yet")

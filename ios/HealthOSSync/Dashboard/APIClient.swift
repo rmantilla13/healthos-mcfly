@@ -236,8 +236,10 @@ struct APIClient {
         try await get("/summary", query: date.map { [URLQueryItem(name: "date", value: $0)] } ?? [])
     }
 
-    func trends(_ metrics: [String], days: Int) async throws -> Trends {
-        try await get("/trends", query: [URLQueryItem(name: "metrics", value: metrics.joined(separator: ",")), URLQueryItem(name: "days", value: String(days))])
+    /// `usual`: each point with the person's usual range around it. `date`: the last day, today when nil.
+    func trends(_ metrics: [String], days: Int, usual: Bool = false, date: String? = nil) async throws -> Trends {
+        try await get("/trends", query: [URLQueryItem(name: "metrics", value: metrics.joined(separator: ",")), URLQueryItem(name: "days", value: String(days))]
+            + (usual ? [URLQueryItem(name: "usual", value: "1")] : []) + (date.map { [URLQueryItem(name: "date", value: $0)] } ?? []))
     }
 
     func workouts(days: Int) async throws -> [Workout] {

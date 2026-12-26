@@ -103,7 +103,7 @@ struct DayPage: View {
             Unavailable("Couldn't load this day", systemImage: "chart.xyaxis.line", description: error).id("day.state")
         } else if loaded {
             Text("No hourly readings yet. They come from the healthOS app on your iPhone, after a sync.")
-                .font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                .font(.app(.small)).foregroundStyle(Palette.muted)
                 .card()
                 .id("day.state")
         } else {
@@ -124,8 +124,8 @@ private struct DayHeader: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Fmt.day(current, "EEEEMMMd")).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink)
-                    if ago < 7 { Text(Fmt.relativeDay(current, today: today)).font(.app(.subheadline)).foregroundStyle(Palette.ink3) }
+                    Text(Fmt.day(current, "EEEEMMMd")).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink)
+                    if ago < 7 { Text(Fmt.relativeDay(current, today: today)).font(.app(.text)).foregroundStyle(Palette.muted) }
                 }
                 Spacer()
                 Group {
@@ -139,11 +139,11 @@ private struct DayHeader: View {
                     .disabled(isToday)
                     .accessibilityLabel("Next day")
                 }
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Palette.muted)
                 .buttonStyle(.plain)
             }
             if !isToday {
-                Button("Back to today") { pick(nil) }.font(.app(.footnote))
+                Button("Back to today") { pick(nil) }.font(.app(.small))
             }
         }
     }
@@ -163,13 +163,13 @@ private struct DaySummaryCard: View {
         let rows: [(HourMetric, DaySeries)] = [(.steps, data.steps), (.energy, data.activeEnergy), (.heart, data.heartRate)]
             .compactMap { metric, series in series.map { (metric, $0) } }
         VStack(alignment: .leading, spacing: 12) {
-            Text(data.date >= data.today ? "Today so far" : "The day").font(.app(.headline)).foregroundStyle(Palette.ink)
+            Text(data.date >= data.today ? "Today so far" : "The day").font(.app(.title)).foregroundStyle(Palette.ink)
             ForEach(rows, id: \.0.title) { metric, series in
                 let reading = DayReading(metric: metric, series: series, data: data)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(metric.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                    Text(reading.value.map(metric.format) ?? "—").font(.app(.title3, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                    Text(reading.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    Text(metric.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                    Text(reading.value.map(metric.format) ?? "—").font(.app(.title, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                    Text(reading.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -195,14 +195,14 @@ struct DayCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.app(.headline)).foregroundStyle(Palette.ink)
-                            if isToday { Text("By the hour").font(.app(.caption)).foregroundStyle(Palette.ink3) }
+                            Text(title).font(.app(.title)).foregroundStyle(Palette.ink)
+                            if isToday { Text("By the hour").font(.app(.small)).foregroundStyle(Palette.muted) }
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.ink3)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
                     }
-                    BigValue(value: reading.value.map { Fmt.number($0) } ?? "—", unit: metric.unit, size: 26)
-                    Text(reading.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    BigValue(value: reading.value.map { Fmt.number($0) } ?? "—", unit: metric.unit)
+                    Text(reading.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     if reading.through != nil {
                         HoursChart(metric: metric, series: series, reading: reading, compact: true).frame(height: 64)
                     }
@@ -251,9 +251,9 @@ struct HourMetric {
     func format(_ v: Double) -> String { "\(Fmt.number(v)) \(unit)" }
     func axis(_ v: Double) -> String { kind == .running ? Fmt.compact(v) : Fmt.number(v) }
 
-    static let steps = HourMetric(title: "Steps", kind: .running, unit: "steps", color: Palette.series1)
-    static let energy = HourMetric(title: "Active energy", kind: .running, unit: "kcal", color: Palette.series2)
-    static let heart = HourMetric(title: "Heart rate", kind: .hourly, unit: "bpm", color: Palette.series2)
+    static let steps = HourMetric(title: "Steps", kind: .running, unit: "steps", color: Palette.accent)
+    static let energy = HourMetric(title: "Active energy", kind: .running, unit: "kcal", color: Palette.data2)
+    static let heart = HourMetric(title: "Heart rate", kind: .hourly, unit: "bpm", color: Palette.data2)
 }
 
 private enum DayMath {
@@ -382,9 +382,9 @@ private struct HoursCard: View {
         let reading = DayReading(metric: metric, series: series, data: data)
         let dayLabel = data.date >= data.today ? "Today" : Fmt.day(data.date, "EEEMMMd")
         VStack(alignment: .leading, spacing: 6) {
-            Text(metric.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-            Text(reading.value.map(metric.format) ?? "—").font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-            Text(reading.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(metric.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+            Text(reading.value.map(metric.format) ?? "—").font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+            Text(reading.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             if reading.through != nil, DayMath.extent(reading.shown, series.typical) != nil {
                 HoursChart(metric: metric, series: series, reading: reading, goal: goal, label: "\(metric.title) by hour, \(dayLabel)")
                     .duoChartHeight(200)
@@ -395,7 +395,7 @@ private struct HoursCard: View {
                 }
             } else {
                 Text(series.total != nil ? "No hourly readings on this day" : "No readings on this day")
-                    .font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                    .font(.app(.small)).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
         }
@@ -404,7 +404,7 @@ private struct HoursCard: View {
 
     @ViewBuilder private func legend(_ dayLabel: String) -> some View {
         LegendKey(color: metric.color, dashed: false, label: dayLabel)
-        LegendKey(color: Palette.ink2, dashed: true, label: "Typical (median of the last 30 days)")
+        LegendKey(color: Palette.muted, dashed: true, label: "Typical (median of the last 30 days)")
     }
 }
 
@@ -421,7 +421,7 @@ private struct LegendKey: View {
             }
             .stroke(color, style: StrokeStyle(lineWidth: dashed ? 1.25 : 2, lineCap: .round, dash: dashed ? [3, 3] : []))
             .frame(width: 16, height: 2)
-            Text(label).font(.app(.caption2)).foregroundStyle(Palette.ink3).lineLimit(1)
+            Text(label).font(.app(.small)).foregroundStyle(Palette.muted).lineLimit(1)
         }
     }
 }
@@ -512,11 +512,11 @@ struct HoursChart: View {
         Chart {
             if let goal, !compact {
                 RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(Palette.good.opacity(0.7))
+                    .foregroundStyle(Palette.accent.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     // Left, where the running total is still low: on the right it would sit on the line's end.
                     .annotation(position: .top, alignment: .leading) {
-                        Text("Goal \(Fmt.compact(goal))").font(.app(.caption2)).foregroundStyle(Palette.goodText)
+                        Text("Goal \(Fmt.compact(goal))").font(.app(.small)).foregroundStyle(Palette.accent)
                     }
             }
             ForEach(bandPoints) { p in
@@ -526,7 +526,7 @@ struct HoursChart: View {
             }
             ForEach(typical) { p in
                 LineMark(x: .value("Hour", p.x), y: .value("Typical", p.y), series: .value("Part", "typical \(p.run)"))
-                    .foregroundStyle(Palette.ink2.opacity(0.75))
+                    .foregroundStyle(Palette.muted.opacity(0.75))
                     .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [4, 4]))
                     .interpolationMethod(.monotone)
             }
@@ -551,7 +551,7 @@ struct HoursChart: View {
             }
             if let p = picked {
                 RuleMark(x: .value("Hour", x(p)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
+                    .foregroundStyle(Palette.muted.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) { tooltip(p) }
             }
             if let h = focus, let v = reading.shown[h] {
@@ -570,24 +570,24 @@ struct HoursChart: View {
 
     private func tooltip(_ h: Int) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(DayMath.span(h)).font(.app(.caption2)).foregroundStyle(Palette.ink3)
+            Text(DayMath.span(h)).font(.app(.small)).foregroundStyle(Palette.muted)
             if running {
-                Text("\(metric.format(reading.shown[h] ?? 0)) so far").font(.app(.caption, weight: .semibold))
-                Text("\(metric.format(series.hours[h] ?? 0)) this hour").font(.app(.caption2))
+                Text("\(metric.format(reading.shown[h] ?? 0)) so far").font(.app(.small, weight: .semibold))
+                Text("\(metric.format(series.hours[h] ?? 0)) this hour").font(.app(.small))
             } else if let v = reading.shown[h] {
-                Text("\(metric.format(v)) average").font(.app(.caption, weight: .semibold))
+                Text("\(metric.format(v)) average").font(.app(.small, weight: .semibold))
                 if let lo = series.min?[h], let hi = series.max?[h] {
-                    Text("range \(metric.axis(lo))–\(metric.format(hi))").font(.app(.caption2))
+                    Text("range \(metric.axis(lo))–\(metric.format(hi))").font(.app(.small))
                 }
             } else {
-                Text("No reading").font(.app(.caption, weight: .semibold))
+                Text("No reading").font(.app(.small, weight: .semibold))
             }
             if let t = series.typical[h] {
-                Text("typical\(running ? " by then" : "") \(metric.format(t))").font(.app(.caption2)).foregroundStyle(Palette.ink2)
+                Text("typical\(running ? " by then" : "") \(metric.format(t))").font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
         .foregroundStyle(Palette.ink)
     }
 }
@@ -609,16 +609,16 @@ private struct HoursAxes: ViewModifier {
                 .chartXSelection(value: $selectedX)
                 .chartYAxis {
                     AxisMarks(position: .leading, values: ticks) { v in
-                        AxisGridLine().foregroundStyle(Palette.grid)
+                        AxisGridLine().foregroundStyle(Palette.line)
                         AxisValueLabel { if let n = v.as(Double.self) { Text(format(n)) } }.font(.axis)
                     }
                 }
                 // Labels sit just after their hour, as in Health; the day's end needs none.
                 .chartXAxis {
                     AxisMarks(values: [0.0, 6, 12, 18]) { v in
-                        AxisTick().foregroundStyle(Palette.grid)
+                        AxisTick().foregroundStyle(Palette.line)
                         AxisValueLabel { Text(DayMath.clock(Int(v.as(Double.self) ?? 0))) }.font(.axis)
-                            .foregroundStyle(Palette.ink3)
+                            .foregroundStyle(Palette.muted)
                     }
                 }
         }

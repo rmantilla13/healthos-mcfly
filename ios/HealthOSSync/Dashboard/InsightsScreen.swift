@@ -136,26 +136,26 @@ private struct DigestCard: View {
             HStack(spacing: 12) {
                 Image(systemName: "sparkles")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Tone.blue.ink)
+                    .foregroundStyle(Palette.muted)
                     .frame(width: 34, height: 34)
-                    .background(Tone.blue.background, in: Circle())
+                    .background(Palette.hover, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Weekly digest").font(.app(.headline)).foregroundStyle(Palette.ink)
-                    Text(subtitle).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text("Weekly digest").font(.app(.title)).foregroundStyle(Palette.ink)
+                    Text(subtitle).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
             if let digest = reply.digest {
                 LightMarkdown(text: digest.text)
-                    .font(.app(.callout))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 if reply.reason == "limit" {
-                    Text("McFly is at today's limit, so this is the most recent digest it wrote.").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text("McFly is at today's limit, so this is the most recent digest it wrote.").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             } else {
-                Text(note).font(.app(.footnote)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
@@ -181,18 +181,18 @@ private struct PatternsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Patterns").font(.app(.headline)).foregroundStyle(Palette.ink)
+                Text("Patterns").font(.app(.title)).foregroundStyle(Palette.ink)
                 if let range = dayRange(patterns.start, patterns.end) {
-                    Text(range).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text(range).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
             if patterns.patterns.isEmpty {
                 Text("Patterns appear after a few weeks of data. They compare your own days with each other, like nights after active days and nights after quieter ones.")
-                    .font(.app(.footnote)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(patterns.patterns) { PatternRow(pattern: $0) }
                 Text("These show what tends to go together in your own days, not what causes what.")
-                    .font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
@@ -213,23 +213,23 @@ private struct PatternRow: View {
     }
 
     private func row(chevron: Bool) -> some View {
-        let (symbol, tone) = HomeInsightsCard.style(pattern.icon ?? "")
+        let symbol = HomeInsightsCard.symbol(pattern.icon ?? "")
         return HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tone.ink)
+                .foregroundStyle(Palette.muted)
                 .frame(width: 34, height: 34)
-                .background(tone.background, in: Circle())
+                .background(Palette.hover, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(pattern.text).font(.app(.subheadline)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
+                Text(pattern.text).font(.app(.text)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
                 if let detail = pattern.detail, !detail.isEmpty {
-                    Text(detail).font(.app(.caption)).foregroundStyle(Palette.ink3).multilineTextAlignment(.leading)
+                    Text(detail).font(.app(.small)).foregroundStyle(Palette.muted).multilineTextAlignment(.leading)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.ink3) }
+            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted) }
         }
         .contentShape(Rectangle())
     }
@@ -332,7 +332,7 @@ private struct SleepScatter: View {
             caption: data.fit?.tendency.map { "After longer nights, your \(noun) tends to be \($0)." }
                 ?? "So far, your \(noun) doesn't follow how long you sleep very closely.",
             unit: "nights",
-            color: useRecovery ? Palette.series3 : Palette.series1
+            color: useRecovery ? Palette.data3 : Palette.accent
         )
     }
 }
@@ -358,7 +358,7 @@ private struct HrvScatter: View {
             caption: data.fit?.tendency.map { "\(useStrain ? "After higher-strain days" : "After days with more steps"), your next-morning HRV tends to be \($0)." }
                 ?? "So far, your next-morning HRV doesn't follow the day before's \(useStrain ? "strain" : "steps") very closely.",
             unit: "days",
-            color: Palette.series1
+            color: Palette.accent
         )
     }
 }
@@ -377,18 +377,18 @@ private struct ScatterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
+                Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
                 Spacer(minLength: 8)
-                if !data.pairs.isEmpty { Chip(text: "n = \(data.pairs.count)") }
+                if !data.pairs.isEmpty { Chip("n = \(data.pairs.count)") }
             }
             if data.enough {
-                Text(caption).font(.app(.callout)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                Text(caption).font(.app(.text)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                 chart.frame(height: 210).padding(.top, 6)
                 Text("One dot for each of \(data.pairs.count) \(unit) in the last 90 days; the line is a simple straight-line fit.")
-                    .font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Not enough \(unit) yet. This needs at least \(ScatterPairs.needed) with both readings, and there \(data.pairs.count == 1 ? "is" : "are") \(data.pairs.count) in the last 90 days.")
-                    .font(.app(.footnote)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
@@ -413,22 +413,22 @@ private struct ScatterCard: View {
             }
             ForEach(line) { p in
                 LineMark(x: .value(xLabel, p.x), y: .value(yLabel, p.y), series: .value("Series", "Fit"))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
             }
         }
         .chartXScale(domain: Self.padded(xs))
         .chartYScale(domain: Self.padded(ys))
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { value in
-            AxisGridLine().foregroundStyle(Palette.grid)
-            AxisValueLabel { if let v = value.as(Double.self) { Text(xText(v)) } }.font(.axis).foregroundStyle(Palette.ink3)
+            AxisGridLine().foregroundStyle(Palette.line)
+            AxisValueLabel { if let v = value.as(Double.self) { Text(xText(v)) } }.font(.axis).foregroundStyle(Palette.muted)
         } }
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-            AxisGridLine().foregroundStyle(Palette.grid)
-            AxisValueLabel().font(.axis).foregroundStyle(Palette.ink3)
+            AxisGridLine().foregroundStyle(Palette.line)
+            AxisValueLabel().font(.axis).foregroundStyle(Palette.muted)
         } }
-        .chartXAxisLabel(position: .bottom, alignment: .center) { Text(xLabel).font(.app(.caption2)).foregroundStyle(Palette.ink3) }
-        .chartYAxisLabel(position: .leading, alignment: .center) { Text(yLabel).font(.app(.caption2)).foregroundStyle(Palette.ink3) }
+        .chartXAxisLabel(position: .bottom, alignment: .center) { Text(xLabel).font(.app(.small)).foregroundStyle(Palette.muted) }
+        .chartYAxisLabel(position: .leading, alignment: .center) { Text(yLabel).font(.app(.small)).foregroundStyle(Palette.muted) }
         .accessibilityLabel("\(title): \(yLabel) against \(xLabel), \(data.pairs.count) \(unit)")
         .accessibilityValue(caption)
     }
@@ -461,8 +461,8 @@ private enum HeatmapMetric: String, CaseIterable, Identifiable {
 
     /// Empty days stay visible as faint cells.
     func color(level: Int) -> Color {
-        guard level > 0 else { return Palette.grid }
-        let base = self == .steps ? Palette.series3 : Palette.series1
+        guard level > 0 else { return Palette.line }
+        let base = self == .steps ? Palette.data3 : Palette.accent
         return base.opacity([0.3, 0.5, 0.75, 1][Swift.min(level, 4) - 1])
     }
 
@@ -528,7 +528,7 @@ private struct YearHeatmapCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Past year").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
+                Text("Past year").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
                 Spacer(minLength: 8)
                 Picker("Metric", selection: $metric) {
                     ForEach(HeatmapMetric.allCases) { Text($0.title).tag($0) }
@@ -546,12 +546,12 @@ private struct YearHeatmapCard: View {
                 }
                 Text("More")
             }
-            .font(.app(.caption2))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Color scale. \(metric.scale(goal: stepGoal))")
             Text("\(metric.scale(goal: stepGoal)) Tap a day, or press and slide, to read it.")
-                .font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
         }
         .card()
@@ -574,8 +574,8 @@ private struct HeatmapGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(readout)
-                .font(.app(.footnote, weight: .medium))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small, weight: .medium))
+                .foregroundStyle(Palette.muted)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -596,8 +596,8 @@ private struct HeatmapGrid: View {
         return VStack(alignment: .leading, spacing: gap) {
             ForEach(0..<7, id: \.self) { row in
                 Text(row == 0 || row == 2 || row == 4 ? symbols[(row + 1) % 7] : " ")
-                    .font(.app(.caption2))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .frame(height: cell)
             }
         }
@@ -610,7 +610,7 @@ private struct HeatmapGrid: View {
         let levels = grid.values.map { metric.level($0, goal: stepGoal) }
         return Canvas { ctx, _ in
             for month in grid.months {
-                ctx.draw(Text(month.label).font(.app(.caption2)).foregroundStyle(Palette.ink3), at: CGPoint(x: CGFloat(month.column) * step, y: 0), anchor: .topLeading)
+                ctx.draw(Text(month.label).font(.app(.small)).foregroundStyle(Palette.muted), at: CGPoint(x: CGFloat(month.column) * step, y: 0), anchor: .topLeading)
             }
             for i in grid.first...grid.last {
                 let rect = CGRect(x: CGFloat(i / 7) * step, y: top + CGFloat(i % 7) * step, width: cell, height: cell)

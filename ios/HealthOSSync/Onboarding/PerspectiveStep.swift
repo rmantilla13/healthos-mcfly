@@ -55,7 +55,6 @@ private struct PerspectiveCard: View {
         Button(action: choose) {
             layout {
                 ZStack(alignment: .bottom) {
-                    ArtShade()
                     art
                 }
                 .frame(maxWidth: stacked ? .infinity : 96)
@@ -66,20 +65,18 @@ private struct PerspectiveCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     WrapLayout(spacing: 8, lineSpacing: 2) {
                         Text(title)
-                            .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                            .font(.app(.text, weight: .medium))
                             .foregroundStyle(Palette.ink)
                         if id == .portrait {
                             Text(OnboardingWords.defaultBadge)
-                                .textCase(.uppercase)
-                                .font(.app(size: 8.5, weight: .medium, relativeTo: .caption2))
-                                .tracking(8.5 * 0.12)
-                                .foregroundStyle(Palette.ink3)
+                                .font(.app(.small, weight: .medium))
+                                .foregroundStyle(Palette.muted)
                         }
                     }
                     Text(text)
-                        .font(.app(size: 12, relativeTo: .footnote))
+                        .font(.app(.small))
                         .lineSpacing(3)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 16)
@@ -88,10 +85,9 @@ private struct PerspectiveCard: View {
             }
             .padding(.trailing, 16)
             .background {
-                if isOn { GradientFill(.choiceWash).clipShape(shape) }
-                else { (reduceTransparency ? Palette.surface : WelcomeLook.cardBg.color).clipShape(shape) }
+                shape.fill(isOn ? Palette.hover : Palette.surface)
             }
-            .overlay(shape.strokeBorder(isOn ? Palette.choiceBorder : Palette.border, lineWidth: isOn ? 1.5 : 1))
+            .overlay(shape.strokeBorder(isOn ? Palette.accent : Palette.line, lineWidth: isOn ? 1.5 : 1))
             .overlay(alignment: .topLeading) { OnbRadio(isOn: isOn).padding(10) }
             .contentShape(shape)
         }
@@ -107,9 +103,8 @@ private struct PerspectiveCard: View {
     @ViewBuilder
     private var art: some View {
         switch id {
-        case .portrait: BustArt().frame(width: 84, height: 84)
-        case .digital: HumanArt(variant: figure).frame(height: 78).padding(.bottom, 4)
-        case .stats: StatsArt(barWidth: 12, gap: 6, height: 60).padding(.bottom, 8)
+        case .portrait, .digital: Image(systemName: "figure.stand")
+        case .stats: Image(systemName: "list.bullet")
         }
     }
 }
@@ -120,9 +115,9 @@ private struct OnbRadio: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(isOn ? Palette.ink2 : Palette.surface)
+            Circle().fill(isOn ? Palette.muted : Palette.surface)
             if isOn { Circle().strokeBorder(Palette.surface, lineWidth: 2.5) }
-            Circle().strokeBorder(Palette.ink2, lineWidth: 1)
+            Circle().strokeBorder(Palette.muted, lineWidth: 1)
         }
         .frame(width: 14, height: 14)
         .accessibilityHidden(true)
@@ -145,7 +140,7 @@ private struct ReferenceRow: View {
         // them, and at the accessibility text sizes so does Choose photo, so the words keep the row's width.
         let beside = reference.photo == nil && !typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Palette.border).frame(height: 1).accessibilityHidden(true)
+            Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true)
             HStack(alignment: .center, spacing: 16) {
                 if let photo = reference.photo {
                     Image(uiImage: photo.preview)
@@ -153,28 +148,27 @@ private struct ReferenceRow: View {
                         .scaledToFill()
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .tokenShadow(.pill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .accessibilityLabel(OnboardingWords.referenceAlt)
                         .accessibilityAddTraits(.isImage)
                         .accessibilityIdentifier("referenceThumb")
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(OnboardingWords.referenceTitle)
-                        .font(.app(size: 13.5, weight: .medium, relativeTo: .subheadline))
+                        .font(.app(.small, weight: .medium))
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(OnboardingWords.referenceText)
-                        .font(.app(size: 11.5, relativeTo: .caption))
+                        .font(.app(.small))
                         .lineSpacing(2)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if let state {
                         state.padding(.top, 2)
                     }
                     if let note = reference.note {
                         Text(note)
-                            .font(.app(size: 12, relativeTo: .caption))
-                            .foregroundStyle(ColorToken.badgePeachInk.color)
+                            .font(.app(.small))
+                            .foregroundStyle(Palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                             .accessibilityIdentifier("referenceNote")
@@ -186,9 +180,9 @@ private struct ReferenceRow: View {
             .padding(.top, 22)
             if !beside { actions.padding(.top, 12) }
             Text(after)
-                .font(.app(size: 11.5, relativeTo: .caption))
+                .font(.app(.small))
                 .lineSpacing(3)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
                 .accessibilityIdentifier("portraitNext")
@@ -229,18 +223,18 @@ private struct ReferenceRow: View {
                     Text(reference.photo == nil ? OnboardingWords.choosePhoto : OnboardingWords.change)
                 }
                 .menuStyle(.button)
-                .buttonStyle(.quietPill(size: .compact))
+                .buttonStyle(.btn(small: true))
                 .disabled(reference.busy)
                 .accessibilityIdentifier("choosePhoto")
             } else {
                 Button(reference.photo == nil ? OnboardingWords.choosePhoto : OnboardingWords.change) { picking = true }
-                    .buttonStyle(.quietPill(size: .compact))
+                    .buttonStyle(.btn(small: true))
                     .disabled(reference.busy)
                     .accessibilityIdentifier("choosePhoto")
             }
             if reference.photo != nil {
                 Button(OnboardingWords.remove) { Task { await reference.remove() } }
-                    .buttonStyle(WelcomeLinkStyle(size: 13, color: Palette.ink3))
+                    .buttonStyle(.btnPlain)
                     .padding(.horizontal, 10)
                     .disabled(reference.busy)
                     .accessibilityIdentifier("removePhoto")
@@ -254,19 +248,19 @@ private struct ReferenceRow: View {
         let shown: ReferencePhoto.State? = reference.preparing ? .saving : reference.photo?.state
         switch shown {
         case .saving:
-            return AnyView(Text(OnboardingWords.referenceSaving).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3))
+            return AnyView(Text(OnboardingWords.referenceSaving).font(.app(.small)).foregroundStyle(Palette.muted))
         case .saved:
             return AnyView(Label(OnboardingWords.referenceSaved, systemImage: "checkmark")
-                .font(.app(size: 12, relativeTo: .caption))
-                .foregroundStyle(Palette.accentText)
+                .font(.app(.small))
+                .foregroundStyle(Palette.accent)
                 .accessibilityIdentifier("referenceSaved"))
         case .failed:
             return nil
         case nil:
             guard reference.earlier > 0 else { return nil }
             return AnyView(Text(OnboardingWords.referenceEarlier)
-                .font(.app(size: 12, relativeTo: .caption))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true))
         }
     }

@@ -56,7 +56,7 @@ struct JournalPromptCard: View {
     var body: some View { card(Model(latest: latest, standing: standing)) }
 
     private func card(_ m: Model) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         return Button { dashboard.open(AppRoute(.journal, query: ["new": "1"])) } label: {
             CardMinHeight(min: 236 - 38, fills: true) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -69,12 +69,11 @@ struct JournalPromptCard: View {
                         Text(m.button)
                         Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .medium))
                     }
-                    .font(.app(.footnote, weight: .medium))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small, weight: .medium))
+                    .foregroundStyle(Palette.muted)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 34)
                     .background(Palette.surface, in: Capsule())
-                    .tokenShadow(.pill, in: Capsule())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { inner = $0 }
@@ -85,12 +84,11 @@ struct JournalPromptCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 ZStack {
-                    GradientFill(CardTint.blush.gradient)
+                    Palette.surface
                     orb
                 }
                 .clipShape(shape)
-                .overlay(shape.strokeBorder(Palette.cardEdge))
-                .tokenShadow(.card, in: shape)
+                .overlay(shape.strokeBorder(Palette.line))
             }
             .contentShape(shape)
         }
@@ -102,28 +100,27 @@ struct JournalPromptCard: View {
 
     private func words(_ m: Model) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Your health journal").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+            Text("Your health journal").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("How are you feeling today?")
-                .font(.app(size: 22, weight: .medium, relativeTo: .title2))
-                .tracking(-0.22)
+                .font(.app(.reading, weight: .medium))
                 .lineSpacing(2)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
             if let line = m.line {
                 HomeFlowRow(spacing: 8, lineSpacing: 6) {
-                    if let mood = m.mood { Badge(mood, tone: .sage) }
-                    Text(line).font(.app(.footnote)).foregroundStyle(Palette.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    if let mood = m.mood { Chip(mood) }
+                    Text(line).font(.app(.small)).foregroundStyle(Palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 12)
             } else {
-                Text("A thought, a feeling, a little context.").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                Text("A thought, a feeling, a little context.").font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
             if let standing = m.standing {
-                Text(standing).font(.app(.caption)).foregroundStyle(Palette.ink2)
+                Text(standing).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
             }
@@ -253,14 +250,14 @@ enum JournalOrbColors {
     static let core = Themed<CSSColor>(0xFFF2EC, 0xFFD0C4)
     static let mid = Themed<CSSColor>(0xF6BCC2, 0xC4608C)
     static let edge = Themed<CSSColor>(0xC6AEF0, 0x452C84)
-    static let rose = Themed<CSSColor>(.rgba(244, 136, 176, 0.85), .rgba(255, 104, 158, 0.62))
-    static let peach = Themed<CSSColor>(.rgba(255, 182, 128, 0.85), .rgba(255, 166, 116, 0.55))
-    static let lilac = Themed<CSSColor>(.rgba(166, 140, 248, 0.8), .rgba(132, 102, 255, 0.85))
-    static let glow = Themed<CSSColor>(.rgba(255, 247, 240, 0.95), .rgba(255, 224, 210, 0.5))
-    static let rim = Themed<CSSColor>(.rgba(255, 255, 255, 0.55), .rgba(255, 186, 214, 0.5))
-    static let shade = Themed<CSSColor>(.rgba(150, 86, 140, 0.28), .rgba(22, 8, 32, 0.4))
-    static let shine = Themed<CSSColor>(.rgba(255, 255, 255, 0.85), .rgba(255, 240, 236, 0.65))
-    static let halo = Themed<CSSColor>(.rgba(240, 164, 182, 0.42), .rgba(222, 104, 150, 0.34))
+    static let rose = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let peach = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let lilac = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let glow = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let rim = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let shade = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let shine = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
+    static let halo = Themed<CSSColor>(CSSColor(0xB4ADA3), CSSColor(0xB4ADA3))
     /// The state's veil (JournalOrbLook.veil).
     static let veil = Themed<CSSColor>(0xECE6F4, 0x3B3453)
 

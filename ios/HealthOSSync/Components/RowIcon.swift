@@ -7,7 +7,7 @@ struct RowIcon: View {
     let systemName: String
     /// The column's width at the default text size.
     var width: CGFloat = RowIcon.column
-    var color: Color = Palette.accentText
+    var color: Color = Palette.accent
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     /// More's column, at the default text size.

@@ -16,7 +16,6 @@ extension AppRoute {
 /// sheet, or runs `action` (another tab of this page).
 struct SleepMetricFrame<Content: View>: View {
     let title: String
-    let tint: CardTint
     /// An empty card keeps the design's 3.6:1; one with a reading grows to fit its chart (sleep.css), at least 176.
     var empty = false
     /// What VoiceOver reads for the whole card.
@@ -35,8 +34,8 @@ struct SleepMetricFrame<Content: View>: View {
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            .card(tint)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card()
+            .contentShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         }
         .buttonStyle(CardPressStyle())
         .accessibilityLabel(spoken)
@@ -54,15 +53,14 @@ struct SleepValueRow: View {
         HStack(alignment: value == nil ? .bottom : .lastTextBaseline, spacing: 8) {
             if let value {
                 Text(value)
-                    .font(.app(size: 38, weight: .medium, relativeTo: .largeTitle))
-                    .tracking(-0.03 * 38)
+                    .font(.app(.reading, weight: .medium))
                     .foregroundStyle(Palette.ink)
             } else {
                 Capsule().fill(Palette.ink).frame(width: 22, height: 3).padding(.top, 14).padding(.bottom, 2)
             }
             Text(unit)
-                .font(.app(size: 11, relativeTo: .caption2))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .padding(.bottom, value == nil ? 0 : 3)
                 .offset(y: value == nil ? 6 : 0)
         }
@@ -89,8 +87,8 @@ private struct SleepFoot<Trailing: View>: View {
                 trailing
             }
         }
-        .font(.app(size: 11.5, relativeTo: .caption2))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
         .padding(.top, 12)
     }
 }
@@ -120,7 +118,7 @@ struct SleepNightCard: View {
         if let h = night.asleepHours {
             let change = summary?.sleep?.change.map { $0 * 100 }
             let source = context.source
-            SleepMetricFrame(title: "Sleep", tint: .lavender,
+            SleepMetricFrame(title: "Sleep",
                              spoken: spoken("Sleep", "\(Fmt.number(h, 1)) hours", change.flatMap { SleepChangeChip.shows($0) ? Self.changeWords($0) : nil }, context.label, source),
                              hint: "Opens Sleep details", action: { sheet(.sleepHours) }) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -138,9 +136,9 @@ struct SleepNightCard: View {
                 }
             }
         } else if context.bare {
-            empty(id: "sleep.total", title: "Sleep", tint: .lavender, unit: "hours", metric: .sleepHours)
+            empty(id: "sleep.total", title: "Sleep", unit: "hours", metric: .sleepHours)
         } else {
-            noReading(title: "Sleep", tint: .lavender, unit: "hours", notes: [SleepWords.noNight], foot: context.label)
+            noReading(title: "Sleep", unit: "hours", notes: [SleepWords.noNight], foot: context.label)
         }
     }
 
@@ -149,14 +147,14 @@ struct SleepNightCard: View {
     @ViewBuilder private var performance: some View {
         let title = "Sleep performance"
         if let v = night.performance {
-            score(title: title, tint: .green, value: v, metric: .sleepPerformance, foot: SleepWords.performanceFoot(source: night.source))
+            score(title: title, value: v, metric: .sleepPerformance, foot: SleepWords.performanceFoot(source: night.source))
         } else if context.bare {
-            empty(id: "sleep.score", title: title, tint: .green, unit: "%", metric: .sleepPerformance)
+            empty(id: "sleep.score", title: title, unit: "%", metric: .sleepPerformance)
         } else if !context.whoop {
             // Only WHOOP (or NOOP reading its strap) scores a night this way: say so, rather than wait for a reading that won't come.
-            noReading(title: title, tint: .green, unit: "%", notes: SleepWords.performanceNoReading, foot: SleepWords.whoopOnly, connect: true)
+            noReading(title: title, unit: "%", notes: SleepWords.performanceNoReading, foot: SleepWords.whoopOnly, connect: true)
         } else {
-            noReading(title: title, tint: .green, unit: "%", notes: night.asleepHours == nil ? [SleepWords.noNight] : [SleepWords.noWhoopNight],
+            noReading(title: title, unit: "%", notes: night.asleepHours == nil ? [SleepWords.noNight] : [SleepWords.noWhoopNight],
                       foot: context.label)
         }
     }
@@ -164,27 +162,27 @@ struct SleepNightCard: View {
     @ViewBuilder private var efficiency: some View {
         let title = "Sleep efficiency"
         if let v = night.efficiency {
-            score(title: title, tint: .blue, value: v, metric: .sleepEfficiency, foot: SleepWords.efficiencyFoot)
+            score(title: title, value: v, metric: .sleepEfficiency, foot: SleepWords.efficiencyFoot)
         } else if context.bare {
-            empty(id: "sleep.efficiency", title: title, tint: .blue, unit: "%", metric: .sleepEfficiency)
+            empty(id: "sleep.efficiency", title: title, unit: "%", metric: .sleepEfficiency)
         } else {
-            noReading(title: title, tint: .blue, unit: "%", notes: night.asleepHours == nil ? [SleepWords.noNight] : SleepWords.efficiencyNoReading,
+            noReading(title: title, unit: "%", notes: night.asleepHours == nil ? [SleepWords.noNight] : SleepWords.efficiencyNoReading,
                       foot: context.label)
         }
     }
 
     /// A score card: the value, Good, Fair or Low, and the bar.
-    private func score(title: String, tint: CardTint, value: Double, metric: MetricKey, foot: String) -> some View {
+    private func score(title: String, value: Double, metric: MetricKey, foot: String) -> some View {
         let band = SleepWords.band(value)
         let text = Self.score(value)
-        return SleepMetricFrame(title: title, tint: tint, spoken: spoken(title, "\(text) percent", band, foot),
+        return SleepMetricFrame(title: title, spoken: spoken(title, "\(text) percent", band, foot),
                                 hint: "Opens \(title) details", action: { sheet(metric) }) {
             VStack(alignment: .leading, spacing: 0) {
                 SleepValueRow(value: text, unit: "%")
-                SleepScorePill(band: band).padding(.top, 10)
+                Chip(band).padding(.top, 10)
                 Spacer(minLength: 0)
                 SleepScoreBar(value: value, label: "\(title) \(text)%, \(band.lowercased())").padding(.top, 12)
-                Text(foot).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+                Text(foot).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
             }
@@ -192,20 +190,20 @@ struct SleepNightCard: View {
     }
 
     /// The design's empty card (VitalCard with no value): the shared signal card, empty.
-    private func empty(id: String, title: String, tint: CardTint, unit: String, metric: MetricKey) -> some View {
-        SignalCard(signal: Signal(id: id, title: title, tint: tint, unit: unit, value: nil, metric: metric, page: .sleepTrends),
+    private func empty(id: String, title: String, unit: String, metric: MetricKey) -> some View {
+        SignalCard(signal: HomeSignal(id: id, title: title, unit: unit, value: nil, metric: metric, page: .sleepTrends),
                    date: night.date, variant: .compact, section: "Sleep")
     }
 
     /// A card without a reading, for what the shared empty card doesn't cover: a source that doesn't measure this, or a
     /// night with nothing recorded (Sleep.tsx NoReading). Its ↗ opens the Trends tab.
-    private func noReading(title: String, tint: CardTint, unit: String, notes: [String], foot: String, connect: Bool = false) -> some View {
-        SleepMetricFrame(title: title, tint: tint, empty: true, spoken: spoken(title, "no reading", notes.joined(separator: ". "), foot),
+    private func noReading(title: String, unit: String, notes: [String], foot: String, connect: Bool = false) -> some View {
+        SleepMetricFrame(title: title, empty: true, spoken: spoken(title, "no reading", notes.joined(separator: ". "), foot),
                          hint: "Opens Sleep trends", action: { open(.trends) }) {
             VStack(alignment: .leading, spacing: 0) {
                 SleepValueRow(value: nil, unit: unit)
                 ForEach(Array(notes.enumerated()), id: \.offset) { i, note in
-                    Text(note).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+                    Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, i == 0 ? 12 : 4)
                 }
@@ -219,7 +217,7 @@ struct SleepNightCard: View {
     }
 
     private var connectLabel: some View {
-        Text("Connect").font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+        Text("Connect").font(.app(.small)).foregroundStyle(Palette.muted)
     }
 
     private func sheet(_ metric: MetricKey) {
@@ -245,15 +243,14 @@ private struct SleepCardTitle: View {
     var open: (() -> Void)?
 
     var body: some View {
-        let style: Font.TextStyle = size > 14 ? .subheadline : .footnote
         HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.app(size: size, weight: .medium, relativeTo: style)).foregroundStyle(Palette.ink)
+            Text(title).font(.app(.title)).foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let open {
                 Button(action: open) {
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -292,7 +289,7 @@ struct SleepStagesCard: View {
                 .padding(.top, 14)
                 if !staged {
                     Text(SleepWords.stagesNote(source: night.source, date: night.date, today: night.today))
-                        .font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                        .font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 }
@@ -320,7 +317,7 @@ struct SleepFigureItem: Identifiable {
 private struct SleepNoData: View {
     let text: String
     var body: some View {
-        Text(text).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -333,29 +330,29 @@ struct SleepInsightsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             SleepCardTitle(title: "Sleep insights", size: 15).padding(.bottom, 14)
             if rows.isEmpty {
-                Text(SleepWords.insightsEmpty).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink3)
+                Text(SleepWords.insightsEmpty).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(rows) { row in
-                let (symbol, tone) = SleepInsightRow.style(row.icon)
+                let symbol = SleepInsightRow.symbol(row.icon)
                 Button { open(row.tab) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: symbol)
                             .font(.system(size: 15, weight: .semibold))
                             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                            .foregroundStyle(tone.ink)
+                            .foregroundStyle(Palette.muted)
                             .frame(width: 36, height: 36)
-                            .background(tone.background, in: Circle())
+                            .background(Palette.hover, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(row.text).font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                            Text(row.text).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             if let note = row.note {
-                                Text(note).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink3)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
                     }
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -391,11 +388,11 @@ struct SleepTimelineCard: View {
                         if let color = fact.color {
                             Circle().fill(color).frame(width: 12, height: 12).padding(.top, 2)
                         } else {
-                            Image(systemName: "moon").font(.system(size: 14)).foregroundStyle(Palette.ink2).frame(width: 16)
+                            Image(systemName: "moon").font(.system(size: 14)).foregroundStyle(Palette.muted).frame(width: 16)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(fact.label).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2)
-                            Text(fact.value).font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                            Text(fact.label).font(.app(.small)).foregroundStyle(Palette.muted)
+                            Text(fact.value).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -404,7 +401,7 @@ struct SleepTimelineCard: View {
                 .padding(.top, 18)
                 if let note = night.source == "whoop" ? SleepWords.whoopTimeline : night.source == "noop" ? SleepWords.noopTimeline : nil,
                    segs.isEmpty {
-                    Text(note).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                    Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 }
             } else {
@@ -426,7 +423,7 @@ struct SleepTimelineCard: View {
 
     private var facts: [Fact] {
         var out: [Fact] = []
-        if let t = night.fellAsleep { out.append(Fact(id: "fell", label: "Fell asleep", value: SleepClock.wall(t), color: Palette.hypAwake)) }
+        if let t = night.fellAsleep { out.append(Fact(id: "fell", label: "Fell asleep", value: SleepClock.wall(t), color: Palette.stageAwake)) }
         if let t = night.deepPeak { out.append(Fact(id: "deep", label: "Deepest sleep", value: SleepClock.wall(t), color: Palette.stageDeep)) }
         if let t = night.wokeUp { out.append(Fact(id: "woke", label: "Woke up", value: SleepClock.wall(t), color: Palette.stageLight)) }
         if let h = night.inBedHours { out.append(Fact(id: "bed", label: "In bed", value: Fmt.hoursMinutes(h), color: nil)) }
@@ -448,7 +445,7 @@ struct SleepRestingHrCard: View {
         let change: Double? = w.flatMap { w in w.avg.flatMap { avg in w.prev.flatMap { $0 == 0 ? nil : (avg - $0) / $0 * 100 } } }
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
-                Text("Resting heart rate").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                Text("Resting heart rate").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let change, SleepChangeChip.shows(change) {
@@ -457,20 +454,20 @@ struct SleepRestingHrCard: View {
             }
             if let latest = v?.latest {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Fmt.number(latest.value)).font(.app(size: 40, weight: .medium, relativeTo: .largeTitle)).tracking(-1.2).foregroundStyle(Palette.ink)
-                    Text("bpm").font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink2)
+                    Text(Fmt.number(latest.value)).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text("bpm").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 6)
                 .accessibilityElement(children: .combine)
                 if points.count > 1 {
-                    SignalLine(points: points, color: Palette.series1).frame(height: 52).padding(.top, 10)
+                    SignalLine(points: points, color: Palette.accent).frame(height: 52).padding(.top, 10)
                         .accessibilityLabel("Resting heart rate, last 14 days")
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(v?.status.flatMap { Self.statusWords[$0] } ?? "Building your baseline")
-                        .font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                        .font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     if let s = summary, latest.date != s.date {
-                        Text(Fmt.day(latest.date)).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                        Text(Fmt.day(latest.date)).font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                 }
                 .padding(.top, 10)

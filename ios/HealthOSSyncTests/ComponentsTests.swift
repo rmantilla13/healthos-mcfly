@@ -136,7 +136,7 @@ final class ComponentsTests: XCTestCase {
     /// on the web; at the accessibility sizes its words wrap instead, so none is cut off.
     func testTheQuietPillsWordsWrapOnlyAtTheAccessibilitySizes() {
         func size(_ title: String, _ type: DynamicTypeSize, width: CGFloat, _ pill: PillSize = .regular) -> CGSize {
-            UIHostingController(rootView: Button(title) {}.buttonStyle(.quietPill(size: pill)).environment(\.dynamicTypeSize, type))
+            UIHostingController(rootView: Button(title) {}.buttonStyle(.btn(size: pill)).environment(\.dynamicTypeSize, type))
                 .sizeThatFits(in: CGSize(width: width, height: 3000))
         }
         let long = "Connect your own key to keep asking"
@@ -158,7 +158,7 @@ final class ComponentsTests: XCTestCase {
     func testTheAccentPillsWordsWrapOnlyAtTheAccessibilitySizes() {
         func size(_ title: String, _ type: DynamicTypeSize, width: CGFloat, arrow: Bool = true) -> CGSize {
             UIHostingController(rootView: Button { } label: { WelcomeButtonLabel(title, arrow: arrow) }
-                .buttonStyle(.accentPill).environment(\.dynamicTypeSize, type))
+                .buttonStyle(.btnPrimary).environment(\.dynamicTypeSize, type))
                 .sizeThatFits(in: CGSize(width: width, height: 3000))
         }
         for type in [DynamicTypeSize.large, .xxxLarge] {
@@ -276,7 +276,7 @@ final class ComponentsTests: XCTestCase {
         }
         XCTAssertEqual(colour, "var(--accent)", "the web's CardChoices box")
         XCTAssertEqual(CardChoicesCheckboxStyle.ticked, Palette.accent)
-        XCTAssertEqual(CardChoicesCheckboxStyle.tick, Palette.accentInk)
+        XCTAssertEqual(CardChoicesCheckboxStyle.tick, Palette.surface)
 
         // Drawn: a ticked box is the accent's colour, not the ink's.
         func rgb(_ color: Color) -> [Int] {

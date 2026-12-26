@@ -212,7 +212,7 @@ struct TodayContent: View {
     private var banners: some View {
         VStack(spacing: 10) {
             if let error = dashboard.error {
-                HomeBanner(icon: "wifi.exclamationmark", iconColor: Palette.bannerBadInk, background: Palette.bannerBadBg, ink: Palette.bannerBadInk,
+                HomeBanner(icon: "wifi.exclamationmark", iconColor: Palette.ink, background: Palette.errorSoft, ink: Palette.ink,
                            weight: .regular, text: Text(error)) { EmptyView() }
             }
             if NoSourcesBanner.shows(dashboard.status) { NoSourcesBanner() }
@@ -244,28 +244,28 @@ private struct FlagBanner: View {
     @Environment(Dashboard.self) private var dashboard
 
     var body: some View {
-        let tone: Tone = flag.caution ? .peach : .blue
+        let tone: Tone = flag.caution ? .watch : .quiet
         let route = flag.page.flatMap { AppRoute(page: $0) } ?? .vitals
         Button { dashboard.open(route) } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: flag.caution ? "heart.text.square" : "waveform.path.ecg").font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(tone.ink)
+                    .foregroundStyle(tone.color)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(flag.title).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                    Text(flag.text).font(.app(.footnote)).foregroundStyle(Palette.ink2)
-                    if let note { Text(note).font(.app(.footnote)).foregroundStyle(Palette.ink3).padding(.top, 3) }
+                    Text(flag.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(flag.text).font(.app(.small)).foregroundStyle(Palette.muted)
+                    if let note { Text(note).font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 3) }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink3)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -284,7 +284,7 @@ struct WeekCard: View {
         var s = WeekText.body(week, stepGoal: stepGoal)
         for run in s.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
             s[run.range].inlinePresentationIntent = nil
-            s[run.range].font = .app(.subheadline, weight: .semibold)
+            s[run.range].font = .app(.text, weight: .semibold)
             s[run.range].foregroundColor = Palette.ink
         }
         return s
@@ -293,11 +293,11 @@ struct WeekCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let week {
-                Text(WeekText.title(week)).font(.app(.caption, weight: .semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(Palette.ink3)
-                Text(Self.text(week, stepGoal: stepGoal)).font(.app(.subheadline)).lineSpacing(5).foregroundStyle(Palette.ink2)
+                Text(WeekText.title(week)).font(.app(.small, weight: .semibold)).foregroundStyle(Palette.muted)
+                Text(Self.text(week, stepGoal: stepGoal)).font(.app(.text)).lineSpacing(5).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Vitals from your latest night, compared with your own last 30 days.").font(.app(.subheadline)).foregroundStyle(Palette.ink2)
+                Text("Vitals from your latest night, compared with your own last 30 days.").font(.app(.text)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

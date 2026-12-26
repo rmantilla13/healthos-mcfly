@@ -20,7 +20,7 @@ struct JournalComposer: View {
     static func artWidth(_ inner: CGFloat) -> CGFloat { min(200, max(150, inner * 0.26)) }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         let art = Self.artWidth(inner)
         HStack(spacing: 24) {
             form
@@ -43,7 +43,7 @@ struct JournalComposer: View {
                     .clipShape(shape)
             }
         }
-        .background { CardSurface(tint: .blush, shape: shape) }
+        .panelSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(JournalWords.newCheckIn)
     }
@@ -52,7 +52,7 @@ struct JournalComposer: View {
         VStack(alignment: .leading, spacing: 14) {
             // Kept current, as the web's every 20 seconds.
             TimelineView(.periodic(from: .now, by: 20)) { context in
-                Eyebrow("Today, \(JournalText.now(context.date, timeZone: timeZone))")
+                Text("Today, \(JournalText.now(context.date, timeZone: timeZone))").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             JournalMoodChips(mood: Binding(get: { model.mood }, set: { model.setMood($0) }), label: JournalWords.moods, id: "journal.mood")
             VStack(alignment: .trailing, spacing: 6) {
@@ -60,8 +60,8 @@ struct JournalComposer: View {
                                label: JournalWords.box, id: "journal.box", focused: focused)
                 if let left = JournalText.left(model.text) {
                     Text(left)
-                        .font(.app(size: 12, relativeTo: .caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .onAppear { AccessibilityNotification.Announcement(left).post() }
                 }
             }
@@ -69,7 +69,7 @@ struct JournalComposer: View {
                 HStack(spacing: 14) { saveButton; savedLine }
                 VStack(alignment: .leading, spacing: 10) { saveButton; savedLine }
             }
-            if let error = model.saveError { ErrorNote(error) }
+            if let error = model.saveError { Problem(error) }
         }
     }
 
@@ -79,7 +79,7 @@ struct JournalComposer: View {
                 if await model.save() { focused.wrappedValue = true }
             }
         }
-        .buttonStyle(.accentPill)
+        .buttonStyle(.btnPrimary)
         .disabled(!model.canSave)
         // ⌘↩ saves, as on the web; Return alone is a new line.
         .keyboardShortcut(.return, modifiers: .command)
@@ -93,8 +93,8 @@ struct JournalComposer: View {
                 Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
                 Text(JournalWords.saved).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.app(size: 13, relativeTo: .footnote))
-            .foregroundStyle(Palette.accentText)
+            .font(.app(.small))
+            .foregroundStyle(Palette.accent)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("journal.saved")
             .onAppear { AccessibilityNotification.Announcement(JournalWords.saved).post() }
@@ -156,14 +156,14 @@ private struct JournalMoodChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                .foregroundStyle(chosen ? Palette.accentText : Palette.ink2)
+                .font(.app(.small, weight: .medium))
+                .foregroundStyle(chosen ? Palette.accent : Palette.muted)
                 .lineLimit(1)
                 .padding(.horizontal, padding)
                 .frame(minHeight: height)
-                .background(chosen ? Palette.accentSoft : Palette.surface, in: Capsule())
-                .overlay { if chosen { Capsule().strokeBorder(Palette.choiceBorder, lineWidth: 1.5) } }
-                .background { if !chosen { Color.clear.tokenShadow(.pill, in: Capsule()) } }
+                .background(chosen ? Palette.hover : Palette.surface, in: Capsule())
+                .overlay { if chosen { Capsule().strokeBorder(Palette.accent, lineWidth: 1.5) } }
+                .background { if !chosen { Color.clear } }
                 // The pill is the web's 32 points; its tap area reaches the system's 44.
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
@@ -186,9 +186,9 @@ struct JournalTextBox: View {
     @ScaledMetric(relativeTo: .subheadline) private var minHeight: CGFloat = 112
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         TextEditor(text: $text)
-            .font(.app(size: 14, relativeTo: .subheadline))
+            .font(.app(.text))
             .foregroundStyle(Palette.ink)
             .lineSpacing(3)
             .scrollContentBackground(.hidden)
@@ -199,15 +199,15 @@ struct JournalTextBox: View {
             .background(alignment: .topLeading) {
                 if text.isEmpty, let placeholder {
                     Text(placeholder)
-                        .font(.app(size: 14, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.text))
+                        .foregroundStyle(Palette.muted)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 14)
                         .accessibilityHidden(true)
                 }
             }
             .background(Palette.surface, in: shape)
-            .overlay(shape.strokeBorder(Palette.border))
+            .overlay(shape.strokeBorder(Palette.line))
             .accessibilityLabel(label)
             .accessibilityIdentifier(id)
     }

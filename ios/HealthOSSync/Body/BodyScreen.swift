@@ -298,8 +298,7 @@ private struct BodyDevicesHead: View {
 
     var body: some View {
         let nav = DayNav(today: summary.today,
-                         date: Binding(get: { dashboard.date }, set: { d in Task { await dashboard.show(date: d) } }),
-                         label: { Fmt.day($0, "EEEMMMdyyyy") })
+                         date: Binding(get: { dashboard.date }, set: { d in Task { await dashboard.show(date: d) } }))
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center) {
                 title
@@ -315,7 +314,7 @@ private struct BodyDevicesHead: View {
     }
 
     private var title: some View {
-        Text("From your devices").font(.app(size: 17, weight: .medium, relativeTo: .headline)).foregroundStyle(Palette.ink)
+        Text("From your devices").font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -327,9 +326,9 @@ private struct BodyAllHidden: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("All the cards on this page are hidden. Choose the ones to show with Edit widgets on Home, or in your Profile.")
-                .font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             Button("Open your Profile") { dashboard.open(.profile) }
-                .font(.app(.footnote, weight: .semibold)).foregroundStyle(Palette.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                .font(.app(.small, weight: .semibold)).foregroundStyle(Palette.accent).buttonStyle(.plain).frame(minHeight: 44)
         }
         .card()
         .accessibilityElement(children: .contain)

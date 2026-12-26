@@ -1,26 +1,5 @@
 import SwiftUI
 
-/// A small capitalised line over a heading ("YOUR WORKSPACE", "UNDERSTAND YOUR BLOOD OXYGEN"). VoiceOver reads the
-/// words as written, not letter by letter.
-struct Eyebrow: View {
-    let text: String
-    /// 11 as the web's .eyebrow; a menu's is 10 (.menu-eyebrow).
-    var size: CGFloat = 11
-
-    init(_ text: String, size: CGFloat = 11) {
-        self.text = text
-        self.size = size
-    }
-
-    var body: some View {
-        Text(text)
-            .textCase(.uppercase)
-            .font(.app(size: size, weight: .medium, relativeTo: .caption2))
-            .tracking(size * 0.12)
-            .foregroundStyle(Palette.ink3)
-    }
-}
-
 extension String {
     /// The web's mark for a value there isn't: a dash, never a zero.
     static let emptyValue = "—"
@@ -30,7 +9,7 @@ extension String {
 struct EmptyValue: View {
     var body: some View {
         Text(String.emptyValue)
-            .foregroundStyle(Palette.ink3)
+            .foregroundStyle(Palette.muted)
             .accessibilityLabel("No data")
     }
 }
@@ -39,7 +18,7 @@ struct EmptyValue: View {
 /// there's no room, under them, and an optional slot below for the page's tabs or range picker.
 ///
 ///     PageIntro("Vitals", sub: "Your heart, breathing and temperature.") {
-///         Button("Manage sources") { … }.buttonStyle(.quietPill)
+///         Button("Manage sources") { … }.buttonStyle(.btn)
 ///     }
 struct PageIntro<Actions: View, Slot: View>: View {
     var title: String?
@@ -76,12 +55,11 @@ struct PageIntro<Actions: View, Slot: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
                 Text(title)
-                    .font(.app(size: 20, weight: .medium, relativeTo: .title3))
-                    .tracking(-0.2)
+                    .font(.app(.reading, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
             }
-            if let sub { Text(sub).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true) }
+            if let sub { Text(sub).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

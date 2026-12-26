@@ -236,7 +236,7 @@ struct NutritionRangeTab<Intro: View>: View {
             Unavailable("Couldn't load your nutrition", systemImage: "fork.knife", description: error)
         } else if read.loaded {
             Text("Nutrition isn't available from this server yet.")
-                .font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                .font(.app(.small)).foregroundStyle(Palette.muted)
                 .card()
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: 200)
@@ -338,9 +338,9 @@ struct FoodMetricValue: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(value).font(.app(size: 40, weight: .medium, relativeTo: .largeTitle)).tracking(-1.2).foregroundStyle(Palette.ink)
+            Text(value).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(unit).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(unit).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 6)
         .accessibilityElement(children: .combine)
@@ -353,7 +353,7 @@ private struct FoodCardHead: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if let day { Text(day).mutedSmall().lineLimit(1) }
@@ -371,7 +371,7 @@ private struct FoodCardFoot: View {
             Text(text)
             if let target { Text("Your target \(target)") }
         }
-        .font(.app(.caption2)).foregroundStyle(Palette.ink3)
+        .font(.app(.small)).foregroundStyle(Palette.muted)
     }
 }
 
@@ -387,14 +387,14 @@ struct FoodEnergyCard: View {
             if let last {
                 FoodMetricValue(value: Fmt.number(last.value), unit: "kcal")
             } else {
-                Text("No calories logged this week.").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("No calories logged this week.").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
             FoodDayBars(days: week, target: target, label: "Energy, last 7 days") { "\(Fmt.number($0)) kcal" }
             FoodCardFoot(text: "Last 7 days", target: target.map { "\(Fmt.number($0)) kcal" })
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .card(.peach)
+        .card()
     }
 }
 
@@ -411,14 +411,14 @@ struct FoodProteinCard: View {
             if let last {
                 FoodMetricValue(value: Fmt.number(last.value), unit: "grams")
             } else {
-                Text("No protein logged this week.").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("No protein logged this week.").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             if let delta = FoodMath.change(week, before) {
                 Text(FoodMath.changeText(delta))
-                    .font(.app(.caption2, weight: .medium))
+                    .font(.app(.small, weight: .medium))
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Palette.surface2, in: Capsule())
-                    .foregroundStyle(Palette.ink2)
+                    .background(Palette.hover, in: Capsule())
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -443,7 +443,7 @@ private struct FoodWaterCard: View {
             if let last {
                 FoodMetricValue(value: FoodMath.glassesText(last.value), unit: "\(FoodMath.glasses(last.value) == 1 ? "glass" : "glasses") · \(FoodMath.water(last.value, units: units))")
             } else {
-                Text("No water logged this week.").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("No water logged this week.").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
             GlassBars(days: week, target: target, label: "Water in glasses, last 7 days") { "\(FoodMath.glassesText($0)) glasses · \(FoodMath.water($0, units: units))" }
@@ -464,16 +464,16 @@ private struct FoodLoggedCard: View {
         let dates = FoodMath.dates(from: data.start, to: data.end)
         let cell: CGFloat = dates.count > 31 ? 9 : compact ? 11 : 14
         VStack(alignment: .leading, spacing: 8) {
-            Text("Days logged").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("Days logged").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             Text("\(logged.count) of \(FoodMath.days(dates.count))")
-                .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
+                .font(.app(.small, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .padding(.top, 6)
             Spacer(minLength: 0)
             NutritionFlow(spacing: 4, rowSpacing: 4) {
                 ForEach(dates, id: \.self) { d in
                     RoundedRectangle(cornerRadius: cell > 10 ? 4 : 3, style: .continuous)
-                        .fill(logged.contains(d) ? Palette.barAccent : Palette.grid)
+                        .fill(logged.contains(d) ? Palette.accent : Palette.line)
                         .frame(width: cell, height: cell)
                 }
             }
@@ -484,7 +484,7 @@ private struct FoodLoggedCard: View {
                 Spacer()
                 Text(Fmt.day(data.end))
             }
-            .font(.app(.caption2)).foregroundStyle(Palette.ink3)
+            .font(.app(.small)).foregroundStyle(Palette.muted)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .card()
@@ -497,10 +497,10 @@ private struct FoodNoAmountsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(latest.map { Fmt.relativeDay($0.date, today: today) } ?? "Nothing logged lately").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink)
+            Text(latest.map { Fmt.relativeDay($0.date, today: today) } ?? "Nothing logged lately").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink)
             LinkedText((latest.map { "You logged food \($0.app == "healthOS" ? "here" : "in \($0.app)"). " } ?? "")
                 + "You chose to see no amounts, so this shows only the days you logged, and Today what you logged. Change it in [your Profile](healthos://profile).")
-                .font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                .font(.app(.text)).foregroundStyle(Palette.muted)
         }
         .card()
     }
@@ -510,12 +510,12 @@ private struct FoodNoAmountsCard: View {
 private struct FoodNothingLoggedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Nothing logged yet").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("Nothing logged yet").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             LinkedText("Tell McFly what you ate on [Today](healthos://nutrition), or search foods and type amounts on the [Log](healthos://nutrition?tab=log) tab.")
-                .font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                .font(.app(.text)).foregroundStyle(Palette.muted)
             // The web's "then open the healthOS iPhone app": this is it.
             Text("Or keep using a food app that writes to Apple Health, such as MyFitnessPal, Cronometer, Lose It!, MacroFactor or Yazio, and turn on its Apple Health connection in that app. This iPhone reads it at its next sync, once you allow healthOS to read nutrition when Health asks.")
-                .font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                .font(.app(.text)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .card()
@@ -527,9 +527,9 @@ private struct FoodNothingLoggedCard: View {
 private enum MacroColor {
     static func of(_ key: String) -> Color {
         switch key {
-        case "protein_g": Palette.series1
-        case "carbs_g": Palette.series3
-        default: Palette.series2
+        case "protein_g": Palette.accent
+        case "carbs_g": Palette.data3
+        default: Palette.data2
         }
     }
 }
@@ -548,17 +548,17 @@ private struct MacroBalanceCard: View {
                 Text("\(Fmt.relativeDay(day.date, today: today)) · \(day.app)").mutedSmall()
             }
             if parts.isEmpty {
-                Text("No protein, carbs or fat logged that day.").font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                Text("No protein, carbs or fat logged that day.").font(.app(.text)).foregroundStyle(Palette.muted)
             } else {
                 let donut = MacroDonut(parts: parts, energy: mode == .all ? day.values["energy_kcal"] : nil).frame(width: 124, height: 124)
                 let list = VStack(alignment: .leading, spacing: 10) {
                     ForEach(parts) { p in
                         HStack(spacing: 10) {
                             Circle().fill(MacroColor.of(p.key)).frame(width: 10, height: 10)
-                            Text(p.label).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink2)
+                            Text(p.label).font(.app(.text)).foregroundStyle(Palette.muted)
                             Spacer(minLength: 4)
-                            Text("\(Fmt.number(p.grams)) g").font(.app(size: 14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                            Text("\(p.percent)%").font(.app(.caption)).foregroundStyle(Palette.ink3).frame(minWidth: 40, alignment: .trailing)
+                            Text("\(Fmt.number(p.grams)) g").font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
+                            Text("\(p.percent)%").font(.app(.small)).foregroundStyle(Palette.muted).frame(minWidth: 40, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -590,9 +590,9 @@ struct MacroDonut: View {
             VStack(spacing: 0) {
                 if let energy {
                     Text(Fmt.number(energy)).font(.app(fixedSize: 22, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.ink)
-                    Text("kcal").font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                    Text("kcal").font(.app(.small)).foregroundStyle(Palette.muted)
                 } else {
-                    Text("by weight").font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                    Text("by weight").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -621,7 +621,7 @@ private struct MacroFooter: View {
                 }
             }
             .padding(.top, 10)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+            .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
         }
     }
 }
@@ -632,8 +632,8 @@ private struct FoodFooterCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.app(.caption)).foregroundStyle(Palette.ink3)
-            Text(value).font(.app(.subheadline, weight: .medium)).monospacedDigit().foregroundStyle(Palette.ink)
+            Text(label).font(.app(.small)).foregroundStyle(Palette.muted)
+            Text(value).font(.app(.text, weight: .medium)).monospacedDigit().foregroundStyle(Palette.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -645,24 +645,24 @@ private struct FoodInsightsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Insights").font(.app(.headline)).foregroundStyle(Palette.ink)
+            Text("Insights").font(.app(.title)).foregroundStyle(Palette.ink)
             if insights.isEmpty {
                 Text("Patterns show up here once there are a few weeks of logs to compare: caffeine and that night's sleep, and drinks and the next morning's HRV.")
-                    .font(.app(.footnote)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(insights) { p in
-                    let (symbol, tone) = HomeInsightsCard.style(p.icon ?? "")
+                    let symbol = HomeInsightsCard.symbol(p.icon ?? "")
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: symbol)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(tone.ink)
+                            .foregroundStyle(Palette.muted)
                             .frame(width: 34, height: 34)
-                            .background(tone.background, in: Circle())
+                            .background(Palette.hover, in: Circle())
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.text).font(.app(.subheadline)).foregroundStyle(Palette.ink)
+                            Text(p.text).font(.app(.text)).foregroundStyle(Palette.ink)
                             Text(((p.detail ?? "") + " Days that go together, not proof that one causes the other.").trimmingCharacters(in: .whitespaces))
-                                .font(.app(.caption)).foregroundStyle(Palette.ink3)
+                                .font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -705,7 +705,7 @@ struct NutritionMacros: View {
         }
         if data.apps.count > 1 { FoodAppChoice(data: data).id("macros.apps") }
         Text("Days with nothing logged are left out, not counted as zero. When two apps logged the same day, one is shown and the other isn't added in, because food apps often copy each other's entries through Apple Health.")
-            .font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             .id("macros.note")
     }
 }
@@ -721,16 +721,16 @@ struct FoodDayCard: View {
         let parts = FoodMath.parts(day)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(Fmt.relativeDay(day.date, today: today)).font(.app(.headline)).foregroundStyle(Palette.ink)
+                Text(Fmt.relativeDay(day.date, today: today)).font(.app(.title)).foregroundStyle(Palette.ink)
                 Spacer()
                 Text(day.app)
-                    .font(.app(.caption, weight: .medium))
+                    .font(.app(.small, weight: .medium))
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Palette.surface2, in: Capsule())
-                    .foregroundStyle(Palette.ink2)
+                    .background(Palette.hover, in: Capsule())
+                    .foregroundStyle(Palette.muted)
             }
             if mode == .none || shown.isEmpty {
-                Text("You logged food in \(([day.app] + day.otherApps).joined(separator: ", ")).").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+                Text("You logged food in \(([day.app] + day.otherApps).joined(separator: ", ")).").font(.app(.small)).foregroundStyle(Palette.muted)
             } else {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { i in
@@ -746,7 +746,7 @@ struct FoodDayCard: View {
                 }
                 if parts.count == 3 { MacroSplit(parts: parts) }
                 if !day.otherApps.isEmpty {
-                    Text("Also logged in \(day.otherApps.joined(separator: ", ")), not added in.").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text("Also logged in \(day.otherApps.joined(separator: ", ")), not added in.").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -775,9 +775,9 @@ private struct MacroSplit: View {
                         Text("\(p.label) \(p.percent)%")
                     }
                 }
-                Text("by weight").foregroundStyle(Palette.ink3)
+                Text("by weight").foregroundStyle(Palette.muted)
             }
-            .font(.app(.caption)).foregroundStyle(Palette.ink2)
+            .font(.app(.small)).foregroundStyle(Palette.muted)
         }
         .accessibilityElement()
         .accessibilityLabel("By weight: " + parts.map { "\($0.label.lowercased()) \($0.percent)%" }.joined(separator: ", "))
@@ -821,9 +821,9 @@ struct NutritionHydration: View {
 
     private var nothing: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("No water or caffeine logged").font(.app(.headline)).foregroundStyle(Palette.ink)
+            Text("No water or caffeine logged").font(.app(.title)).foregroundStyle(Palette.ink)
             Text("Apps that log drinks, like WaterMinder or your food app, write water and caffeine to Apple Health, and they show up here.")
-                .font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .card()
     }
@@ -879,10 +879,10 @@ struct FoodChartCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(([FoodMath.days(points.count) + " logged"] + (medianNote ? ["median line"] : []) + [note].compactMap { $0 }).joined(separator: " · "))
-                        .font(.app(.caption)).foregroundStyle(Palette.ink3)
+                        .font(.app(.small)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -936,47 +936,47 @@ struct FoodChartCard: View {
         return Chart {
             ForEach(points) { p in
                 BarMark(x: .value("Day", p.date), y: .value(title, p.value), width: .fixed(bar))
-                    .foregroundStyle(p.id == picked?.id || (picked == nil && p.id == points.last?.id) ? Palette.series1 : Palette.bar)
+                    .foregroundStyle(p.id == picked?.id || (picked == nil && p.id == points.last?.id) ? Palette.accent : Palette.accent)
                     .cornerRadius(2)
                     .accessibilityLabel(Fmt.day(p.date))
                     .accessibilityValue(format(p.value))
             }
             if let median {
                 RuleMark(y: .value("Median", median))
-                    .foregroundStyle(Palette.ink3.opacity(0.35))
+                    .foregroundStyle(Palette.muted.opacity(0.35))
                     .lineStyle(StrokeStyle(lineWidth: 0.75))
             }
             if let target {
                 RuleMark(y: .value("Your target", target))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .annotation(position: .top, alignment: .trailing) {
-                        Text("Your target").font(.app(.caption2)).foregroundStyle(Palette.ink2)
+                        Text("Your target").font(.app(.small)).foregroundStyle(Palette.muted)
                             .padding(.horizontal, 4)
                             .background(Palette.surface.opacity(0.9), in: RoundedRectangle(cornerRadius: 4))
                     }
             }
             if let picked {
                 RuleMark(x: .value("Day", picked.date))
-                    .foregroundStyle(Palette.ink3.opacity(0.3))
+                    .foregroundStyle(Palette.muted.opacity(0.3))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(spacing: 1) {
-                            Text(format(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(Fmt.day(picked.date)).font(.app(.caption2))
+                            Text(format(picked.value)).font(.app(.small, weight: .semibold))
+                            Text(Fmt.day(picked.date)).font(.app(.small))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(Palette.ink)
                     }
             }
         }
         .chartScrub(Bindable(pick).selected)
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-            AxisGridLine().foregroundStyle(Palette.grid)
-            AxisValueLabel { if let n = v.as(Double.self) { Text(axis(n)) } }.font(.axis).foregroundStyle(Palette.ink3)
+            AxisGridLine().foregroundStyle(Palette.line)
+            AxisValueLabel { if let n = v.as(Double.self) { Text(axis(n)) } }.font(.axis).foregroundStyle(Palette.muted)
         } }
         .chartXAxis { AxisMarks(values: labelled) { v in
-            AxisValueLabel { if let d = v.as(String.self) { Text(Fmt.day(d)) } }.font(.axis).foregroundStyle(Palette.ink3)
+            AxisValueLabel { if let d = v.as(String.self) { Text(Fmt.day(d)) } }.font(.axis).foregroundStyle(Palette.muted)
         } }
         .accessibilityLabel("\(title) by day")
     }
@@ -1005,16 +1005,16 @@ struct FoodDayBars: View {
                 if let v = d.value {
                     let rect = CGRect(x: x - barW / 2, y: y(v), width: barW, height: max(1, size.height - y(v)))
                     let shape = UnevenRoundedRectangle(topLeadingRadius: min(4, barW / 2), topTrailingRadius: min(4, barW / 2), style: .continuous)
-                    ctx.fill(shape.path(in: rect), with: .color(i == accent ? Palette.series1 : Palette.bar))
+                    ctx.fill(shape.path(in: rect), with: .color(i == accent ? Palette.accent : Palette.accent))
                 } else {
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 2, y: size.height - 4, width: 4, height: 4)), with: .color(Palette.ink3.opacity(0.35)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - 2, y: size.height - 4, width: 4, height: 4)), with: .color(Palette.muted.opacity(0.35)))
                 }
             }
             if let target {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y(target)))
                 line.addLine(to: CGPoint(x: size.width, y: y(target)))
-                ctx.stroke(line, with: .color(Palette.ink2), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                ctx.stroke(line, with: .color(Palette.muted), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
         }
         .frame(height: height)
@@ -1046,11 +1046,11 @@ struct GlassBars: View {
             for (i, d) in days.enumerated() {
                 let x = slot * (CGFloat(i) + 0.5) - glassW / 2
                 guard let ml = d.value else {
-                    ctx.fill(Path(ellipseIn: CGRect(x: x + glassW / 2 - 2, y: size.height - 4, width: 4, height: 4)), with: .color(Palette.ink3.opacity(0.35)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x + glassW / 2 - 2, y: size.height - 4, width: 4, height: 4)), with: .color(Palette.muted.opacity(0.35)))
                     continue
                 }
                 let glasses = ml / 250
-                let color = i == accent ? Palette.series1 : Palette.bar
+                let color = i == accent ? Palette.accent : Palette.accent
                 for g in 0..<Int(glasses.rounded(.up)) {
                     let fill = min(1, glasses - Double(g))
                     let h = max(1, (step - gap) * CGFloat(fill))
@@ -1071,7 +1071,7 @@ struct GlassBars: View {
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: size.width, y: y))
-                ctx.stroke(line, with: .color(Palette.ink2), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                ctx.stroke(line, with: .color(Palette.muted), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
         }
         .frame(height: height)
@@ -1133,8 +1133,8 @@ private struct ChartTableToggle: View {
             option("tablecells", "Table", on: asTable) { asTable = true }
         }
         .padding(3)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title) view")
     }
@@ -1144,7 +1144,7 @@ private struct ChartTableToggle: View {
             Image(systemName: symbol)
                 .font(.caption)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                .foregroundStyle(on ? Palette.ink : Palette.muted)
                 .frame(width: 30, height: 26)
                 .background {
                     if on {
@@ -1171,14 +1171,14 @@ private struct FoodTableView: View {
         ScrollView {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
                 GridRow {
-                    ForEach(table.columns, id: \.self) { Text($0).font(.app(size: 12, weight: .medium, relativeTo: .caption)).foregroundStyle(Palette.ink3) }
+                    ForEach(table.columns, id: \.self) { Text($0).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted) }
                 }
                 .padding(.vertical, 6)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, cells in
-                    Divider().overlay(Palette.border).gridCellUnsizedAxes(.horizontal)
+                    Divider().overlay(Palette.line).gridCellUnsizedAxes(.horizontal)
                     GridRow {
                         ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                            Text(cell).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                            Text(cell).font(.app(.small)).foregroundStyle(Palette.ink)
                         }
                     }
                     .padding(.vertical, 6)
@@ -1221,8 +1221,8 @@ struct FoodAverageCard: View {
             let values = LazyVGrid(columns: [GridItem(.adaptive(minimum: inPane ? 88 : 120), spacing: inPane ? 12 : 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
                 ForEach(shown, id: \.self) { n in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(FoodMath.name(n)).font(.app(.caption)).foregroundStyle(Palette.ink2)
-                        Text(FoodMath.amount(n, avg[n]!)).font(.app(size: 22, weight: .medium, relativeTo: .title3)).tracking(-0.44).foregroundStyle(Palette.ink)
+                        Text(FoodMath.name(n)).font(.app(.small)).foregroundStyle(Palette.muted)
+                        Text(FoodMath.amount(n, avg[n]!)).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .accessibilityElement(children: .combine)
@@ -1261,7 +1261,7 @@ private struct FoodAppChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("On days two apps logged").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text("On days two apps logged").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Text("Use one app's totals. Automatic picks whichever logged the most that day.").mutedSmall()
             }
             NutritionFlow(spacing: 0, rowSpacing: 4) {
@@ -1269,8 +1269,8 @@ private struct FoodAppChoice: View {
                     let on = data.app == app
                     Button(app ?? "Automatic") { save(app) }
                         .buttonStyle(.plain)
-                        .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(on ? Palette.ink : Palette.muted)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .frame(minHeight: 36)
@@ -1283,11 +1283,11 @@ private struct FoodAppChoice: View {
                 }
             }
             .padding(3)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+            .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("App to use")
-            if let error { NoteBad(error, size: 12) }
+            if let error { Problem(error) }
         }
         .card()
     }
@@ -1321,9 +1321,9 @@ private struct HydrationSummaryCard: View {
         VStack(alignment: .leading, spacing: 6) {
             NutriCardHead(title: title) { Text("Last \(days) days").mutedSmall() }
             if let avg {
-                Text(format(avg)).font(.app(size: 32, weight: .medium, relativeTo: .title)).tracking(-0.96).foregroundStyle(Palette.ink)
+                Text(format(avg)).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("a day on average, over the \(points.count) \(points.count == 1 ? "day" : "days") logged").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+                Text("a day on average, over the \(points.count) \(points.count == 1 ? "day" : "days") logged").font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if let target { Text("Your target \(target)").mutedSmall() }
             } else {

@@ -600,14 +600,14 @@ struct AskMcFlyPill: View {
             action()
         } label: {
             HStack(spacing: 10) {
-                Orb(size: 24)
+                BrandMark().frame(width: 24, height: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Ask McFly")
-                        .font(.app(size: 13, weight: .medium, relativeTo: .subheadline))
+                        .font(.app(.small, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Text("A little more clarity")
-                        .font(.app(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -616,7 +616,6 @@ struct AskMcFlyPill: View {
             .padding(.vertical, 7)
             .frame(minHeight: 44)
             .background(Palette.surface, in: Capsule())
-            .tokenShadow(.pop, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(PillPress(animate: !reduceMotion))

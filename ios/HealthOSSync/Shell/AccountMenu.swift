@@ -51,7 +51,7 @@ struct AccountMenuSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Eyebrow("Your workspace", size: 10)
+                EmptyView()
                     .padding(.horizontal, 12)
                     .padding(.top, 2)
                     .padding(.bottom, 8)
@@ -61,7 +61,7 @@ struct AccountMenuSheet: View {
                 item(.privacy, "Privacy & data", "checkmark.shield")
                 if dashboard.isAdmin { item(.admin, "Admin", AppPage.admin.symbol) }
                 if dashboard.signOutOffered {
-                    Rectangle().fill(Palette.border).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
+                    Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
                     item(.signOut, "Sign out", "rectangle.portrait.and.arrow.right", quiet: true)
                         .accessibilityIdentifier("signOut")
                 }
@@ -72,11 +72,11 @@ struct AccountMenuSheet: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .font(.app(.body))
+        .font(.app(.text))
         // As tall as its rows; on the iPhone Duo's inner display, a centred sheet fitted to them (§2.7).
         .duoMenuSheet(height: height)
         .presentationCornerRadius(22)
-        .presentationBackground { GradientFill(.menuBg) }
+        .presentationBackground { Color.clear }
         // The menu is named as a whole; each row keeps its own name.
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Your workspace")
@@ -87,10 +87,10 @@ struct AccountMenuSheet: View {
     private func item(_ item: AccountMenuItem, _ title: String, _ symbol: String, quiet: Bool = false) -> some View {
         Button { choose(item) } label: {
             HStack(spacing: 12) {
-                RowIcon(systemName: symbol, width: 22, color: quiet ? Palette.ink3 : Palette.accentText)
+                RowIcon(systemName: symbol, width: 22, color: quiet ? Palette.muted : Palette.accent)
                 Text(title)
-                    .font(.app(size: 15, relativeTo: .body))
-                    .foregroundStyle(quiet ? Palette.ink3 : Palette.ink)
+                    .font(.app(.text))
+                    .foregroundStyle(quiet ? Palette.muted : Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12)
@@ -105,7 +105,7 @@ struct AccountMenuSheet: View {
 private struct MenuRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Palette.chip : .clear, in: RoundedRectangle(cornerRadius: Radius.nav, style: .continuous))
+            .background(configuration.isPressed ? Palette.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 }
 

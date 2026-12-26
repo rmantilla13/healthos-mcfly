@@ -63,15 +63,15 @@ struct ProfileAccountRow: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.border).frame(height: 1) }
+            if divider { Rectangle().fill(Palette.line).frame(height: 1) }
         }
     }
 
     @ViewBuilder
     private var actions: some View {
-        Badge("Signed in", tone: .sage)
+        Chip("Signed in")
         Button("Change password") { draft.toggle() }
-            .buttonStyle(ProfileQuietStyle())
+            .buttonStyle(.btnPlain(small: true))
             .accessibilityValue(draft.open ? "Expanded" : "Collapsed")
             .accessibilityIdentifier("changePassword")
     }
@@ -136,7 +136,7 @@ struct ProfilePasswordForm: View {
                     .focused($focus, equals: .current)
                     .submitLabel(.next)
                     .onSubmit { focus = .next }
-                    .profileInput()
+                    .inputBox()
                     .accessibilityLabel("Current password")
                     .accessibilityIdentifier("currentPassword")
             }
@@ -146,7 +146,7 @@ struct ProfilePasswordForm: View {
                     .focused($focus, equals: .next)
                     .submitLabel(.next)
                     .onSubmit { focus = .confirm }
-                    .profileInput()
+                    .inputBox()
                     .accessibilityLabel("New password")
                     .accessibilityIdentifier("newPassword")
             }
@@ -156,16 +156,16 @@ struct ProfilePasswordForm: View {
                     .focused($focus, equals: .confirm)
                     .submitLabel(.go)
                     .onSubmit { if ready { Task { await change() } } }
-                    .profileInput()
+                    .inputBox()
                     .accessibilityLabel("Confirm new password")
                     .accessibilityIdentifier("confirmPassword")
             }
             Button(draft.busy ? "Changing…" : "Change password") { Task { await change() } }
-                .buttonStyle(ProfilePillStyle(.accent, size: .regular))
+                .buttonStyle(.btnPrimary)
                 .disabled(draft.busy || !ready)
                 .accessibilityIdentifier("submitPassword")
             if let result = draft.result {
-                ProfileNote(text: result.text, good: result.ok).accessibilityIdentifier("passwordResult")
+                Text(result.text).font(.app(.small)).foregroundStyle(result.ok ? Palette.ink : Palette.error).accessibilityIdentifier("passwordResult")
             }
         }
         .autocorrectionDisabled()

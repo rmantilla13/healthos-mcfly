@@ -29,28 +29,28 @@ struct JournalEntryRow: View {
                 editor(edit)
             } else {
                 Text(shown.text)
-                    .font(.app(size: 14, relativeTo: .subheadline))
+                    .font(.app(.text))
                     .lineSpacing(5)
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: measure, alignment: .leading)
                     .accessibilityIdentifier("journal.entry.\(entry.id)")
             }
-            if let error = model.rowErrors[entry.id] { ErrorNote(error) }
+            if let error = model.rowErrors[entry.id] { Problem(error) }
         }
         .padding(.top, 12)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1).accessibilityHidden(true) }
+        .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true) }
     }
 
     /// The time, the mood and, while it isn't being changed, Edit and Delete on the right. At the accessibility sizes
     /// they go under the time, so nothing is cut off.
     private func head(mood: Mood?, editing: Bool) -> some View {
         let time = Text(JournalText.clock(entry.time))
-            .font(.app(size: 12, relativeTo: .caption))
-            .foregroundStyle(Palette.ink3)
-        let badge = mood.map { Badge($0.label, tone: JournalText.tone($0)) }
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
+        let badge = mood.map { Chip($0.label) }
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
@@ -112,7 +112,7 @@ struct JournalEntryRow: View {
                 Button(edit.busy ? JournalWords.saving : JournalWords.saveChanges) {
                     Task { await model.saveEdit(entry) }
                 }
-                .buttonStyle(.accentPill)
+                .buttonStyle(.btnPrimary)
                 .disabled(edit.busy || JournalModel.trimmed(edit.text).isEmpty)
                 .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityIdentifier("journal.entry.\(entry.id).saveChanges")
@@ -123,7 +123,7 @@ struct JournalEntryRow: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("journal.entry.\(entry.id).cancel")
             }
-            if let error = edit.error { ErrorNote(error) }
+            if let error = edit.error { Problem(error) }
         }
         .frame(maxWidth: 760, alignment: .leading)
     }

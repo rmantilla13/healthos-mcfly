@@ -61,15 +61,15 @@ struct TodayNutritionCard: View {
         /// home.css --home-meal-*, light and dark.
         var color: Color {
             switch self {
-            case .morning: Palette.dynamic(0xB6D4A4, 0x5F8A52)
-            case .midday: Palette.dynamic(0xB3C0EE, 0x5C69A6)
-            case .evening: Palette.dynamic(0xF0C391, 0xA8763F)
+            case .morning: Palette.accent
+            case .midday: Palette.accent
+            case .evening: Palette.accent
             }
         }
     }
 
     /// home.css --home-meal-empty.
-    static let emptySegment = Themed(.rgba(28, 37, 32, 0.07), .rgba(255, 255, 255, 0.08)).color
+    static let emptySegment = Palette.line
 
     static func minutes(_ time: String) -> Int {
         let parts = time.split(separator: ":")
@@ -155,11 +155,11 @@ struct TodayNutritionCard: View {
         let m = Model(entries: read ?? entries, date: date, today: today, mode: mode)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Text(m.title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                Text(m.title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button { dashboard.open(Self.logRoute(nutritionOn: on)) } label: {
-                    Orb(size: 22).frame(width: 44, height: 44).contentShape(Circle())
+                    BrandMark().frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .padding(-10)
@@ -181,8 +181,8 @@ struct TodayNutritionCard: View {
                         if i < Self.ticks.count - 1 { Spacer(minLength: 0) }
                     }
                 }
-                .font(.app(size: 10.5, relativeTo: .caption2))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 // Six times across one card: beyond this they'd no longer fit side by side. VoiceOver reads the
@@ -192,8 +192,8 @@ struct TodayNutritionCard: View {
             }
             if let empty = m.empty {
                 VStack(spacing: 6) {
-                    Text(empty.title).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                    Text(empty.text).font(.app(.caption)).foregroundStyle(Palette.ink2)
+                    Text(empty.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(empty.text).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -204,14 +204,14 @@ struct TodayNutritionCard: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(m.count) \(m.count == 1 ? "entry" : "entries")\(m.kcal > 0 ? " · \(Fmt.number(m.kcal)) kcal" : "")")
-                        .font(.app(size: 22, weight: .medium, relativeTo: .title2)).tracking(-0.44).foregroundStyle(Palette.ink)
+                        .font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                     if let latest = m.latest {
-                        Text(latest).font(.app(.caption)).foregroundStyle(Palette.ink2).lineLimit(1).truncationMode(.tail)
+                        Text(latest).font(.app(.small)).foregroundStyle(Palette.muted).lineLimit(1).truncationMode(.tail)
                     }
                 }
             }
         }
-        .modifier(LowerCard(tint: .cream))
+        .modifier(LowerCard())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("card-home.nutrition")
         // Only with Nutrition on, and only within the 31 days the log keeps: nothing is asked for otherwise. Home reads
@@ -225,10 +225,9 @@ struct TodayNutritionCard: View {
 
 /// The lower pair's card (home.css .home-lower > .card): as tall as a signal card, at least, in its wash.
 struct LowerCard: ViewModifier {
-    let tint: CardTint
 
     func body(content: Content) -> some View {
         CardMinHeight(min: 236 - 38, fills: true) { content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
-            .card(tint)
+            .card()
     }
 }

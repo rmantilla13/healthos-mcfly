@@ -9,8 +9,8 @@ struct FitbitImportSheet: View {
     init(onClose: (() -> Void)? = nil) { self.onClose = onClose }
 
     var body: some View {
-        SheetScaffold(eyebrow: "Integrations", title: "Import Fitbit data", onClose: onClose) {
-            Text("Importing a Fitbit export is coming in this build.").font(.app(.subheadline)).foregroundStyle(Palette.ink2)
+        SheetScaffold(title: "Import Fitbit data", onClose: onClose) {
+            Text("Importing a Fitbit export is coming in this build.").font(.app(.text)).foregroundStyle(Palette.muted)
         }
     }
 }

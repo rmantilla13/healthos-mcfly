@@ -18,7 +18,6 @@ enum BodyCardLink {
 /// and the card's content; the whole card opens its link.
 struct BodyCard<Accessory: View, Content: View>: View {
     let title: String
-    var tint: CardTint = .plain
     let link: BodyCardLink
     var spoken: String?
     var id: String
@@ -35,10 +34,10 @@ struct BodyCard<Accessory: View, Content: View>: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 8) {
-                    Text(title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     accessory
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                         .frame(width: 26, height: 26)
                         .padding(.vertical, -4)
                         .padding(.trailing, -6)
@@ -47,8 +46,8 @@ struct BodyCard<Accessory: View, Content: View>: View {
                 content.frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .card(tint)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card()
+            .contentShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         }
         .buttonStyle(CardPressStyle())
         .modifier(BodySpoken(text: spoken))
@@ -63,8 +62,8 @@ struct BodyCard<Accessory: View, Content: View>: View {
 }
 
 extension BodyCard where Accessory == EmptyView {
-    init(title: String, tint: CardTint = .plain, link: BodyCardLink, spoken: String? = nil, id: String, @ViewBuilder content: () -> Content) {
-        self.init(title: title, tint: tint, link: link, spoken: spoken, id: id, accessory: { EmptyView() }, content: content)
+    init(title: String, link: BodyCardLink, spoken: String? = nil, id: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, link: link, spoken: spoken, id: id, accessory: { EmptyView() }, content: content)
     }
 }
 
@@ -82,9 +81,9 @@ struct BodyValue: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(value).font(.app(size: 40, weight: .medium, relativeTo: .largeTitle)).tracking(-0.03 * 40).foregroundStyle(Palette.ink)
+            Text(value).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Text(unit).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(unit).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 6)
     }
@@ -97,7 +96,7 @@ struct BodyNoData: View {
     var body: some View {
         VStack(alignment: .leading) {
             Spacer(minLength: 24)
-            Text(text).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, minHeight: 90, alignment: .bottomLeading)
     }
@@ -115,21 +114,21 @@ struct BodyFoot: View {
             HStack(alignment: .firstTextBaseline) {
                 lead
                 Spacer(minLength: 8)
-                if let trailing { Text(trailing).foregroundStyle(Palette.ink2) }
+                if let trailing { Text(trailing).foregroundStyle(Palette.muted) }
             }
             VStack(alignment: .leading, spacing: 4) {
                 lead
-                if let trailing { Text(trailing).foregroundStyle(Palette.ink2) }
+                if let trailing { Text(trailing).foregroundStyle(Palette.muted) }
             }
         }
-        .font(.app(.caption))
+        .font(.app(.small))
         .padding(.top, 6)
     }
 
     private var lead: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(strong).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
-            if let stale { Text(stale).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3) }
+            Text(strong).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
+            if let stale { Text(stale).font(.app(.small)).foregroundStyle(Palette.muted) }
         }
     }
 }
@@ -166,19 +165,19 @@ struct BodyRestingHrCard: View {
     var body: some View {
         let v = summary.vitals?.heart
         if let l = v?.latest {
-            BodyCard(title: "Resting heart rate", tint: .green,
+            BodyCard(title: "Resting heart rate",
                      link: .sheet(.restingHr, page: BodyCardLink.tab(.cardiovascular), date: summary.date),
                      spoken: "Resting heart rate, \(Fmt.number(l.value)) beats per minute, \(v?.status.flatMap { BodyDeviceWords.status[$0] } ?? "Building your baseline")",
                      id: "body.rhr") {
                 BodyValue(value: Fmt.number(l.value), unit: "bpm")
                 BodyChange(pct: BodyDeviceWords.weekPct(summary.week?.restingHr), better: .down)
-                if points.count > 1 { MiniLine(points: Array(points.suffix(14)), color: Palette.good).frame(height: 48).padding(.top, 4) }
+                if points.count > 1 { MiniLine(points: Array(points.suffix(14)), color: Palette.accent).frame(height: 48).padding(.top, 4) }
                 Spacer(minLength: 0)
                 BodyFoot(strong: v?.status.flatMap { BodyDeviceWords.status[$0] } ?? "Building your baseline",
                          stale: BodyDeviceWords.stale(l.date, asOf: summary.date), trailing: "last 30 days")
             }
         } else {
-            BodyCard(title: "Resting heart rate", tint: .green, link: .page(BodyCardLink.tab(.cardiovascular)), id: "body.rhr") {
+            BodyCard(title: "Resting heart rate", link: .page(BodyCardLink.tab(.cardiovascular)), id: "body.rhr") {
                 BodyNoData(text: "No resting heart rate yet.")
             }
         }
@@ -191,7 +190,7 @@ struct BodyHrvCard: View {
     var body: some View {
         if let h = summary.hrv, let l = h.latest {
             let status = h.status.flatMap { BodyDeviceWords.hrvStatus[$0] } ?? "Building your baseline"
-            BodyCard(title: "HRV", tint: .blue, link: .sheet(.hrv, page: BodyCardLink.tab(.recovery), date: summary.date),
+            BodyCard(title: "HRV", link: .sheet(.hrv, page: BodyCardLink.tab(.recovery), date: summary.date),
                      spoken: "HRV, \(Fmt.number(l.value)) milliseconds, \(status)", id: "body.hrv") {
                 BodyValue(value: Fmt.number(l.value), unit: "ms")
                 BodyChange(pct: BodyDeviceWords.weekPct(summary.week?.hrv), better: .up)
@@ -200,7 +199,7 @@ struct BodyHrvCard: View {
                 BodyFoot(strong: status, stale: BodyDeviceWords.stale(l.date, asOf: summary.date), trailing: h.metric == "hrv_rmssd" ? "RMSSD" : "SDNN")
             }
         } else {
-            BodyCard(title: "HRV", tint: .blue, link: .page(BodyCardLink.tab(.recovery)), id: "body.hrv") {
+            BodyCard(title: "HRV", link: .page(BodyCardLink.tab(.recovery)), id: "body.hrv") {
                 BodyNoData(text: "No HRV readings yet.")
             }
         }
@@ -215,7 +214,7 @@ struct BodyStrainCard: View {
             let strain = l.kind == "strain"
             let v = l.latest.value
             let max = strain ? 21 : Swift.max(800, (l.average ?? 0) * 1.6)
-            BodyCard(title: strain ? "Strain" : "Active energy", tint: .pink,
+            BodyCard(title: strain ? "Strain" : "Active energy",
                      link: .sheet(strain ? .strain : .activeEnergy, page: BodyCardLink.tab(.strain), date: summary.date),
                      spoken: "\(strain ? "Strain \(Fmt.number(v, 1)) of 21" : "Active energy \(Fmt.number(v)) kilocalories"), \(BodyDeviceWords.strainBand(l))",
                      id: "body.strain") {
@@ -226,7 +225,7 @@ struct BodyStrainCard: View {
                          trailing: l.average.flatMap { $0 > 0 ? "\(Fmt.signed((v - $0) / $0 * 100))% vs avg" : nil })
             }
         } else {
-            BodyCard(title: "Strain", tint: .pink, link: .page(BodyCardLink.tab(.strain)), id: "body.strain") {
+            BodyCard(title: "Strain", link: .page(BodyCardLink.tab(.strain)), id: "body.strain") {
                 BodyNoData(text: "Strain comes from WHOOP; active energy from Apple Health.")
             }
         }
@@ -240,37 +239,37 @@ struct BodyRecoveryCard: View {
     var body: some View {
         if let r = summary.readiness, r.kind == "vo2max" {
             let delta = r.previous.map { r.latest.value - $0 }
-            BodyCard(title: "Cardio fitness", tint: .green, link: .sheet(.vo2max, page: BodyCardLink.tab(.cardiovascular), date: summary.date),
+            BodyCard(title: "Cardio fitness", link: .sheet(.vo2max, page: BodyCardLink.tab(.cardiovascular), date: summary.date),
                      spoken: "Cardio fitness, VO₂ max \(Fmt.number(r.latest.value, 1))", id: "body.recovery") {
                 BodyValue(value: Fmt.number(r.latest.value, 1), unit: "VO₂ max, mL/kg·min")
-                if let delta { Chip(text: "\(Fmt.signed(delta, 1)) vs last month") }
+                if let delta { Chip("\(Fmt.signed(delta, 1)) vs last month") }
                 Spacer(minLength: 0)
                 BodyFoot(strong: "From Apple Watch", stale: BodyDeviceWords.stale(r.latest.date, asOf: summary.date))
             }
         } else if let r = summary.readiness {
             let zone = r.zone ?? (r.latest.value >= 67 ? "green" : r.latest.value >= 34 ? "yellow" : "red")
             let z = BodyDeviceWords.zone[zone]
-            BodyCard(title: "Recovery", tint: .green, link: .sheet(.recovery, page: BodyCardLink.tab(.recovery), date: summary.date),
+            BodyCard(title: "Recovery", link: .sheet(.recovery, page: BodyCardLink.tab(.recovery), date: summary.date),
                      spoken: "Recovery, \(Fmt.number(r.latest.value)) percent, \(z?.text ?? "")", id: "body.recovery") {
                 BodyValue(value: Fmt.number(r.latest.value), unit: "%")
                 BodyChange(pct: BodyDeviceWords.weekPct(summary.week?.recovery), better: .up)
-                if points.count > 1 { BodyMiniBars(points: Array(points.suffix(14)), bar: Palette.barGreen, accent: Palette.barGreenAccent).frame(height: 50).padding(.top, 4) }
+                if points.count > 1 { BodyMiniBars(points: Array(points.suffix(14)), bar: Palette.accent, accent: Palette.accent).frame(height: 50).padding(.top, 4) }
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Circle().fill(BodyZone.color(zone)).frame(width: 8, height: 8)
-                        Text(z?.text ?? zone).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text(z?.text ?? zone).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                         if let stale = BodyDeviceWords.stale(r.latest.date, asOf: summary.date) {
-                            Text(stale).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                            Text(stale).font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                     }
                     Spacer(minLength: 8)
-                    if let range = z?.range { Text(range).font(.app(.caption)).foregroundStyle(Palette.ink2) }
+                    if let range = z?.range { Text(range).font(.app(.small)).foregroundStyle(Palette.muted) }
                 }
                 .padding(.top, 6)
             }
         } else {
-            BodyCard(title: "Recovery", tint: .green, link: .page(BodyCardLink.tab(.recovery)), id: "body.recovery") {
+            BodyCard(title: "Recovery", link: .page(BodyCardLink.tab(.recovery)), id: "body.recovery") {
                 BodyNoData(text: "Recovery comes from WHOOP; cardio fitness from Apple Watch.")
             }
         }
@@ -280,9 +279,9 @@ struct BodyRecoveryCard: View {
 enum BodyZone {
     static func color(_ zone: String) -> Color {
         switch zone {
-        case "green": Palette.good
-        case "yellow": Palette.warning
-        default: Palette.critical
+        case "green": Palette.accent
+        case "yellow": Palette.watch
+        default: Palette.error
         }
     }
 }
@@ -390,11 +389,11 @@ struct BodyHeartCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         BodyValue(value: value, unit: w.unit)
                         Spacer(minLength: 8)
-                        if let r = w.range { Text(r).font(.app(.caption)).foregroundStyle(Palette.ink2) }
+                        if let r = w.range { Text(r).font(.app(.small)).foregroundStyle(Palette.muted) }
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         BodyValue(value: value, unit: w.unit)
-                        if let r = w.range { Text(r).font(.app(.caption)).foregroundStyle(Palette.ink2) }
+                        if let r = w.range { Text(r).font(.app(.small)).foregroundStyle(Palette.muted) }
                     }
                 }
                 BodyHourCurve(hours: BodyDayMath.upTo(hr.hours, through), typical: hr.typical, marker: isToday ? day.asOf : nil,
@@ -403,8 +402,8 @@ struct BodyHeartCard: View {
                     .allowsHitTesting(false)
                 HStack(spacing: 8) {
                     Path { p in p.move(to: CGPoint(x: 0, y: 1)); p.addLine(to: CGPoint(x: 14, y: 1)) }
-                        .stroke(Palette.ink2, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(width: 14, height: 2)
-                    Text("Your typical hour, last 30 days").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                        .stroke(Palette.muted, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(width: 14, height: 2)
+                    Text("Your typical hour, last 30 days").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 6)
             }
@@ -432,7 +431,7 @@ struct BodyEnergyCard: View {
                      spoken: "Energy burned, \(Fmt.number(total)) active kilocalories\(isToday ? " so far" : "")", id: "body.energy") {
                 BodyValue(value: Fmt.number(total), unit: "active kcal\(isToday ? " so far" : "")")
                 BodyHourBars(hours: hours, from: BodyHourBars.firstHour(hours), accent: isToday ? day.asOf : nil,
-                             bar: Palette.barOrange, accentBar: Palette.series2, label: "Active energy by the hour")
+                             bar: Palette.accent, accentBar: Palette.data2, label: "Active energy by the hour")
                     .frame(height: 120)
                     .padding(.top, 8)
             }
@@ -490,13 +489,13 @@ struct BodyStepsDayCard: View {
                 BodyValue(value: Fmt.number(c.value), unit: "steps\(isToday ? " so far" : "") · goal \(Fmt.compact(goal))")
                 if c.counted > 0 {
                     BodyHourBars(hours: hours, from: BodyHourBars.firstHour(hours), accent: isToday ? day?.asOf : nil,
-                                 bar: Palette.barGreen, accentBar: Palette.barGreenAccent, label: "Steps by the hour")
+                                 bar: Palette.accent, accentBar: Palette.accent, label: "Steps by the hour")
                         .frame(height: 120)
                         .padding(.top, 8)
                 }
                 if c.whoop {
                     Text("The day's count is WHOOP's; the hours are from your iPhone or Apple Watch (\(Fmt.number(c.counted))).")
-                        .font(.app(.caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                        .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else {
@@ -523,7 +522,7 @@ struct BodyMetricsCard: View {
         let status: String?
         let points: [Point]
         let tab: BodyTab
-        var color: Color = Palette.series1
+        var color: Color = Palette.accent
     }
 
     static let tempMetric = ["Body temp": "body_temp", "Wrist temp": "wrist_temp", "Skin temp": "skin_temp"]
@@ -547,7 +546,7 @@ struct BodyMetricsCard: View {
             }
             let status = tv.status.flatMap { BodyDeviceWords.status[$0] } ?? (delta != nil ? "Against your usual" : tm == "body_temp" ? nil : "Building your baseline")
             let label = tv.label == "Body temp" ? "Body temperature" : "\(tv.label == "Wrist temp" ? "Wrist" : "Skin") temperature"
-            rows.append(Row(id: "temp", symbol: "sun.max", label: label, value: value, status: status, points: pts, tab: .temperature, color: Palette.series3))
+            rows.append(Row(id: "temp", symbol: "sun.max", label: label, value: value, status: status, points: pts, tab: .temperature, color: Palette.data3))
         }
         if let br = s.vitals?.breathing, let l = br.latest {
             rows.append(Row(id: "resp", symbol: "waveform.path.ecg", label: "Respiratory rate", value: "\(Fmt.number(l.value, 1)) rpm",
@@ -557,7 +556,7 @@ struct BodyMetricsCard: View {
             rows.append(Row(id: "spo2", symbol: "heart", label: "Blood oxygen",
                             value: "\(Fmt.number(l.value, l.value.truncatingRemainder(dividingBy: 1) == 0 ? 0 : 1))%",
                             status: sp.status.map { $0 == "low" ? "Below your range" : "Normal" }, points: sp.series ?? [], tab: .cardiovascular,
-                            color: Palette.series2))
+                            color: Palette.data2))
         }
         if let h = s.hrv, let l = h.latest {
             rows.append(Row(id: "hrv", symbol: "chart.line.uptrend.xyaxis", label: "Heart rate variability", value: "\(Fmt.number(l.value)) ms",
@@ -571,9 +570,9 @@ struct BodyMetricsCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { dashboard.open(BodyCardLink.tab(.cardiovascular)) } label: {
                 HStack {
-                    Text("Body metrics").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text("Body metrics").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 32)
                 .contentShape(Rectangle())
@@ -602,25 +601,25 @@ struct BodyMetricsCard: View {
 
     private func rowView(_ row: Row) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: row.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink2)
+            Image(systemName: row.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: 32, height: 32)
-                .background(Palette.surface2, in: Circle())
+                .background(Palette.hover, in: Circle())
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text(row.label).font(.app(.subheadline)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(row.label).font(.app(.text)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     value(row, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.label).font(.app(.subheadline)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(row.label).font(.app(.text)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     value(row, alignment: .leading)
                 }
             }
             if band != .compact, row.points.count > 1 {
                 MiniLine(points: Array(row.points.suffix(14)), color: row.color).frame(width: 90, height: 28)
             }
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ink3).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
@@ -628,8 +627,8 @@ struct BodyMetricsCard: View {
 
     private func value(_ row: Row, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
-            Text(row.value).font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink)
-            if let status = row.status { Text(status).font(.app(.caption)).foregroundStyle(Palette.ink2) }
+            Text(row.value).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
+            if let status = row.status { Text(status).font(.app(.small)).foregroundStyle(Palette.muted) }
         }
     }
 }
@@ -652,21 +651,21 @@ struct BodyGlucoseCard: View {
     var body: some View {
         let g = read.value.flatMap { $0 }.flatMap { $0.key == .glucose ? $0 : nil }
         if let g, let l = g.latest {
-            BodyCard(title: "Glucose", tint: .mint, link: .sheet(.glucose, page: .body, date: summary.date),
+            BodyCard(title: "Glucose", link: .sheet(.glucose, page: .body, date: summary.date),
                      spoken: "Glucose, \(Fmt.number(l.value)) milligrams per decilitre, daily average", id: "body.glucose") {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
                         BodyValue(value: Fmt.number(l.value), unit: "mg/dL")
                         Spacer(minLength: 8)
-                        Text(g.status?.text ?? "Building your baseline").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                        Text(g.status?.text ?? "Building your baseline").font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         BodyValue(value: Fmt.number(l.value), unit: "mg/dL")
-                        Text(g.status?.text ?? "Building your baseline").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                        Text(g.status?.text ?? "Building your baseline").font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                 }
-                Text("\(Fmt.number(Self.mmol(l.value), 1)) mmol/L").font(.app(.caption)).foregroundStyle(Palette.ink3)
-                if g.points.count > 1 { MiniLine(points: g.points, color: Palette.series3).frame(height: 44).padding(.top, 4) }
+                Text("\(Fmt.number(Self.mmol(l.value), 1)) mmol/L").font(.app(.small)).foregroundStyle(Palette.muted)
+                if g.points.count > 1 { MiniLine(points: g.points, color: Palette.data3).frame(height: 44).padding(.top, 4) }
                 Spacer(minLength: 0)
                 BodyFoot(strong: "Daily average", trailing: Self.when(l.date, today: summary.today))
             }
@@ -676,7 +675,7 @@ struct BodyGlucoseCard: View {
             case .failed: "Couldn't load glucose."
             case .done: "Glucose appears when a CGM or meter writes to Apple Health."
             }
-            BodyCard(title: "Glucose", tint: .mint, link: .page(.body), id: "body.glucose") { BodyNoData(text: text) }
+            BodyCard(title: "Glucose", link: .page(.body), id: "body.glucose") { BodyNoData(text: text) }
         }
     }
 }
@@ -693,9 +692,9 @@ struct BodyBiomarkersCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { dashboard.open(.labs) } label: {
                 HStack {
-                    Text("Key biomarkers").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text("Key biomarkers").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 32)
                 .contentShape(Rectangle())
@@ -712,17 +711,17 @@ struct BodyBiomarkersCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         BodyNoData(text: "No lab results yet. Add a blood test to see each result against the lab's range.")
                         Button("Add lab results") { dashboard.open(.labs) }
-                            .font(.app(.footnote, weight: .semibold)).foregroundStyle(Palette.ink).buttonStyle(.plain)
+                            .font(.app(.small, weight: .semibold)).foregroundStyle(Palette.ink).buttonStyle(.plain)
                             .frame(minHeight: 44)
                     }
                 } else {
                     ForEach(markers) { m in marker(m) }
                     HStack {
                         Text(data.demo == true ? "Demo results" : "Latest \(Fmt.day(markers[0].latest.collected, "MMMdyyyy"))")
-                            .font(.app(.caption)).foregroundStyle(Palette.ink2)
+                            .font(.app(.small)).foregroundStyle(Palette.muted)
                         Spacer(minLength: 8)
                         Button(data.markers.count > Self.shown ? "View all \(data.markers.count)" : "View all") { dashboard.open(.labs) }
-                            .font(.app(.footnote, weight: .semibold)).foregroundStyle(Palette.ink).buttonStyle(.plain)
+                            .font(.app(.small, weight: .semibold)).foregroundStyle(Palette.ink).buttonStyle(.plain)
                             .frame(minHeight: 44)
                     }
                 }
@@ -739,20 +738,20 @@ struct BodyBiomarkersCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(m.name).font(.app(.subheadline)).foregroundStyle(Palette.ink)
+                    Text(m.name).font(.app(.text)).foregroundStyle(Palette.ink)
                     Spacer(minLength: 8)
                     valueText(m)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(m.name).font(.app(.subheadline)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(m.name).font(.app(.text)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     valueText(m)
                 }
             }
             HStack(spacing: 12) {
                 LabRangeBar(result: m.latest, compact: true)
                 Text(LabWords.statusLabel(m.latest))
-                    .font(.app(size: 11, weight: out ? .semibold : .regular, relativeTo: .caption2))
-                    .foregroundStyle(out ? LabColors.outInk.color : Palette.ink2)
+                    .font(.app(.small, weight: out ? .semibold : .regular))
+                    .foregroundStyle(out ? LabColors.outInk.color : Palette.muted)
                     .fixedSize()
             }
         }
@@ -762,8 +761,8 @@ struct BodyBiomarkersCard: View {
 
     private func valueText(_ m: LabMarker) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(m.latest.valueText).font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink)
-            if !m.latest.unit.isEmpty { Text(m.latest.unit).font(.app(.caption2)).foregroundStyle(Palette.ink2) }
+            Text(m.latest.valueText).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
+            if !m.latest.unit.isEmpty { Text(m.latest.unit).font(.app(.small)).foregroundStyle(Palette.muted) }
         }
     }
 }

@@ -193,7 +193,7 @@ private struct McFlyConversation: View {
                 } label: {
                     Label("New chat", systemImage: "plus")
                 }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .disabled(chat.streaming)
                 .accessibilityIdentifier("mcflyNewChat")
             }
@@ -207,16 +207,16 @@ private struct McFlyConversation: View {
         let admin = dashboard.status?.user?.role == "admin"
         return VStack(alignment: .leading, spacing: 10) {
             Text(McFlyWords.title(why))
-                .font(.app(size: 15, weight: .medium, relativeTo: .headline))
+                .font(.app(.text, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(McFlyWords.text(why, admin: admin, byok: byok))
-                .font(.app(size: 14, relativeTo: .subheadline))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.text))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if byok {
                 Button(action: connect) { AIButtonLabel(McFlyWords.connect) }
-                    .buttonStyle(.accentPill)
+                    .buttonStyle(.btnPrimary)
                     .accessibilityIdentifier("mcflyConnectKey")
             }
         }
@@ -299,7 +299,7 @@ private struct McFlyConversation: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 12) {
             McFlyMark(size: 30, icon: 18)
-            Text(McFlyWords.tryThese).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+            Text(McFlyWords.tryThese).font(.app(.text)).foregroundStyle(Palette.muted)
             McFlyFlow(spacing: 8) {
                 ForEach(McFlyWords.suggestions, id: \.self) { s in
                     Button(s) { ask(s) }
@@ -324,8 +324,8 @@ private struct McFlyConversation: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("", text: $draft, prompt: Text(McFlyWords.placeholder(chat.status)).foregroundStyle(Palette.ink3), axis: .vertical)
-                .font(.app(size: 14, relativeTo: .body))
+            TextField("", text: $draft, prompt: Text(McFlyWords.placeholder(chat.status)).foregroundStyle(Palette.muted), axis: .vertical)
+                .font(.app(.text))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2...8)
                 .focused(focused)
@@ -344,35 +344,35 @@ private struct McFlyConversation: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .frame(minHeight: 48, alignment: .topLeading)
-                .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(Palette.border))
+                .background(Palette.hover, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
                 .accessibilityLabel("Your question")
                 .accessibilityIdentifier("mcflyQuestion")
             // At the accessibility text sizes the line goes above the button, so neither is squeezed.
             let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             row {
                 Text(McFlyWords.composerLine(chat.status))
-                    .font(.app(size: 12, relativeTo: .caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                     .accessibilityIdentifier("mcflyComposerLine")
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 if chat.streaming {
                     Button("Stop") { chat.stop() }
-                        .buttonStyle(.quietPill)
+                        .buttonStyle(.btn)
                         .accessibilityHint("Stops McFly's answer")
                         .accessibilityIdentifier("mcflyStop")
                 } else {
                     Button("Ask", action: send)
-                        .buttonStyle(.accentPill)
+                        .buttonStyle(.btnPrimary)
                         .disabled(!canSend)
                         .accessibilityIdentifier("mcflyAsk")
                 }
             }
         }
         .padding(12)
-        .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+        .panelSurface()
     }
 
     private func send() {
@@ -406,8 +406,8 @@ private struct McFlyShown: View {
                     ForEach(answers) { answer in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(answer.question)
-                                .font(.app(size: 12, weight: .medium, relativeTo: .caption))
-                                .foregroundStyle(Palette.ink3)
+                                .font(.app(.small, weight: .medium))
+                                .foregroundStyle(Palette.muted)
                                 .lineLimit(2)
                                 .accessibilityAddTraits(.isHeader)
                             DuoGrid(Array(answer.visuals.enumerated()), id: \.offset, paneColumns: 2) { item in
@@ -433,7 +433,7 @@ private struct McFlyShown: View {
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 12) {
             McFlyMark(size: 30, icon: 18)
-            Text(McFlyWords.tryThese).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+            Text(McFlyWords.tryThese).font(.app(.text)).foregroundStyle(Palette.muted)
             DuoGrid(McFlyWords.suggestions, id: \.self, paneColumns: 2, spacing: 8) { s in
                 Button(s) { ask(s) }
                     .buttonStyle(McFlyChipStyle(fills: true))
@@ -477,12 +477,12 @@ private struct McFlyShownBeside: View {
             Text(title).fixedSize(horizontal: false, vertical: true)
             Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
         }
-        .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small, weight: .medium))
+        .foregroundStyle(Palette.muted)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chart: \(title), beside the conversation")
     }
@@ -513,14 +513,14 @@ private struct McFlyQuestion: View {
         HStack {
             Spacer(minLength: 48)
             Text(text)
-                .font(.app(size: 14, relativeTo: .body))
+                .font(.app(.text))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(Palette.surface2, in: shape)
-                .overlay(shape.strokeBorder(Palette.border))
+                .background(Palette.hover, in: shape)
+                .overlay(shape.strokeBorder(Palette.line))
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You asked: \(text)")
@@ -556,15 +556,15 @@ private struct McFlyAnswerRow: View {
                     }
                 }
                 if message.thinking {
-                    ShinyText(McFlyWords.thinking).font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
+                    ShinyText(McFlyWords.thinking).font(.app(.text, weight: .medium))
                 }
                 if let error = message.error {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                         Text(error).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.app(size: 13, relativeTo: .footnote))
-                    .foregroundStyle(Palette.critical)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.error)
                 }
             }
             .padding(.top, 4)
@@ -588,8 +588,8 @@ private struct McFlyAnswerRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.app(size: 12, relativeTo: .caption))
-        .foregroundStyle(Palette.ink3)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(McFlyWords.steps)
         .accessibilityValue(message.steps.joined(separator: ", "))
@@ -614,7 +614,7 @@ struct McFlyAnswer: View {
                 }
             }
         }
-        .font(.app(size: 14, relativeTo: .body))
+        .font(.app(.text))
         .lineSpacing(4)
         .foregroundStyle(Palette.ink)
         .fixedSize(horizontal: false, vertical: true)
@@ -682,7 +682,7 @@ private struct McFlyChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.app(size: 13, relativeTo: .subheadline))
+            .font(.app(.small))
             .foregroundStyle(Palette.ink)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -690,8 +690,8 @@ private struct McFlyChipStyle: ButtonStyle {
             .padding(.vertical, 8)
             .frame(maxWidth: fills ? .infinity : nil, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
             .frame(minHeight: 36)
-            .background(configuration.isPressed ? Palette.surfaceHover : Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+            .background(configuration.isPressed ? Palette.hover : Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(isEnabled ? 1 : 0.5)
     }
@@ -744,7 +744,7 @@ private struct StepRing: View {
             let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
             Circle()
                 .trim(from: 0, to: reduceMotion ? 1 : 0.75)
-                .stroke(Palette.ink3, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .stroke(Palette.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .rotationEffect(.degrees(reduceMotion ? 0 : turn * 360))
         }
         .frame(width: 10, height: 10)
@@ -767,14 +767,14 @@ struct ShinyText: View {
 
     var body: some View {
         if reduceMotion {
-            Text(text).foregroundStyle(Palette.ink3)
+            Text(text).foregroundStyle(Palette.muted)
         } else {
             TimelineView(.animation) { context in
                 let cycle = Self.speed + Self.pause
                 let t = min(1, context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / Self.speed)
                 let eased = 0.5 - cos(.pi * t) / 2
                 Text(text)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
                     .overlay {
                         GeometryReader { geo in
                             let band = geo.size.width * 0.34

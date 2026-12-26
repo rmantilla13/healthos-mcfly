@@ -475,10 +475,10 @@ final class Dashboard {
     // `fetchForThisSession`: one that lands after a Sign out, a 401, someone else's sign-in or another server is dropped
     // with a CancellationError, never kept or shown for whoever is here now.
 
-    func trends(_ metrics: [String], days: Int) async throws -> Trends {
-        let key = "\(metrics.joined(separator: ","))|\(days)"
+    func trends(_ metrics: [String], days: Int, usual: Bool = false, date: String? = nil) async throws -> Trends {
+        let key = "\(metrics.joined(separator: ","))|\(days)|\(usual)|\(date ?? "")"
         if let hit = trendCache[key] { return hit }
-        let t = try await fetchForThisSession { try await $0.trends(metrics, days: days) }
+        let t = try await fetchForThisSession { try await $0.trends(metrics, days: days, usual: usual, date: date) }
         trendCache[key] = t
         return t
     }

@@ -186,13 +186,13 @@ struct CalloutMark: View {
                     .opacity(warmth.1)
             }
             Circle()
-                .fill(levelled ? color.opacity(0.16) : Palette.calloutRing.opacity(0.18))
-                .overlay(Circle().stroke(levelled ? color.opacity(0.5) : Palette.calloutRing, lineWidth: 1))
+                .fill(levelled ? color.opacity(0.16) : Palette.line.opacity(0.18))
+                .overlay(Circle().stroke(levelled ? color.opacity(0.5) : Palette.line, lineWidth: 1))
                 .frame(width: halo * 2, height: halo * 2)
                 .scaleEffect(text.key == .breathing && text.rate != nil ? breath.0 : 1)
                 .opacity(text.key == .breathing && text.rate != nil ? breath.1 : 1)
             if text.key == .heart, let ring, text.rate != nil {
-                Circle().stroke(Palette.vitalHeart, lineWidth: 1.5)
+                Circle().stroke(Palette.accent, lineWidth: 1.5)
                     .frame(width: halo * 2, height: halo * 2)
                     .scaleEffect(ring.scale)
                     .opacity(ring.opacity)
@@ -219,20 +219,19 @@ struct CalloutLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(text.name).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+            Text(text.name).font(.app(.small)).foregroundStyle(Palette.muted)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(text.value ?? "—")
-                    .font(.app(size: 18, weight: text.value == nil ? .bold : .medium, relativeTo: .headline))
-                    .tracking(-0.36)
+                    .font(.app(.reading, weight: text.value == nil ? .semibold : .medium))
                     .foregroundStyle(Palette.ink)
-                Text(text.unit).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+                Text(text.unit).font(.app(.small)).foregroundStyle(Palette.muted)
             }
             if let status = text.status {
                 HStack(alignment: .center, spacing: 5) {
                     if let level = text.statusLevel { Circle().fill(level.color).frame(width: 8, height: 8) }
                     Text(status)
-                        .font(.app(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(text.scrubbed ? Palette.ink2 : Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(text.scrubbed ? Palette.muted : Palette.muted)
                         .lineLimit(digital || text.scrubbed ? 1 : 3)
                         .frame(maxWidth: digital ? nil : 120, alignment: .leading)
                 }
@@ -251,7 +250,7 @@ struct CalloutLabel: View {
 enum CalloutLine {
     static func stroke(_ line: Path, in ctx: inout GraphicsContext) {
         ctx.stroke(line, with: .color(Palette.page.opacity(0.85)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-        ctx.stroke(line, with: .color(Palette.ink3), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+        ctx.stroke(line, with: .color(Palette.muted), style: StrokeStyle(lineWidth: 1, lineCap: .round))
     }
 }
 
@@ -270,7 +269,7 @@ private struct LabelBacking: ViewModifier {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(solid ? Palette.page : Color(red: 14 / 255, green: 16 / 255, blue: 14 / 255).opacity(0.88))
                     .background { if !solid { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.ultraThinMaterial) } }
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.cardEdge))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line))
                     .padding(.horizontal, -8)
                     .padding(.vertical, -1)
             }
@@ -386,11 +385,11 @@ struct LiveHeartRateButton: View {
         let figure = state ?? own
         Button { figure.liveOpen = true } label: {
             HStack(spacing: 8) {
-                Image(systemName: "heart.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.vitalHeart).accessibilityHidden(true)
+                Image(systemName: "heart.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.accent).accessibilityHidden(true)
                 Text("Live heart rate")
             }
-            .font(.app(.caption))
-            .foregroundStyle(Palette.ink2)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -427,8 +426,8 @@ struct PortraitNote: View {
     var body: some View {
         let (text, link) = Self.words(byok: dashboard.availability.byok, portraits: dashboard.availability.portraits)
         Text(attributed(text, link: link))
-            .font(.app(.caption))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 360, alignment: .leading)
             .padding(.horizontal, 4)
@@ -441,7 +440,7 @@ struct PortraitNote: View {
         guard link else { return out }
         var l = AttributedString(Self.link)
         l.link = URL(string: "healthos://profile")
-        l.foregroundColor = Palette.accentText
+        l.foregroundColor = Palette.accent
         l.underlineStyle = .single
         out.append(l)
         out.append(AttributedString("."))

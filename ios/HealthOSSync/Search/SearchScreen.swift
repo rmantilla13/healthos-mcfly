@@ -14,8 +14,8 @@ struct SearchScreen: View {
     var body: some View {
         SheetScaffold(title: "Search", size: .md, onClose: { dashboard.searchOpen = false }) {
             Text("Search isn't here yet.")
-                .font(.app(.body))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.text))
+                .foregroundStyle(Palette.muted)
         }
     }
 }

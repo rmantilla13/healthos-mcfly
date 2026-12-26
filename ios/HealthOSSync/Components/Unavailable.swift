@@ -24,14 +24,14 @@ struct Unavailable<Actions: View>: View {
         ContentUnavailableView {
             Label {
                 // The system view makes its title bold; the web's headings are semibold at most.
-                Text(title).font(.app(.title3)).fontWeight(.semibold).foregroundStyle(Palette.ink)
+                Text(title).font(.app(.title)).fontWeight(.semibold).foregroundStyle(Palette.ink)
             } icon: {
-                Image(systemName: systemImage).foregroundStyle(Palette.ink3)
+                Image(systemName: systemImage).foregroundStyle(Palette.muted)
             }
         } description: {
-            if let description { Text(description).font(.app(.body)).foregroundStyle(Palette.ink2) }
+            if let description { Text(description).font(.app(.text)).foregroundStyle(Palette.muted) }
         } actions: {
-            actions.font(.app(.subheadline))
+            actions.font(.app(.text))
         }
     }
 }

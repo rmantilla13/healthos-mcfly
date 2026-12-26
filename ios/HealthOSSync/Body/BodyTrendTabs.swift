@@ -12,7 +12,7 @@ struct BodyTrendSpec: Identifiable {
     let format: (Double, Units) -> String
     var tick: ((Double, Units) -> String)?
     var note: String?
-    var color: Color = Palette.series1
+    var color: Color = Palette.accent
     var zero = false
     var always = false
 
@@ -24,22 +24,22 @@ struct BodyTrendSpec: Identifiable {
     private static func whole(_ v: Double, _: Units) -> String { Fmt.number(v) }
 
     static let restingHr = BodyTrendSpec(key: "resting_hr", title: "Resting heart rate", format: { v, _ in "\(Fmt.number(v)) bpm" }, tick: whole,
-                                         color: Palette.series2, always: true)
+                                         color: Palette.data2, always: true)
     static let rmssd = BodyTrendSpec(key: "hrv_rmssd", title: "HRV (RMSSD)", format: { v, _ in "\(Fmt.number(v)) ms" }, tick: whole, note: "WHOOP, during sleep")
     static let sdnn = BodyTrendSpec(key: "hrv_sdnn", title: "HRV (SDNN)", format: { v, _ in "\(Fmt.number(v)) ms" }, tick: whole, note: "Apple Watch")
-    static let vo2max = BodyTrendSpec(key: "vo2max", title: "Cardio fitness (VO₂ max)", format: { v, _ in Fmt.number(v, 1) }, note: "mL/kg·min", color: Palette.series3)
+    static let vo2max = BodyTrendSpec(key: "vo2max", title: "Cardio fitness (VO₂ max)", format: { v, _ in Fmt.number(v, 1) }, note: "mL/kg·min", color: Palette.data3)
     static let activeEnergy = BodyTrendSpec(key: "active_energy", title: "Active energy", format: { v, _ in "\(Fmt.number(v)) kcal" },
-                                            tick: { v, _ in Fmt.compact(v) }, color: Palette.series2, zero: true, always: true)
-    static let strain = BodyTrendSpec(key: "strain", title: "Day strain", format: { v, _ in Fmt.number(v, 1) }, note: "WHOOP, 0–21", color: Palette.series2, zero: true)
+                                            tick: { v, _ in Fmt.compact(v) }, color: Palette.data2, zero: true, always: true)
+    static let strain = BodyTrendSpec(key: "strain", title: "Day strain", format: { v, _ in Fmt.number(v, 1) }, note: "WHOOP, 0–21", color: Palette.data2, zero: true)
     static let exercise = BodyTrendSpec(key: "exercise_min", title: "Exercise minutes", format: { v, _ in "\(Fmt.number(v)) min" }, tick: whole,
-                                        color: Palette.series3, zero: true)
+                                        color: Palette.data3, zero: true)
 
     /// Each tab's charts, in the web's order.
     static func specs(_ tab: BodyTab) -> [BodyTrendSpec] {
         switch tab {
         case .overview, .activity: []
         case .recovery:
-            [BodyTrendSpec(key: "recovery", title: "Recovery", format: { v, _ in "\(Fmt.number(v))%" }, note: "WHOOP", color: Palette.series3), rmssd, sdnn, restingHr]
+            [BodyTrendSpec(key: "recovery", title: "Recovery", format: { v, _ in "\(Fmt.number(v))%" }, note: "WHOOP", color: Palette.data3), rmssd, sdnn, restingHr]
         case .strain: [strain, activeEnergy, exercise]
         case .temperature:
             [BodyTrendSpec(key: "body_temp", title: "Body temperature", format: temp, tick: tempTick),
@@ -47,14 +47,14 @@ struct BodyTrendSpec: Identifiable {
              BodyTrendSpec(key: "skin_temp", title: "Skin temperature", format: temp, tick: tempTick, note: "WHOOP")]
         case .cardiovascular:
             [restingHr, rmssd, sdnn,
-             BodyTrendSpec(key: "spo2", title: "Blood oxygen", format: { v, _ in "\(Fmt.number(v, 1))%" }, tick: whole, color: Palette.series2, always: true),
+             BodyTrendSpec(key: "spo2", title: "Blood oxygen", format: { v, _ in "\(Fmt.number(v, 1))%" }, tick: whole, color: Palette.data2, always: true),
              BodyTrendSpec(key: "resp_rate", title: "Respiratory rate", format: { v, _ in "\(Fmt.number(v, 1)) rpm" }, tick: { v, _ in Fmt.number(v, 1) }, always: true),
              vo2max]
         case .metabolism:
             // Weight and composition (Detail.tsx Metabolism): weight, body fat and VO₂ max always, lean mass once there's any.
             [BodyTrendSpec(key: "weight", title: "Weight", format: mass, tick: { v, u in Fmt.number(u.mass(v).value, 1) }, always: true),
-             BodyTrendSpec(key: "body_fat", title: "Body fat", format: { v, _ in "\(Fmt.number(v, 1))%" }, color: Palette.series2, always: true),
-             BodyTrendSpec(key: "vo2max", title: "Cardio fitness (VO₂ max)", format: { v, _ in Fmt.number(v, 1) }, note: "mL/kg·min", color: Palette.series3, always: true),
+             BodyTrendSpec(key: "body_fat", title: "Body fat", format: { v, _ in "\(Fmt.number(v, 1))%" }, color: Palette.data2, always: true),
+             BodyTrendSpec(key: "vo2max", title: "Cardio fitness (VO₂ max)", format: { v, _ in Fmt.number(v, 1) }, note: "mL/kg·min", color: Palette.data3, always: true),
              BodyTrendSpec(key: "lean_mass", title: "Lean body mass", format: mass, tick: { v, u in Fmt.number(u.mass(v).value, 1) })]
         }
     }
@@ -93,7 +93,7 @@ struct BodyReadFailed: View {
 /// "Nothing recorded in this range." (TrendTab's empty card).
 struct BodyNothingInRange: View {
     var body: some View {
-        Text("Nothing recorded in this range.").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+        Text("Nothing recorded in this range.").font(.app(.small)).foregroundStyle(Palette.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
     }
@@ -123,19 +123,19 @@ struct BodyDayCard: View {
         let reading = DayReading(metric: metric, series: series, data: data)
         let dayLabel = data.date >= data.today ? "Today" : Fmt.day(data.date, "EEEMMMd")
         VStack(alignment: .leading, spacing: 6) {
-            Text(metric.title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
-            Text(reading.value.map(metric.format) ?? String.emptyValue).font(.app(size: 28, weight: .medium, relativeTo: .title)).tracking(-0.5)
+            Text(metric.title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
+            Text(reading.value.map(metric.format) ?? String.emptyValue).font(.app(.reading, weight: .medium))
                 .foregroundStyle(Palette.ink)
-            Text(reading.note).font(.app(.caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(reading.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             if reading.through != nil {
                 HoursChart(metric: metric, series: series, reading: reading, goal: goal, label: "\(metric.title) by hour, \(dayLabel)")
                     .duoChartHeight(200)
                     // HoursChart picks an hour with Swift Charts' own selection, which would take every drag on it.
                     .allowsHitTesting(false)
                     .padding(.top, 6)
-                ChartLegend([(label: dayLabel, color: metric.color), (label: "Typical (median of the last 30 days)", color: Palette.ink2)])
+                ChartLegend([.init(label: dayLabel, color: metric.color), .init(label: "Typical (median of the last 30 days)", color: Palette.muted)])
             } else {
-                Text("No readings on this day").font(.app(.footnote)).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity, minHeight: 120)
+                Text("No readings on this day").font(.app(.small)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, minHeight: 120)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,19 +156,19 @@ struct BodyWorkoutsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Workouts").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text("Workouts").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Text("\(read.value?.count ?? 0) in this range").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("\(read.value?.count ?? 0) in this range").font(.app(.small)).foregroundStyle(Palette.muted)
             }
             switch read {
             case .loading: ProgressView().frame(maxWidth: .infinity)
-            case .failed(let words): Text("Couldn't load your workouts: \(words)").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+            case .failed(let words): Text("Couldn't load your workouts: \(words)").font(.app(.small)).foregroundStyle(Palette.muted)
             case .done(let list):
-                if list.isEmpty { Text("No workouts in this range.").font(.app(.footnote)).foregroundStyle(Palette.ink3) }
+                if list.isEmpty { Text("No workouts in this range.").font(.app(.small)).foregroundStyle(Palette.muted) }
                 let shown = Array(list.prefix(Self.most))
                 ForEach(shown) { w in
                     WorkoutListRow(workout: w, units: dashboard.units)
-                    if w.id != shown.last?.id { Divider().overlay(Palette.border) }
+                    if w.id != shown.last?.id { Divider().overlay(Palette.line) }
                 }
             }
         }

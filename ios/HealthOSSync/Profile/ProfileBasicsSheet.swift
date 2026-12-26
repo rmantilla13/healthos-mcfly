@@ -26,14 +26,14 @@ struct ProfileBasicsSheet: View {
     var body: some View {
         let settings = dashboard.status?.settings
         let patch = Self.patch(name: name, goal: goal, settings: settings)
-        SheetScaffold(eyebrow: "Profile", title: "Units & daily goal", onClose: { Task { await done() } }) {
+        SheetScaffold(title: "Units & daily goal", onClose: { Task { await done() } }) {
             VStack(alignment: .leading, spacing: 16) {
                 ProfileField("Name") {
                     TextField("", text: $name)
                         .textContentType(.givenName)
                         .submitLabel(.done)
                         .onSubmit { Task { await done() } }
-                        .profileInput()
+                        .inputBox()
                         .accessibilityLabel("Name")
                         .accessibilityIdentifier("profileName")
                 }
@@ -41,36 +41,35 @@ struct ProfileBasicsSheet: View {
                     TextField("", text: $goal)
                         .keyboardType(.numberPad)
                         .focused($goalFocused)
-                        .profileInput()
+                        .inputBox()
                         .accessibilityLabel("Daily step goal")
                         .accessibilityIdentifier("stepGoal")
                         // No return key on the number pad: on iPhone Duo (iOS 27.1) its Done sits beside the field.
                         .duoFieldDone(goalFocused)
                 }
                 ProfileField("Units") {
-                    ProfileSegments(label: "Units", options: [("metric", ProfileWords.metric), ("imperial", ProfileWords.imperial)],
-                                    selection: settings?.units ?? "metric", disabled: busy) { units in
-                        Task { await save(units: units) }
-                    }
+                    Segmented("Units", value: Binding(get: { settings?.units ?? "metric" }, set: { units in Task { await save(units: units) } }),
+                              options: [.init(value: "metric", label: ProfileWords.metric), .init(value: "imperial", label: ProfileWords.imperial)])
+                        .disabled(busy)
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold))
                     Text("Saved")
                 }
-                .font(.app(size: 12, relativeTo: .caption))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .opacity(saved ? 1 : 0)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: saved)
                 .accessibilityHidden(!saved)
                 .padding(.top, -6)
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
             // Done over the number pad (the goal has no return key), inside the sheet: from iOS 27.1 the sheet sits in a
             // navigation stack (DuoSheetStack), and a keyboard toolbar from outside it doesn't reach these fields.
             .keyboardDismissal()
         } footer: {
             Button("Done") { Task { await done() } }
-                .buttonStyle(.accentPill)
+                .buttonStyle(.btnPrimary)
                 .disabled(busy)
                 .accessibilityIdentifier("basicsDone")
         }

@@ -61,29 +61,29 @@ struct TempDeviationCard: View {
             let bars = picked.nights.map { Point(date: $0.date, value: units.tempDelta($0.deviation).value) }.weekly(days: days)
             let limit = Swift.max((bars.map { abs($0.value) }.max() ?? 0) * 1.2, units == .imperial ? 0.9 : 0.5)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Nightly temperature").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(units.tempDelta(latest.deviation).signed(1)).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text("vs your usual · \(Fmt.day(latest.date)) · \(Self.notes[picked.metric] ?? "")").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("Nightly temperature").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(units.tempDelta(latest.deviation).signed(1)).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text("vs your usual · \(Fmt.day(latest.date)) · \(Self.notes[picked.metric] ?? "")").font(.app(.small)).foregroundStyle(Palette.muted)
                 Chart {
                     ForEach(bars) { p in
                         BarMark(x: .value("Night", Fmt.chartDate(p.date), unit: days > 90 ? .weekOfYear : .day), y: .value("Difference", p.value))
-                            .foregroundStyle(p.value >= 0 ? Palette.series2 : Palette.series1)
+                            .foregroundStyle(p.value >= 0 ? Palette.data2 : Palette.accent)
                             .accessibilityLabel(Fmt.day(p.date))
                             .accessibilityValue("\(Measure(value: p.value, unit: unit).signed(1)) vs your usual")
                     }
-                    RuleMark(y: .value("Usual", 0)).foregroundStyle(Palette.ink3.opacity(0.6))
+                    RuleMark(y: .value("Usual", 0)).foregroundStyle(Palette.muted.opacity(0.6))
                 }
                 .chartYScale(domain: -limit...limit)
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.signed(d, 1)).foregroundStyle(Palette.ink3) } }.font(.axis)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.signed(d, 1)).foregroundStyle(Palette.muted) } }.font(.axis)
                 } }
                 .chartXAxis { extrasDateAxis() }
                 .frame(height: 150)
                 .padding(.top, 6)
                 .accessibilityLabel("Nightly temperature vs your usual, latest \(units.tempDelta(latest.deviation).signed(1))")
                 Text(days > 90 ? "Weekly averages, \(unit). Above the line is warmer than usual, below is cooler." : "Above the line is warmer than usual, below is cooler.")
-                    .font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                    .font(.app(.small)).foregroundStyle(Palette.muted)
             }
             .card()
         }
@@ -109,9 +109,9 @@ struct BloodPressureCard: View {
             let values = readings.map(\.value)
             let lo = (values.min() ?? 70) - 8, hi = (values.max() ?? 130) + 8
             VStack(alignment: .leading, spacing: 6) {
-                Text("Blood pressure").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(headline(lower)).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text(note).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("Blood pressure").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(headline(lower)).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                 Chart(readings) { r in
                     LineMark(x: .value("Day", Fmt.chartDate(r.date)), y: .value("mmHg", r.value), series: .value("Reading", r.kind))
                         .foregroundStyle(by: .value("Reading", r.kind))
@@ -123,12 +123,12 @@ struct BloodPressureCard: View {
                         .accessibilityLabel("\(r.kind), \(Fmt.day(r.date))")
                         .accessibilityValue("\(Fmt.number(r.value)) mmHg")
                 }
-                .chartForegroundStyleScale(domain: ["Systolic", "Diastolic"], range: [Palette.series2, Palette.series1])
-                .chartLegend(position: .bottom, alignment: .leading) { ChartLegend([("Systolic", Palette.series2), ("Diastolic", Palette.series1)]) }
+                .chartForegroundStyleScale(domain: ["Systolic", "Diastolic"], range: [Palette.data2, Palette.accent])
+                .chartLegend(position: .bottom, alignment: .leading) { ChartLegend([.init(label: "Systolic", color: Palette.data2), .init(label: "Diastolic", color: Palette.accent)]) }
                 .chartYScale(domain: lo...hi)
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel().font(.axis).foregroundStyle(Palette.ink3)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel().font(.axis).foregroundStyle(Palette.muted)
                 } }
                 .chartXAxis { extrasDateAxis() }
                 .frame(height: 180)
@@ -159,7 +159,7 @@ struct TrendsGlucoseCard: View {
 
     var body: some View {
         if !points.isEmpty {
-            TrendCard(title: "Blood glucose", points: points, format: { "\(Fmt.number($0)) mg/dL" }, note: "daily average", color: Palette.series3)
+            TrendCard(title: "Blood glucose", points: points, format: { "\(Fmt.number($0)) mg/dL" }, note: "daily average", color: Palette.data3)
         }
     }
 }
@@ -194,9 +194,9 @@ struct SleepConsistencyCard: View {
             let hi = Swift.max((bottom / step).rounded(.up) * step, lo + step)
             let width = Swift.max(1, Swift.min(8, 180 / Double(nights.count)))
             VStack(alignment: .leading, spacing: 6) {
-                Text("Sleep schedule").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(usual(stats)).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text("usual bedtime and wake time · \(nights.count) night\(nights.count == 1 ? "" : "s")").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("Sleep schedule").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(usual(stats)).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text("usual bedtime and wake time · \(nights.count) night\(nights.count == 1 ? "" : "s")").font(.app(.small)).foregroundStyle(Palette.muted)
                 Chart {
                     ForEach(nights) { n in
                         RuleMark(x: .value("Night", Fmt.chartDate(n.date)), yStart: .value("Bedtime", -n.bedMin), yEnd: .value("Wake time", -(n.wakeMin + 360)))
@@ -207,21 +207,21 @@ struct SleepConsistencyCard: View {
                     }
                     if let bed = stats?.avgBedMin {
                         RuleMark(y: .value("Usual bedtime", -bed))
-                            .foregroundStyle(Palette.ink3.opacity(0.6))
+                            .foregroundStyle(Palette.muted.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     }
                     if let wake = stats?.avgWakeMin {
                         RuleMark(y: .value("Usual wake time", -(wake + 360)))
-                            .foregroundStyle(Palette.ink3.opacity(0.6))
+                            .foregroundStyle(Palette.muted.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     }
                 }
-                .chartForegroundStyleScale(domain: ["Weekdays", "Weekends"], range: [Palette.series1, Palette.series2])
-                .chartLegend(position: .bottom, alignment: .leading) { ChartLegend([("Weekdays", Palette.series1), ("Weekends", Palette.series2)]) }
+                .chartForegroundStyleScale(domain: ["Weekdays", "Weekends"], range: [Palette.accent, Palette.data2])
+                .chartLegend(position: .bottom, alignment: .leading) { ChartLegend([.init(label: "Weekdays", color: Palette.accent), .init(label: "Weekends", color: Palette.data2)]) }
                 .chartYScale(domain: -hi...(-lo))
                 .chartYAxis { AxisMarks(position: .leading, values: Array(stride(from: -hi, through: -lo, by: step))) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let m = v.as(Double.self) { Text(Fmt.eveningClock(minutesAfter18: -m)).foregroundStyle(Palette.ink3) } }.font(.axis)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let m = v.as(Double.self) { Text(Fmt.eveningClock(minutesAfter18: -m)).foregroundStyle(Palette.muted) } }.font(.axis)
                 } }
                 .chartXAxis { extrasDateAxis() }
                 .frame(height: 210)
@@ -282,11 +282,11 @@ private struct ScheduleFact: View {
 
     var body: some View {
         Label {
-            Text(text).foregroundStyle(Palette.ink2)
+            Text(text).foregroundStyle(Palette.muted)
         } icon: {
-            Image(systemName: icon).foregroundStyle(Palette.ink3)
+            Image(systemName: icon).foregroundStyle(Palette.muted)
         }
-        .font(.app(.footnote))
+        .font(.app(.small))
     }
 }
 
@@ -315,14 +315,6 @@ struct WeeklyLoadCard: View {
     enum Status: String {
         case lighter = "Lighter week", steady = "Steady", building = "Building", higher = "Higher than usual"
 
-        var tone: Tone {
-            switch self {
-            case .lighter: .blue
-            case .steady: .green
-            case .building: .yellow
-            case .higher: .peach
-            }
-        }
     }
 
     /// Against the 4-week average: over 1.3× higher than usual, under 0.7× a lighter week, steady between. Building
@@ -366,25 +358,25 @@ struct WeeklyLoadCard: View {
             let status = Self.status(total: last?.total ?? 0, usual: last?.usual)
             let format: (Double) -> String = isStrain ? { Fmt.number($0, 1) } : { "\(Fmt.number($0)) kcal" }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Weekly load").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(last.map { format($0.total) } ?? "—").font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text(isStrain ? "last full week · WHOOP strain, added up" : "last full week · active energy, added up").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text("Weekly load").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(last.map { format($0.total) } ?? "—").font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text(isStrain ? "last full week · WHOOP strain, added up" : "last full week · active energy, added up").font(.app(.small)).foregroundStyle(Palette.muted)
                 HStack(spacing: 8) {
-                    LoadStatusChip(text: status.rawValue, tone: status.tone)
-                    Text(last?.usual.map { "4-week average \(format($0))" } ?? "your usual forms after 4 full weeks").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Chip(status.rawValue)
+                    Text(last?.usual.map { "4-week average \(format($0))" } ?? "your usual forms after 4 full weeks").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 2)
                 Chart {
                     ForEach(weeks) { w in
                         BarMark(x: .value("Week", Fmt.chartDate(w.start), unit: .weekOfYear), y: .value("Load", w.total), width: .ratio(0.6))
-                            .foregroundStyle(w.partial ? Palette.bar.opacity(0.45) : w.id == last?.id ? Palette.series1 : Palette.bar)
+                            .foregroundStyle(w.partial ? Palette.accent.opacity(0.45) : w.id == last?.id ? Palette.accent : Palette.accent)
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                             .accessibilityLabel("Week of \(Fmt.day(w.start))")
                             .accessibilityValue(format(w.total) + (w.partial ? " so far" : ""))
                     }
                     ForEach(weeks.filter { $0.usual != nil }) { w in
                         LineMark(x: .value("Week", Fmt.chartDate(w.start), unit: .weekOfYear), y: .value("4-week average", w.usual ?? 0))
-                            .foregroundStyle(Palette.series2)
+                            .foregroundStyle(Palette.data2)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
                             .interpolationMethod(.monotone)
                             .accessibilityLabel("4-week average, week of \(Fmt.day(w.start))")
@@ -392,8 +384,8 @@ struct WeeklyLoadCard: View {
                     }
                 }
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let n = v.as(Double.self) { Text(Fmt.compact(n)).foregroundStyle(Palette.ink3) } }.font(.axis)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let n = v.as(Double.self) { Text(Fmt.compact(n)).foregroundStyle(Palette.muted) } }.font(.axis)
                 } }
                 .chartXAxis { extrasDateAxis() }
                 .frame(height: 170)
@@ -404,8 +396,8 @@ struct WeeklyLoadCard: View {
                     HStack(spacing: 12) { legend(average: weeks.contains { $0.usual != nil }) }
                     VStack(alignment: .leading, spacing: 4) { legend(average: weeks.contains { $0.usual != nil }) }
                 }
-                .font(.app(.caption2))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .accessibilityHidden(true)
             }
             .card()
@@ -413,23 +405,9 @@ struct WeeklyLoadCard: View {
     }
 
     @ViewBuilder private func legend(average: Bool) -> some View {
-        Label { Text("Weekly total") } icon: { RoundedRectangle(cornerRadius: 2).fill(Palette.bar).frame(width: 10, height: 10) }
-        if average { Label { Text("4-week average") } icon: { Capsule().fill(Palette.series2).frame(width: 14, height: 3) } }
-        Label { Text("This week so far") } icon: { RoundedRectangle(cornerRadius: 2).fill(Palette.bar.opacity(0.45)).frame(width: 10, height: 10) }
-    }
-}
-
-private struct LoadStatusChip: View {
-    let text: String
-    let tone: Tone
-
-    var body: some View {
-        Text(text)
-            .font(.app(.caption, weight: .medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(tone.background, in: Capsule())
-            .foregroundStyle(tone.ink)
+        Label { Text("Weekly total") } icon: { RoundedRectangle(cornerRadius: 2).fill(Palette.accent).frame(width: 10, height: 10) }
+        if average { Label { Text("4-week average") } icon: { Capsule().fill(Palette.data2).frame(width: 14, height: 3) } }
+        Label { Text("This week so far") } icon: { RoundedRectangle(cornerRadius: 2).fill(Palette.accent.opacity(0.45)).frame(width: 10, height: 10) }
     }
 }
 
@@ -447,15 +425,15 @@ struct MobilityCard: View {
         if !speed.isEmpty || !steadiness.isEmpty || !asymmetry.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Mobility").font(.app(.headline)).foregroundStyle(Palette.ink)
+                    Text("Mobility").font(.app(.title)).foregroundStyle(Palette.ink)
                     Spacer()
-                    Text("iPhone and Apple Watch").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text("iPhone and Apple Watch").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
                 if !speed.isEmpty {
-                    MobilityRow(label: "Walking speed", points: speed, format: { units == .imperial ? "\(Fmt.number($0 / 1.609344, 1)) mph" : "\(Fmt.number($0, 1)) km/h" }, color: Palette.series1)
+                    MobilityRow(label: "Walking speed", points: speed, format: { units == .imperial ? "\(Fmt.number($0 / 1.609344, 1)) mph" : "\(Fmt.number($0, 1)) km/h" }, color: Palette.accent)
                 }
-                if !steadiness.isEmpty { MobilityRow(label: "Walking steadiness", points: steadiness, format: { "\(Fmt.number($0))%" }, color: Palette.series3) }
-                if !asymmetry.isEmpty { MobilityRow(label: "Walking asymmetry", points: asymmetry, format: { "\(Fmt.number($0, 1))%" }, color: Palette.series2) }
+                if !steadiness.isEmpty { MobilityRow(label: "Walking steadiness", points: steadiness, format: { "\(Fmt.number($0))%" }, color: Palette.data3) }
+                if !asymmetry.isEmpty { MobilityRow(label: "Walking asymmetry", points: asymmetry, format: { "\(Fmt.number($0, 1))%" }, color: Palette.data2) }
             }
             .card()
         }
@@ -471,9 +449,9 @@ private struct MobilityRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(points.last.map { format($0.value) } ?? "—").font(.app(.title3, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-                Text(caption).font(.app(.caption)).foregroundStyle(Palette.ink3).lineLimit(1).minimumScaleFactor(0.8)
+                Text(label).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(points.last.map { format($0.value) } ?? "—").font(.app(.title, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                Text(caption).font(.app(.small)).foregroundStyle(Palette.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 8)
             if points.count > 1 { MiniLine(points: points, color: color).frame(width: 110, height: 44) }
@@ -498,11 +476,11 @@ struct FlightsStandCard: View {
         if !flights.isEmpty || !standHours.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 if !flights.isEmpty {
-                    DailyBarsBlock(title: "Flights climbed", points: flights, days: days, format: { ExtrasFormat.count($0, "flight", "flights") }, note: "iPhone and Apple Watch", color: Palette.series3)
+                    DailyBarsBlock(title: "Flights climbed", points: flights, days: days, format: { ExtrasFormat.count($0, "flight", "flights") }, note: "iPhone and Apple Watch", color: Palette.data3)
                 }
-                if !flights.isEmpty && !standHours.isEmpty { Divider().overlay(Palette.border) }
+                if !flights.isEmpty && !standHours.isEmpty { Divider().overlay(Palette.line) }
                 if !standHours.isEmpty {
-                    DailyBarsBlock(title: "Stand hours", points: standHours, days: days, format: { ExtrasFormat.count($0, "hour", "hours") }, note: "Apple Watch", color: Palette.series1)
+                    DailyBarsBlock(title: "Stand hours", points: standHours, days: days, format: { ExtrasFormat.count($0, "hour", "hours") }, note: "Apple Watch", color: Palette.accent)
                 }
             }
             .card()
@@ -516,7 +494,7 @@ struct DaylightCard: View {
 
     var body: some View {
         if !points.isEmpty {
-            DailyBarsBlock(title: "Time in daylight", points: points, days: days, format: { "\(Fmt.number($0)) min" }, note: "Apple Watch", color: Palette.warning)
+            DailyBarsBlock(title: "Time in daylight", points: points, days: days, format: { "\(Fmt.number($0)) min" }, note: "Apple Watch", color: Palette.watch)
                 .card()
         }
     }
@@ -531,7 +509,7 @@ struct CaffeineCard: View {
 
     var body: some View {
         if !points.isEmpty {
-            DailyBarsBlock(title: "Caffeine", points: points, days: days, format: { "\(Fmt.number($0)) mg" }, note: "average over days you logged it", color: Palette.series2)
+            DailyBarsBlock(title: "Caffeine", points: points, days: days, format: { "\(Fmt.number($0)) mg" }, note: "average over days you logged it", color: Palette.data2)
                 .card()
         }
     }
@@ -548,7 +526,7 @@ struct WaterCard: View {
             // Charted in the unit shown, so the axis reads in litres or fluid ounces.
             let imperial = units == .imperial
             let shown = points.map { Point(date: $0.date, value: imperial ? $0.value / 29.5735 : $0.value / 1000) }
-            DailyBarsBlock(title: "Water", points: shown, days: days, format: { imperial ? "\(Fmt.number($0)) fl oz" : "\(Fmt.number($0, 1)) L" }, note: "average over days you logged it", color: Palette.series1)
+            DailyBarsBlock(title: "Water", points: shown, days: days, format: { imperial ? "\(Fmt.number($0)) fl oz" : "\(Fmt.number($0, 1)) L" }, note: "average over days you logged it", color: Palette.accent)
                 .card()
         }
     }
@@ -563,14 +541,14 @@ private struct DailyBarsBlock: View {
     let days: Int
     let format: (Double) -> String
     var note: String?
-    var color: Color = Palette.bar
+    var color: Color = Palette.accent
 
     var body: some View {
         let bars = points.weekly(days: days)
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-            Text(points.average.map { "\(format($0)) a day" } ?? "—").font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-            Text(caption).font(.app(.caption)).foregroundStyle(Palette.ink3)
+            Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+            Text(points.average.map { "\(format($0)) a day" } ?? "—").font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+            Text(caption).font(.app(.small)).foregroundStyle(Palette.muted)
             Chart(bars) { p in
                 BarMark(x: .value("Day", Fmt.chartDate(p.date), unit: days > 90 ? .weekOfYear : .day), y: .value(title, p.value))
                     .foregroundStyle(color)
@@ -578,8 +556,8 @@ private struct DailyBarsBlock: View {
                     .accessibilityValue(format(p.value))
             }
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                AxisGridLine().foregroundStyle(Palette.grid)
-                AxisValueLabel { if let n = v.as(Double.self) { Text(n >= 1000 ? Fmt.compact(n) : n.formatted()).foregroundStyle(Palette.ink3) } }.font(.axis)
+                AxisGridLine().foregroundStyle(Palette.line)
+                AxisValueLabel { if let n = v.as(Double.self) { Text(n >= 1000 ? Fmt.compact(n) : n.formatted()).foregroundStyle(Palette.muted) } }.font(.axis)
             } }
             .chartXAxis { extrasDateAxis() }
             .frame(height: 140)
@@ -607,6 +585,6 @@ private enum ExtrasFormat {
 
 private func extrasDateAxis() -> some AxisContent {
     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
     }
 }

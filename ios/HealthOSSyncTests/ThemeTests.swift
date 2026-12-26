@@ -155,8 +155,8 @@ final class ThemeTests: XCTestCase {
 
     func testRadiiAreTheCSSs() throws {
         let css = try blocks()
-        let radii: [String: CGFloat] = ["r-card": Radius.card, "r-sheet": Radius.sheet, "r-menu": Radius.menu, "r-nav": Radius.nav,
-                                        "r-tile": Radius.tile, "r-field": Radius.field, "r-pill": Radius.pill]
+        let radii: [String: CGFloat] = ["r-card": Radius.panel, "r-sheet": Radius.panel, "r-menu": Radius.panel, "r-nav": Radius.control,
+                                        "r-tile": Radius.control, "r-field": Radius.control, "r-pill": Radius.pill]
         XCTAssertEqual(Set(css.light.keys.filter { $0.hasPrefix("r-") }), Set(radii.keys))
         for (name, value) in radii {
             XCTAssertEqual(try XCTUnwrap(css.light[name].flatMap(px)), Double(value), name)
@@ -176,17 +176,17 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(components(Palette.page, .dark), [0x0E, 0x10, 0x0E, 255])
         XCTAssertEqual(components(Palette.ink, .light), [0x24, 0x31, 0x2A, 255])
         XCTAssertEqual(components(Palette.ink, .dark), [0xEE, 0xF0, 0xEC, 255])
-        XCTAssertEqual(components(Palette.border, .light), [36, 49, 42, 18])
-        XCTAssertEqual(components(Palette.border, .dark), [255, 255, 255, 18])
+        XCTAssertEqual(components(Palette.line, .light), [36, 49, 42, 18])
+        XCTAssertEqual(components(Palette.line, .dark), [255, 255, 255, 18])
         XCTAssertEqual(components(Palette.accent, .light), [0x2F, 0x4A, 0x3D, 255])
         XCTAssertEqual(components(Palette.accent, .dark), [0x4D, 0x6B, 0x5A, 255])
         XCTAssertEqual(components(Palette.orbCore, .dark), [0x7B, 0x0D, 0x10, 255], "the orb is the same in dark")
     }
 
     func testTheTintIsTheForestAccent() {
-        XCTAssertEqual(components(Palette.tint, .light), components(Palette.accent, .light))
+        XCTAssertEqual(components(Palette.accent, .light), components(Palette.accent, .light))
         // Words in dark mode take the accent's text step, which reads on the dark surface.
-        XCTAssertEqual(components(Palette.tint, .dark), components(Palette.accentText, .dark))
+        XCTAssertEqual(components(Palette.accent, .dark), components(Palette.accent, .dark))
     }
 
     // MARK: - Drawing

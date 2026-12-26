@@ -549,13 +549,13 @@ struct ProfileExportRow: View {
         ProfileRow("Export your data", divider: divider) {
             Text(ProfileWords.exportLine)
             if let result = job.result {
-                Text(result.text).foregroundStyle(result.ok ? Palette.accentText : Palette.critical)
+                Text(result.text).foregroundStyle(result.ok ? Palette.accent : Palette.error)
                     .accessibilityIdentifier("exportResult")
             }
         } action: {
             if !job.missing {
                 Button(job.busy ? "Preparing…" : "Download JSON") { job.start(dashboard) }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .disabled(job.busy)
                     .accessibilityIdentifier("exportData")
                     // Where the share sheet points from as a popover (the open iPhone Duo).

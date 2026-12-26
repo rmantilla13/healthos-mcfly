@@ -48,12 +48,12 @@ struct VitalsTrendCard: View {
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(trend.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
+            Text(trend.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
                 .accessibilityAddTraits(.isHeader)
             Text(trend.points.last.map { trend.format($0.value) } ?? String.emptyValue)
-                .font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+                .font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
             Text(VitalsTrendCards.note(trend))
-                .font(.app(.caption)).foregroundStyle(Palette.ink3)
+                .font(.app(.small)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -89,7 +89,7 @@ private struct VitalsTrendChart: View {
             if let median {
                 // Dashed; its label is drawn over the plot (labels, below), as the web writes it.
                 RuleMark(y: .value("Median", median))
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .accessibilityHidden(true)
             }
@@ -101,14 +101,14 @@ private struct VitalsTrendChart: View {
             }
             if let picked {
                 RuleMark(x: .value("Day", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
+                    .foregroundStyle(Palette.muted.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(spacing: 1) {
-                            Text(trend.format(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(Fmt.day(picked.date)).font(.app(.caption2))
+                            Text(trend.format(picked.value)).font(.app(.small, weight: .semibold))
+                            Text(Fmt.day(picked.date)).font(.app(.small))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(Palette.ink)
                     }
                     .accessibilityHidden(true)
@@ -127,13 +127,13 @@ private struct VitalsTrendChart: View {
         .chartScrub($selected)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-                AxisGridLine().foregroundStyle(Palette.grid)
-                AxisValueLabel().font(.axis).foregroundStyle(Palette.ink3)
+                AxisGridLine().foregroundStyle(Palette.line)
+                AxisValueLabel().font(.axis).foregroundStyle(Palette.muted)
             }
         }
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
             }
         }
         .accessibilityLabel(median.map { "\(trend.title) trend, median \(trend.format($0))" } ?? "\(trend.title) trend")
@@ -158,8 +158,8 @@ struct VitalsTrendLabels: View {
                     // Above the line, unless that would run into the plot's top (the web's MedianLabel).
                     let above = y - 6 >= 14
                     Text("Median \(trend.format(median))")
-                        .font(.app(.caption2))
-                        .foregroundStyle(Palette.ink2)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .fixedSize()
                         .alignmentGuide(.leading) { _ in -(plot.minX + 4) }
                         .alignmentGuide(.top) { d in -(plot.minY + y + (above ? -6 : 4)) + (above ? d.height : 0) }
@@ -167,7 +167,7 @@ struct VitalsTrendLabels: View {
                 }
                 if let last, let x = proxy.position(forX: Fmt.chartDate(last.date)), let y = proxy.position(forY: last.value) {
                     Text(trend.format(last.value))
-                        .font(.app(.caption, weight: .semibold))
+                        .font(.app(.small, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .fixedSize()
                         .alignmentGuide(.leading) { d in -(plot.minX + x) + d.width }

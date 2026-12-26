@@ -20,12 +20,12 @@ struct SignInView: View {
             switch step {
             case .signIn:
                 Button("Change server") { dashboard.tab = .settings }
-                    .buttonStyle(.welcomeTopLink)
+                    .buttonStyle(.btnPlain)
                     .accessibilityIdentifier("changeServer")
             case .code: EmptyView()
             case .link:
                 Button(SignInWords.backToSignIn) { step = .signIn }
-                    .buttonStyle(.welcomeTopLink)
+                    .buttonStyle(.btnPlain)
                     .accessibilityIdentifier("backToSignIn")
             }
         } content: {
@@ -92,14 +92,13 @@ private struct SignInForm: View {
 
     @ViewBuilder
     private var form: some View {
-        WelcomeHead(eyebrow: isSetup ? SignInWords.welcome : SignInWords.welcomeBack,
-                    title: isSetup ? SignInWords.setupTitle : SignInWords.signInTitle,
+        WelcomeHead(title: isSetup ? SignInWords.setupTitle : SignInWords.signInTitle,
                     lede: isSetup ? SignInWords.setupLede : nil)
         // Otherwise nothing here says why the background uploads stopped (IngestTokenOwner).
         if dashboard.ingestWaitsForSignIn {
             Label("This iPhone's Apple Health uploads wait until you sign in.", systemImage: "pause.circle")
-                .font(.app(size: 12, relativeTo: .footnote))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("uploadsWait")
         }
@@ -118,23 +117,23 @@ private struct SignInForm: View {
                 .submitLabel(.go)
                 .onSubmit(submit)
         }
-        if let error { ErrorNote(error).accessibilityIdentifier("signInError") }
-        WelcomeFoot(hasStart: offersLinks) {
+        if let error { Problem(error).accessibilityIdentifier("signInError") }
+        WelcomeFoot {
             Button(SignInWords.haveInvite, action: join)
-                .buttonStyle(.welcomeLink)
+                .buttonStyle(.btnPlain)
                 .accessibilityIdentifier("haveInvite")
         } main: {
-            Button(action: submit) { WelcomeButtonLabel(busy ? SignInWords.signingIn : SignInWords.signIn, arrow: !busy) }
-                .buttonStyle(.accentPill)
+            Button(action: submit) { Text(busy ? SignInWords.signingIn : SignInWords.signIn) }
+                .buttonStyle(.btnPrimary)
                 .disabled(!ready || busy)
                 .accessibilityIdentifier("signIn")
         }
         if offersLinks {
             VStack(alignment: .leading, spacing: 0) {
-                WelcomeNote(SignInWords.forgot)
+                Text(SignInWords.forgot).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 // The web opens a reset link in the browser; here it's pasted (only the iPhone has this).
                 Button(SignInWords.haveResetLink, action: reset)
-                    .buttonStyle(.welcomeLink)
+                    .buttonStyle(.btnPlain)
                     .accessibilityIdentifier("haveResetLink")
             }
         }

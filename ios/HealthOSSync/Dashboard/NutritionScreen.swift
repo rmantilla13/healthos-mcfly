@@ -129,11 +129,11 @@ struct NutritionViewsRow: View {
         NutritionFlow(spacing: 9, rowSpacing: 0) {
             ForEach(Array(tabs.enumerated()), id: \.element) { i, tab in
                 HStack(spacing: 9) {
-                    if i > 0 { Circle().fill(Palette.ink3.opacity(0.55)).frame(width: 3, height: 3).accessibilityHidden(true) }
+                    if i > 0 { Circle().fill(Palette.muted.opacity(0.55)).frame(width: 3, height: 3).accessibilityHidden(true) }
                     Button(tab.label) { choose(tab) }
                         .buttonStyle(.plain)
-                        .font(.app(size: 12.5, weight: tab == current ? .medium : .regular, relativeTo: .footnote))
-                        .foregroundStyle(tab == current ? Palette.ink : Palette.ink3)
+                        .font(.app(.small, weight: tab == current ? .medium : .regular))
+                        .foregroundStyle(tab == current ? Palette.ink : Palette.muted)
                         .lineLimit(1)
                         .frame(minHeight: 36)
                         .contentShape(Rectangle())
@@ -201,7 +201,7 @@ private struct NutritionIntro: View {
             hero.id("nutritionOff.hero")
         } else {
             Text("This healthOS server doesn't have Nutrition yet.")
-                .font(.app(.footnote)).foregroundStyle(Palette.ink2)
+                .font(.app(.small)).foregroundStyle(Palette.muted)
                 .card()
                 .id("nutritionOff.unavailable")
         }
@@ -225,28 +225,25 @@ private struct NutritionIntro: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Orb(size: 48)
+            BrandMark().frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 12) {
                 Text("healthOS nutrition")
-                    .textCase(.uppercase)
-                    .font(.app(size: 11, weight: .medium, relativeTo: .caption2))
-                    .tracking(1.3)
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small, weight: .medium))
+                    .foregroundStyle(Palette.muted)
                 Text(choosing ? "First, choose what you want to see" : "What's on your plate?")
-                    .font(.app(size: 22, relativeTo: .title2))
-                    .tracking(-0.44)
+                    .font(.app(.reading))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(choosing
                      ? "You can change it any time in your Profile."
                      : "Tell McFly what you ate in your own words, or show it a photo, and it works out the numbers for you to check. Nothing is read or kept until you turn it on.")
-                    .font(.app(size: 14, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if !choosing {
-                    Button { choosing = true } label: { PillLabel("Turn on Nutrition") }
-                        .buttonStyle(.accentPill)
+                    Button { choosing = true } label: { Text("Turn on Nutrition") }
+                        .buttonStyle(.btnPrimary)
                         .accessibilityIdentifier("turnOnNutrition")
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
@@ -254,7 +251,7 @@ private struct NutritionIntro: View {
                             Button { turnOn(choice.mode) } label: {
                                 HStack(alignment: .top, spacing: 10) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(choice.title).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                                        Text(choice.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                                         Text(choice.text).mutedSmall()
                                     }
                                     Spacer(minLength: 0)
@@ -264,8 +261,8 @@ private struct NutritionIntro: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+                                .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -279,16 +276,16 @@ private struct NutritionIntro: View {
                         choosing = false
                         error = nil
                     }
-                    .buttonStyle(.quietPill)
+                    .buttonStyle(.btn)
                     .disabled(saving != nil)
                 }
-                if let error { NoteBad(error, size: 12) }
+                if let error { Problem(error) }
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+        .panelSurface()
     }
 
     private func turnOn(_ mode: NutritionMode) {
@@ -318,18 +315,18 @@ private struct IntroCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text(title).font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             ForEach(items, id: \.title) { item in
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: item.symbol)
                         .font(.footnote)
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .frame(width: 30, height: 30)
-                        .background(Palette.surface2, in: Circle())
+                        .background(Palette.hover, in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.app(size: 14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                        Text(item.title).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
                         Text(item.text).mutedSmall()
                     }
                     .fixedSize(horizontal: false, vertical: true)

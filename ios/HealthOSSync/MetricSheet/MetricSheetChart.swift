@@ -18,7 +18,7 @@ struct SheetChart: View {
     var body: some View {
         let format = SheetFormat(sheet)
         let info = sheet.key.info
-        let color = sheet.key.warmSeries ? Palette.series2 : Palette.series1
+        let color = sheet.key.warmSeries ? Palette.data2 : Palette.accent
         if sheet.range == .day {
             if let day = sheet.day, let series = day.metrics[sheet.key.rawValue], let hour = sheet.key.hourMetric {
                 let reading = DayReading(metric: hour, series: series, data: day)
@@ -99,10 +99,10 @@ struct SheetChartCard<Chart: View>: View {
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink2)
+            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
                 .accessibilityAddTraits(.isHeader)
             if let note {
-                Text(note).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+                Text(note).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -146,8 +146,8 @@ struct ViewSwitch: View {
             button("tablecells", "Table", on: asTable, outward: .trailing) { asTable = true }
         }
         .padding(3)
-        .background(Palette.surface2, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.border))
+        .background(Palette.hover, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title) view")
     }
@@ -156,9 +156,9 @@ struct ViewSwitch: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: icon, weight: .light))
-                .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                .foregroundStyle(on ? Palette.ink : Palette.muted)
                 .frame(width: width, height: height)
-                .background { if on { Capsule().fill(Palette.surface).tokenShadow(.pill, in: Capsule()) } }
+                .background { if on { Capsule().fill(Palette.surface) } }
                 .sheetTapTarget(outward: outward)
         }
         .buttonStyle(.plain)
@@ -198,16 +198,16 @@ struct SheetTableView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.first ?? "").font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink3)
+                    Text(row.first ?? "").font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
                     ForEach(Array(Self.stackedValues(table.columns, row).enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                        Text(line).font(.app(.small)).foregroundStyle(Palette.ink)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { Rectangle().fill(Palette.grid).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.spoken(table.columns, row))
             }
@@ -243,18 +243,18 @@ struct SheetTableView: View {
     private var grid: some View {
         SheetTableLayout(columns: table.columns.count) {
             ForEach(Array(table.columns.enumerated()), id: \.offset) { _, c in
-                cell(Text(c).font(.app(size: 12, weight: .medium, relativeTo: .caption)).foregroundStyle(Palette.ink3), band: true)
+                cell(Text(c).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted), band: true)
                     .accessibilityHidden(true)
             }
             ForEach(Array(table.rows.reversed().enumerated()), id: \.offset) { _, row in
                 ForEach(Array(row.enumerated()), id: \.offset) { j, value in
                     // The row's one VoiceOver element is its first cell, which reads the whole row; the others are left out.
                     if j == 0 {
-                        cell(Text(value).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink))
+                        cell(Text(value).font(.app(.small)).foregroundStyle(Palette.ink))
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Self.spoken(table.columns, row))
                     } else {
-                        cell(Text(value).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink))
+                        cell(Text(value).font(.app(.small)).foregroundStyle(Palette.ink))
                             .accessibilityHidden(true)
                     }
                 }
@@ -273,7 +273,7 @@ struct SheetTableView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(band ? Palette.surface : .clear)
             .padding(.bottom, 1)
-            .overlay(alignment: .bottom) { Rectangle().fill(Palette.grid).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 1) }
     }
 
     /// What VoiceOver says for a row: "Hour: 2 AM–3 AM, Average: 57 bpm, …".
@@ -399,7 +399,7 @@ struct SheetTrendChart: View {
         Chart {
             line(plan)
             RuleMark(y: .value("Base", plan.lo))
-                .foregroundStyle(Palette.axis)
+                .foregroundStyle(Palette.mark)
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
             if let median = plan.median {
@@ -407,7 +407,7 @@ struct SheetTrendChart: View {
             }
             if let picked = plan.picked {
                 RuleMark(x: .value("Day", x(points[picked])))
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .accessibilityHidden(true)
             }
@@ -471,9 +471,9 @@ struct SheetTrendChart: View {
 
     private func yAxis(_ plan: Plan) -> some AxisContent {
         AxisMarks(position: .leading, values: plan.ticks) { v in
-            AxisGridLine().foregroundStyle(Palette.grid)
+            AxisGridLine().foregroundStyle(Palette.line)
             AxisValueLabel { if let n = v.as(Double.self) { Text(format.tick(n, step: plan.step)) } }.font(.axis)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Palette.muted)
         }
     }
 
@@ -482,7 +482,7 @@ struct SheetTrendChart: View {
             if let i = plan.labels.firstIndex(where: { x(points[$0.index]) == v.as(Date.self) }) {
                 let anchor: UnitPoint = plan.labels[i].index == 0 ? .topLeading : plan.labels[i].index == plan.last ? .topTrailing : .top
                 AxisValueLabel(anchor: anchor) { Text(plan.labels[i].text) }.font(.axis)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
             }
         }
     }
@@ -535,21 +535,21 @@ struct SheetBarChart: View {
         Chart {
             ForEach(Array(points.enumerated()), id: \.offset) { i, p in
                 BarMark(x: .value("Day", p.date), y: .value(label, p.value), width: .fixed(barWidth))
-                    .foregroundStyle(i == picked ? Palette.barAccent.opacity(0.75) : i == n - 1 ? Palette.barAccent : Palette.bar)
+                    .foregroundStyle(i == picked ? Palette.accent.opacity(0.75) : i == n - 1 ? Palette.accent : Palette.accent)
                     .cornerRadius(min(4, barWidth / 2))
                     .accessibilityLabel(dateText(p.date))
                     .accessibilityValue(format.value(p.value))
             }
             RuleMark(y: .value("Base", 0))
-                .foregroundStyle(Palette.axis)
+                .foregroundStyle(Palette.mark)
                 .lineStyle(StrokeStyle(lineWidth: 1))
                 .accessibilityHidden(true)
             if let goal {
                 RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(Palette.ink3.opacity(0.6))
+                    .foregroundStyle(Palette.muted.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                        Text("Goal \(SheetFormat.compact(goal))").font(.axis).foregroundStyle(Palette.ink3)
+                        Text("Goal \(SheetFormat.compact(goal))").font(.axis).foregroundStyle(Palette.muted)
                     }
                     .accessibilityLabel("Goal")
                     .accessibilityValue(format.value(goal))
@@ -563,9 +563,9 @@ struct SheetBarChart: View {
         .chartYScale(domain: 0...hi)
         .chartYAxis {
             AxisMarks(position: .leading, values: ticks) { v in
-                AxisGridLine().foregroundStyle(Palette.grid)
+                AxisGridLine().foregroundStyle(Palette.line)
                 AxisValueLabel { if let n = v.as(Double.self) { Text(format.tick(n, step: step)) } }.font(.axis)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Palette.muted)
             }
         }
         .chartXAxis {
@@ -573,7 +573,7 @@ struct SheetBarChart: View {
                 if let i = labels.firstIndex(where: { points[$0.index].date == v.as(String.self) }) {
                     let anchor: UnitPoint = labels[i].index == 0 ? .topLeading : labels[i].index == n - 1 ? .topTrailing : .top
                     AxisValueLabel(anchor: anchor) { Text(labels[i].text) }.font(.axis)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Palette.muted)
                 }
             }
         }
@@ -615,10 +615,10 @@ private struct SheetDayChart: View {
                 .duoChartHeight(220)
         } else {
             Text(series.total != nil ? "No hourly readings on this day" : "No readings on this day")
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity, minHeight: band.chartHeight(220))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.axis, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.mark, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
         }
     }
 }
@@ -632,12 +632,12 @@ private struct MedianRule: ChartContent {
 
     var body: some ChartContent {
         RuleMark(y: .value("Median", value))
-            .foregroundStyle(Palette.ink2.opacity(0.75))
+            .foregroundStyle(Palette.muted.opacity(0.75))
             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             .annotation(position: .top, alignment: .leading, spacing: 2) {
                 Text("Median \(text)")
                     .font(.app(fixedSize: 11, weight: .medium))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     // The web's halo in the surface colour, so the label reads over the data.
                     .shadow(color: Palette.surface, radius: 1)
                     .shadow(color: Palette.surface, radius: 1)
@@ -703,11 +703,11 @@ private struct SheetTooltip: View {
             Text(value).font(.app(fixedSize: 12, weight: .semibold))
             Text(label).font(.app(fixedSize: 12)).opacity(0.7)
         }
-        .foregroundStyle(Palette.tooltipInk)
+        .foregroundStyle(Palette.ink)
         .lineLimit(1)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(Palette.tooltip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
     }
 }

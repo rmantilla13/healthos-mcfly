@@ -13,7 +13,7 @@ struct MoreScreen: View {
         DuoPage(side: .leadingOfFold) { _ in
             DuoScroll {
                 VStack(alignment: .leading, spacing: 10) {
-                    Eyebrow("More").padding(.horizontal, 6)
+                    PanelTitle("More")
                     VStack(spacing: 0) {
                         ForEach(Array(pages.enumerated()), id: \.element) { index, page in
                             NavigationLink(value: AppRoute(page)) {
@@ -24,7 +24,7 @@ struct MoreScreen: View {
                         }
                     }
                     .padding(.horizontal, 8)
-                    .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+                    .panelSurface()
                 }
                 .padding(.vertical, 16)
             }
@@ -49,7 +49,7 @@ private struct MoreRow: View {
             (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))) {
                 RowIcon(systemName: page.symbol)
                 Text(page.title)
-                    .font(.app(size: 15, relativeTo: .body))
+                    .font(.app(.text))
                     .foregroundStyle(Palette.ink)
                     .wholeWords(page.title)
             }
@@ -58,14 +58,14 @@ private struct MoreRow: View {
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Palette.muted)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.border).frame(height: 1).padding(.leading, stacked ? 12 : 26 + RowIcon.width(column)) }
+            if divider { Rectangle().fill(Palette.line).frame(height: 1).padding(.leading, stacked ? 12 : 26 + RowIcon.width(column)) }
         }
     }
 }

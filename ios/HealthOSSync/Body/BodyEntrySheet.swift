@@ -27,47 +27,47 @@ struct BodyEntrySheet: View {
 
     var body: some View {
         let unit = metric.unit(dashboard.units)
-        SheetScaffold(eyebrow: "Body", title: metric.addTitle, size: .sm, onClose: close) {
+        SheetScaffold(title: metric.addTitle, size: .sm, onClose: close) {
             VStack(alignment: .leading, spacing: 18) {
                 if demo {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Turn off demo data on Integrations to add your own measurements.")
-                            .font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                            .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                         Button("Open Integrations") {
                             close()
                             dashboard.open(.integrations)
                         }
-                        .font(.app(.footnote, weight: .semibold)).foregroundStyle(Palette.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        .font(.app(.small, weight: .semibold)).foregroundStyle(Palette.accent).buttonStyle(.plain).frame(minHeight: 44)
                     }
                     .padding(14)
-                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Palette.hover, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("body.entry.demo")
                 }
                 valueField(unit)
                 VStack(alignment: .leading, spacing: 8) {
                     DatePicker(selection: $date, in: ...BodyEntryDates.date(today), displayedComponents: .date) {
-                        Text("Date").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text("Date").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                     }
                     .accessibilityIdentifier("body.entry.date")
                     Toggle(isOn: $hasTime.animation()) {
                         HStack(spacing: 6) {
-                            Text("Time").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
-                            Text("optional").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                            Text("Time").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+                            Text("optional").font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                     }
                     .accessibilityIdentifier("body.entry.hasTime")
                     if hasTime {
                         DatePicker(selection: $time, displayedComponents: .hourAndMinute) {
-                            Text("At").font(.app(.subheadline)).foregroundStyle(Palette.ink2)
+                            Text("At").font(.app(.text)).foregroundStyle(Palette.muted)
                         }
                         .accessibilityIdentifier("body.entry.time")
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
-                        Text("Where it's from").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
-                        Text("optional").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                        Text("Where it's from").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text("optional").font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                     BodyFlow(spacing: 8, lineSpacing: 8) {
                         ForEach(BodyMethod.allCases, id: \.self) { m in
@@ -80,22 +80,22 @@ struct BodyEntrySheet: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
-                        Text("Note").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
-                        Text("optional").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                        Text("Note").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text("optional").font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                     TextField("", text: $note)
-                        .font(.app(.body))
+                        .font(.app(.text))
                         .textInputAutocapitalization(.sentences)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.border))
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
                         .onChange(of: note) { _, n in if n.count > BodyMath.noteMax { note = String(n.prefix(BodyMath.noteMax)) } }
                         .accessibilityLabel("Note, optional")
                         .accessibilityIdentifier("body.entry.note")
                 }
                 if let error {
-                    Text(error).font(.app(.footnote)).foregroundStyle(Palette.critical).fixedSize(horizontal: false, vertical: true)
+                    Text(error).font(.app(.small)).foregroundStyle(Palette.error).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("body.entry.error")
                 }
                 if !demo {
@@ -103,9 +103,9 @@ struct BodyEntrySheet: View {
                 }
             }
         } footer: {
-            Button("Cancel", action: close).buttonStyle(.quietPill)
+            Button("Cancel", action: close).buttonStyle(.btn)
             Button(busy ? "Saving…" : "Save entry") { Task { await save(unit: unit) } }
-                .buttonStyle(.accentPill)
+                .buttonStyle(.btnPrimary)
                 .disabled(busy || demo)
                 .accessibilityIdentifier("body.entry.save")
         }
@@ -115,22 +115,22 @@ struct BodyEntrySheet: View {
 
     private func valueField(_ unit: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(metric.label).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+            Text(metric.label).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
             HStack(spacing: 8) {
                 TextField("", text: $value)
-                    .font(.app(.body))
+                    .font(.app(.text))
                     .keyboardType(.decimalPad)
                     .autocorrectionDisabled()
                     .accessibilityLabel(metric.label)
                     .accessibilityHint(metric.hint(unit: unit))
                     .accessibilityIdentifier("body.entry.value")
-                Text(unit).font(.app(.subheadline)).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                Text(unit).font(.app(.text)).foregroundStyle(Palette.muted).accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(error == nil ? Palette.border : Palette.critical))
-            Text(metric.hint(unit: unit)).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(error == nil ? Palette.line : Palette.error))
+            Text(metric.hint(unit: unit)).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -186,7 +186,7 @@ struct BodyEntryList: View {
             switch read {
             // A view, not EmptyView: an empty Group has nothing for the read's .task to start from.
             case .loading: Color.clear.frame(height: 0).accessibilityHidden(true)
-            case .failed: Text("Couldn't load your entries.").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+            case .failed: Text("Couldn't load your entries.").font(.app(.small)).foregroundStyle(Palette.muted)
             case .done(let data):
                 // A server without entries has nothing to list.
                 if let entries = data?.entries, !entries.isEmpty { list(entries) } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
@@ -207,7 +207,7 @@ struct BodyEntryList: View {
         let unit = metric.unit(dashboard.units)
         let shown = all ? entries : Array(entries.prefix(BodyMath.recent))
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Your entries").font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("Your entries").font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             ForEach(shown) { e in
                 let when = BodyMath.when(e, today: today)
                 VStack(alignment: .leading, spacing: 8) {
@@ -224,22 +224,22 @@ struct BodyEntryList: View {
                     }
                     if asking == e.id {
                         BodyFlow(spacing: 10, lineSpacing: 8) {
-                            Text("Delete this entry?").font(.app(.footnote)).foregroundStyle(Palette.ink).accessibilityHidden(true)
+                            Text("Delete this entry?").font(.app(.small)).foregroundStyle(Palette.ink).accessibilityHidden(true)
                             Button("Delete", role: .destructive) { Task { await remove(e) } }
-                                .buttonStyle(.quietPill).foregroundStyle(Palette.critical)
+                                .buttonStyle(.btn).foregroundStyle(Palette.error)
                                 .accessibilityLabel("Delete the entry from \(when)")
                                 .accessibilityIdentifier("body.entry.confirmDelete")
-                            Button("Keep") { asking = nil }.buttonStyle(.quietPill)
+                            Button("Keep") { asking = nil }.buttonStyle(.btn)
                                 .accessibilityIdentifier("body.entry.keep")
                         }
                     }
                 }
                 .padding(.vertical, 4)
-                Divider().overlay(Palette.border)
+                Divider().overlay(Palette.line)
             }
-            if let failed { Text(failed).font(.app(.footnote)).foregroundStyle(Palette.critical).fixedSize(horizontal: false, vertical: true) }
+            if let failed { Text(failed).font(.app(.small)).foregroundStyle(Palette.error).fixedSize(horizontal: false, vertical: true) }
             if entries.count > BodyMath.recent {
-                Button(all ? "Show fewer" : "Show all \(entries.count)") { all.toggle() }.buttonStyle(.quietPill)
+                Button(all ? "Show fewer" : "Show all \(entries.count)") { all.toggle() }.buttonStyle(.btn)
                     .accessibilityIdentifier("body.entry.showAll")
             }
         }
@@ -250,8 +250,8 @@ struct BodyEntryList: View {
 
     private func entryText(_ e: BodyEntry, unit: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(BodyMetric.show(metric.inUnits(e.value, dashboard.units), unit: unit)).font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink)
-            Text(BodyMath.detail(e, today: today)).font(.app(.caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(BodyMetric.show(metric.inUnits(e.value, dashboard.units), unit: unit)).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(BodyMath.detail(e, today: today)).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -261,7 +261,7 @@ struct BodyEntryList: View {
             failed = nil
             asking = e.id
         }
-        .buttonStyle(.quietPill)
+        .buttonStyle(.btn)
         .accessibilityLabel("Delete entry from \(when)")
         .accessibilityIdentifier("body.entry.delete")
     }

@@ -3,68 +3,24 @@ import SwiftUI
 // The small pieces Nutrition's pages share, drawn as the web draws them (src/styles.css and src/styles/nutrition.css):
 // quiet text buttons, the food fields, a field's label, the chip buttons for water, the red note, and a row that wraps.
 
-/// The web's quiet button (.btn-quiet): no fill, the muted ink, ink while pressed. At least 44pt to tap.
-struct QuietTextButtonStyle: ButtonStyle {
-    var size: CGFloat = 13
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(size: size, weight: .medium, relativeTo: .footnote))
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink3)
-            .padding(.horizontal, 6)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-extension ButtonStyle where Self == QuietTextButtonStyle {
-    static var quietText: QuietTextButtonStyle { QuietTextButtonStyle() }
-    static func quietText(size: CGFloat) -> QuietTextButtonStyle { QuietTextButtonStyle(size: size) }
-}
-
-/// The web's .chip-btn: a white field with a hairline edge, ink words (water's "+ Glass, 250 mL").
-struct ChipButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        configuration.label
-            .font(.app(size: 13, relativeTo: .footnote))
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minHeight: 44)
-            .background(configuration.isPressed ? Palette.surfaceHover : Palette.surface, in: shape)
-            .overlay(shape.strokeBorder(Palette.border))
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-extension ButtonStyle where Self == ChipButtonStyle {
-    static var chip: ChipButtonStyle { ChipButtonStyle() }
-}
-
 extension View {
     /// A food field (.food-log input on the web): the soft second surface, a hairline edge, rounded 10. `raised` is the
     /// white field inside an opened result (.food-result.is-open .food-pick input).
     func foodInput(raised: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return self
-            .font(.app(size: 14, relativeTo: .subheadline))
+            .font(.app(.text))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(minHeight: 40)
-            .background(raised ? Palette.surface : Palette.surface2, in: shape)
-            .overlay(shape.strokeBorder(Palette.border))
+            .background(raised ? Palette.surface : Palette.hover, in: shape)
+            .overlay(shape.strokeBorder(Palette.line))
     }
 
     /// The web's small muted text (.muted.small).
     func mutedSmall() -> some View {
-        font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+        font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -75,28 +31,6 @@ struct FieldLabel: View {
 
     var body: some View {
         Text(text).mutedSmall().accessibilityHidden(true)
-    }
-}
-
-/// Something went wrong, in the server's or the web's words (.note-bad): the critical red, with the alert mark.
-struct NoteBad: View {
-    let text: String
-    var icon = false
-    var size: CGFloat = 13
-
-    init(_ text: String, icon: Bool = false, size: CGFloat = 13) {
-        self.text = text
-        self.icon = icon
-        self.size = size
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if icon { Image(systemName: "exclamationmark.circle").imageScale(.small).accessibilityHidden(true) }
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.app(size: size, relativeTo: .footnote))
-        .foregroundStyle(Palette.critical)
     }
 }
 
@@ -169,7 +103,7 @@ struct NutriCardHead<Trailing: View>: View {
 
     private var heading: some View {
         Text(title)
-            .font(.app(size: 14.5, weight: .medium, relativeTo: .subheadline))
+            .font(.app(.text, weight: .medium))
             .foregroundStyle(Palette.ink)
             .accessibilityAddTraits(.isHeader)
             .fixedSize(horizontal: false, vertical: true)
@@ -192,23 +126,8 @@ struct LinkedText: View {
 
     var body: some View {
         Text(Self.underlined(markdown))
-            .tint(Palette.accentText)
+            .tint(Palette.accent)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in dashboard.open(url: url) ? .handled : .systemAction })
-    }
-}
-
-/// A pill button's words, wrapping at the largest text sizes instead of being cut off (the pill styles keep one line,
-/// and the innermost line limit wins).
-struct PillLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .lineLimit(nil)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 6)
     }
 }

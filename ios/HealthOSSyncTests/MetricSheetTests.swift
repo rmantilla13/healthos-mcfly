@@ -905,8 +905,8 @@ final class MetricSheetTests: XCTestCase {
         for table in [heart, steps, weekTable] {
             XCTAssertLessThanOrEqual(table.rows.count, 9, "a short table is shown whole")
             for type: DynamicTypeSize in [.large, .xLarge, .xxxLarge] {
-                let name = measure(Text("Hour").font(.app(size: 12, weight: .medium, relativeTo: .caption)).fixedSize(), type, width: .greatestFiniteMagnitude).height
-                let line = measure(Text("57 bpm").font(.app(size: 13, relativeTo: .footnote)).fixedSize(), type, width: .greatestFiniteMagnitude).height
+                let name = measure(Text("Hour").font(.app(.small, weight: .medium)).fixedSize(), type, width: .greatestFiniteMagnitude).height
+                let line = measure(Text("57 bpm").font(.app(.small)).fixedSize(), type, width: .greatestFiniteMagnitude).height
                 let size = measure(SheetTableView(table: table), type)
                 let rows = CGFloat(table.rows.count)
                 XCTAssertEqual(size.height, name + 16 + 1 + rows * (line + 16 + 1), accuracy: 1.5, "\(table.columns) at \(type): a cell wrapped")
@@ -926,7 +926,7 @@ final class MetricSheetTests: XCTestCase {
         let heart = try dayTable(try fixture("metric-heart-rate-day"))
         for table in [year, heart] {
             for type: DynamicTypeSize in [.accessibility1, .accessibility3, .accessibility5] {
-                let line = measure(Text("57 bpm").font(.app(size: 13, relativeTo: .footnote)).fixedSize(), type, width: .greatestFiniteMagnitude).height
+                let line = measure(Text("57 bpm").font(.app(.small)).fixedSize(), type, width: .greatestFiniteMagnitude).height
                 let size = measure(SheetTableView(table: table), type)
                 XCTAssertLessThanOrEqual(size.width, sheetWidth + 0.5, "\(table.columns) at \(type): inside the sheet")
                 let lines = CGFloat(table.rows.count * table.columns.count)

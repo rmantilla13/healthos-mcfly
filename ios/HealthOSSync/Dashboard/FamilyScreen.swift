@@ -68,8 +68,8 @@ private struct FamilyNote: View {
 
     var body: some View {
         Text(text)
-            .font(.app(.callout))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.text))
+            .foregroundStyle(Palette.muted)
             .multilineTextAlignment(.center)
             .padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -86,10 +86,10 @@ struct FamilyBoardView: View {
         let others = board.members.filter { !$0.isYou }
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Your family, today.").font(.app(.title, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("Your family, today.").font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink)
                 Text(FamilyText.groupLine(board.members) ?? "Each person against their own last 30 days.")
-                    .font(.app(.subheadline))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
@@ -108,14 +108,14 @@ private struct FamilyEmpty: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("No one else is sharing yet.").font(.app(.callout)).foregroundStyle(Palette.ink2)
+            Text("No one else is sharing yet.").font(.app(.text)).foregroundStyle(Palette.muted)
             if admin {
-                Text("Invite someone from Admin on the web dashboard.").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                Text("Invite someone from Admin on the web dashboard.").font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         .accessibilityElement(children: .combine)
     }
 }
@@ -125,8 +125,8 @@ private struct FamilyFoot: View {
 
     var body: some View {
         Text("Statuses compare each person with their own last 30 days. They're a nudge to check in, not medical advice. Change what you share in **[your Profile](healthos://profile)**.")
-            .font(.app(.footnote))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in dashboard.open(url: url) ? .handled : .systemAction })
     }
@@ -141,20 +141,20 @@ private struct SharingOff: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Family is off: you don't see anyone, and nobody sees you.")
-                .font(.app(.callout))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.text))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 Task { await turnOn() }
             } label: {
                 HStack(spacing: 8) {
-                    if busy { ProgressView().controlSize(.small).tint(Palette.accentInk) }
+                    if busy { ProgressView().controlSize(.small).tint(Palette.surface) }
                     Text("Turn on sharing")
                 }
             }
-            .buttonStyle(.accentPill)
+            .buttonStyle(.btnPrimary)
             .disabled(busy)
-            if let error { Text(error).font(.app(.footnote)).foregroundStyle(Palette.critical) }
+            if let error { Text(error).font(.app(.small)).foregroundStyle(Palette.error) }
         }
         .card()
     }
@@ -206,14 +206,14 @@ struct FamilyTile: View {
         return VStack(alignment: .leading, spacing: 12) {
             FamilyTileHead(member: member, boardToday: boardToday)
             if let reasons = FamilyText.reasons(member) {
-                Text(reasons).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(reasons).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             }
             FamilySlots(member: member).opacity(quiet ? 0.6 : 1)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(quiet ? Palette.surface2 : Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.border))
+        .background(quiet ? Palette.hover : Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.line))
     }
 }
 
@@ -229,16 +229,16 @@ struct FamilyTileHead: View {
                 // room at every text size.
                 FamilyWrap(spacing: 6, rowSpacing: 4) {
                     Text(FamilyText.title(member))
-                        .font(.app(.headline))
+                        .font(.app(.title))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let phase = FamilyText.phase(member.cyclePhase) { FamilyPill(text: phase, tone: .pink) }
-                    if member.demo { FamilyPill(text: "Demo data", tone: .blue) }
+                    if let phase = FamilyText.phase(member.cyclePhase) { Chip(phase) }
+                    if member.demo { Chip("Demo data") }
                 }
                 Text(FamilyText.devicesLine(member, boardToday: boardToday))
-                    .font(.app(.caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 // On its own row: "No watch or WHOOP data since Tue" doesn't fit beside a name at phone width.
@@ -246,23 +246,6 @@ struct FamilyTileHead: View {
             }
             Spacer(minLength: 0)
         }
-    }
-}
-
-private struct FamilyPill: View {
-    let text: String
-    let tone: Tone
-
-    var body: some View {
-        // Not fixed width: at the largest text sizes a pill wider than the tile shortens instead of pushing the board
-        // off screen.
-        Text(text)
-            .font(.app(.caption, weight: .medium))
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(tone.background, in: Capsule())
-            .foregroundStyle(tone.ink)
     }
 }
 
@@ -327,12 +310,12 @@ private struct FamilyStatusChip: View {
             }
             Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.app(.caption, weight: .medium))
-        .foregroundStyle(status == "check" ? Palette.ink : Palette.ink2)
+        .font(.app(.small, weight: .medium))
+        .foregroundStyle(status == "check" ? Palette.ink : Palette.muted)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(Palette.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.border))
+        .overlay(Capsule().strokeBorder(Palette.line))
     }
 }
 
@@ -348,7 +331,7 @@ private struct FamilySlots: View {
         let steps = FamilySlot(icon: "figure.walk", label: "Steps", value: m.steps.map { Fmt.number($0.value) }, note: FamilyText.stepsNote(m),
                                spark: FamilyCharts.spark(.steps, m))
         VStack(spacing: 12) {
-            Rectangle().fill(Palette.border).frame(height: 1)
+            Rectangle().fill(Palette.line).frame(height: 1)
             if m.history != nil {
                 // Two by two, as on the web at phone width: each figure gets room for its 7-day chart.
                 VStack(spacing: 14) {
@@ -384,7 +367,7 @@ struct FamilySlot: View {
     var spark: FamilySparkData? = nil
 
     /// Scales with Dynamic Type, so the figure stays bigger than its caption at every text size.
-    static let valueFont = Font.app(.title3, weight: .semibold)
+    static let valueFont = Font.app(.title, weight: .semibold)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -392,8 +375,8 @@ struct FamilySlot: View {
                 Image(systemName: icon)
                 Text(label)
             }
-            .font(.app(.caption))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .lineLimit(1)
             Text(value ?? "—")
                 .font(Self.valueFont)
@@ -405,8 +388,8 @@ struct FamilySlot: View {
                 .minimumScaleFactor(0.5)
                 .fixedSize(horizontal: false, vertical: true)
             Text(note)
-                .font(.app(.caption2))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if let spark {
                 Spacer(minLength: 6)
@@ -433,7 +416,7 @@ struct FamilySpark: View {
                 // One band per day (categorical x). Thin bars, as on the web, whether there are two days or seven.
                 Chart(indexed, id: \.offset) { i, p in
                     BarMark(x: .value("Day", p.date), y: .value("Value", p.value), width: .fixed(8))
-                        .foregroundStyle(i == last ? FamilyChartColor.barAccent : Palette.bar)
+                        .foregroundStyle(i == last ? Palette.accent : Palette.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
                 .chartYScale(domain: 0...data.domain.upperBound)
@@ -441,16 +424,16 @@ struct FamilySpark: View {
                 Chart {
                     ForEach(indexed, id: \.offset) { i, p in
                         AreaMark(x: .value("Day", i), yStart: .value("Base", data.domain.lowerBound), yEnd: .value("Value", p.value))
-                            .foregroundStyle(Palette.series1.opacity(0.1))
+                            .foregroundStyle(Palette.accent.opacity(0.1))
                             .interpolationMethod(.monotone)
                         LineMark(x: .value("Day", i), y: .value("Value", p.value))
-                            .foregroundStyle(Palette.series1)
+                            .foregroundStyle(Palette.accent)
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                             .interpolationMethod(.monotone)
                     }
                     if let p = data.points.last {
                         PointMark(x: .value("Day", last), y: .value("Value", p.value))
-                            .foregroundStyle(Palette.series1)
+                            .foregroundStyle(Palette.accent)
                             .symbolSize(30)
                     }
                 }
@@ -480,15 +463,15 @@ struct FamilyAvatar: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                RadialGradient(colors: [Color(UIColor(hex: 0xA58A73)), Color(UIColor(hex: 0x4C3B2F))], center: .topLeading, startRadius: 0, endRadius: size * 1.2)
-                Text(FamilyText.initial(member.name)).font(.app(fixedSize: size * 0.36, weight: .semibold)).foregroundStyle(.white)
+                Palette.line
+                Text(FamilyText.initial(member.name)).font(.app(fixedSize: size * 0.36, weight: .semibold)).foregroundStyle(Palette.ink)
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .padding(3)
         .background(Circle().fill(Palette.surface))
-        .overlay(Circle().strokeBorder(Palette.border, lineWidth: 1))
+        .overlay(Circle().strokeBorder(Palette.line, lineWidth: 1))
         .task(id: "\(member.id)|\(member.avatarKey ?? "none")|\(scheme == .dark)") {
             image = nil
             guard let version = member.avatarKey, let data = await dashboard.familyAvatar(id: member.id, version: version),
@@ -572,19 +555,19 @@ struct FamilyPersonPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     FamilyWrap(spacing: 6, rowSpacing: 4) {
                         Text(FamilyText.title(m))
-                            .font(.app(.title2, weight: .semibold))
+                            .font(.app(.reading, weight: .semibold))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        if let phase = FamilyText.phase(m.cyclePhase) { FamilyPill(text: phase, tone: .pink) }
-                        if m.demo { FamilyPill(text: "Demo data", tone: .blue) }
+                        if let phase = FamilyText.phase(m.cyclePhase) { Chip(phase) }
+                        if m.demo { Chip("Demo data") }
                     }
                     Text(FamilyText.pageDevicesLine(m, boardToday: boardToday))
-                        .font(.app(.caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if let reasons = FamilyText.reasons(m) {
-                        Text(reasons).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                        Text(reasons).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     if let text = FamilyText.status(m) { FamilyStatusChip(status: m.status ?? "", text: text) }
                 }
@@ -593,7 +576,7 @@ struct FamilyPersonPage: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.border))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.line))
             .accessibilityElement(children: .combine)
 
             ForEach(FamilyCharts.page(m)) { chart in
@@ -601,8 +584,8 @@ struct FamilyPersonPage: View {
             }
 
             Text(FamilyText.pageFoot(m))
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { url in dashboard.open(url: url) ? .handled : .systemAction })
         }
@@ -619,11 +602,11 @@ private struct FamilyChartCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(chart.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-            Text(chart.value).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-            if let note = chart.note { Text(note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true) }
+            Text(chart.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+            Text(chart.value).font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+            if let note = chart.note { Text(note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
             if chart.points.isEmpty {
-                Text("Nothing in the last 30 days.").font(.app(.footnote)).foregroundStyle(Palette.ink3).padding(.top, 6)
+                Text("Nothing in the last 30 days.").font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 6)
             } else {
                 plot.frame(height: 180).padding(.top, 6)
             }
@@ -646,7 +629,7 @@ private struct FamilyChartCard: View {
             case .bars:
                 ForEach(points) { p in
                     BarMark(x: .value("Day", Fmt.chartDate(p.date), unit: .day), y: .value(chart.title, p.value), width: .ratio(0.7))
-                        .foregroundStyle(p.date == picked?.date || (picked == nil && p.date == lastDate) ? FamilyChartColor.barAccent : Palette.bar)
+                        .foregroundStyle(p.date == picked?.date || (picked == nil && p.date == lastDate) ? Palette.accent : Palette.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                         .accessibilityLabel(Fmt.day(p.date, "EEEMMMd"))
                         .accessibilityValue(chart.format(p.value))
@@ -681,20 +664,20 @@ private struct FamilyChartCard: View {
             }
             if let usual = chart.usual {
                 RuleMark(y: .value("Usual", usual))
-                    .foregroundStyle(Palette.ink3.opacity(0.6))
+                    .foregroundStyle(Palette.muted.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                        FamilyChartTag(text: "usual", color: Palette.ink3)
+                        FamilyChartTag(text: "usual", color: Palette.muted)
                     }
                     .accessibilityLabel("Usual")
                     .accessibilityValue(chart.format(usual))
             }
             if let median = chart.median {
                 RuleMark(y: .value("Median", median))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        FamilyChartTag(text: "Median \(chart.format(median))", color: Palette.ink2)
+                        FamilyChartTag(text: "Median \(chart.format(median))", color: Palette.muted)
                     }
                     .accessibilityLabel("Median")
                     .accessibilityValue(chart.format(median))
@@ -702,14 +685,14 @@ private struct FamilyChartCard: View {
             if let picked {
                 // At noon: the middle of a day's bar, and where a line plots that day.
                 RuleMark(x: .value("Day", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.4))
+                    .foregroundStyle(Palette.muted.opacity(0.4))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(spacing: 1) {
-                            Text(chart.format(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(Fmt.day(picked.date, "EEEMMMd")).font(.app(.caption2))
+                            Text(chart.format(picked.value)).font(.app(.small, weight: .semibold))
+                            Text(Fmt.day(picked.date, "EEEMMMd")).font(.app(.small))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(Palette.ink)
                     }
                     .accessibilityHidden(true)
@@ -719,19 +702,14 @@ private struct FamilyChartCard: View {
         .chartYScale(domain: chart.domain)
         .chartXSelection(value: $selected)
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-            AxisGridLine().foregroundStyle(Palette.grid)
-            AxisValueLabel { if let n = v.as(Double.self) { Text(chart.axis(n)).foregroundStyle(Palette.ink3) } }.font(.axis)
+            AxisGridLine().foregroundStyle(Palette.line)
+            AxisValueLabel { if let n = v.as(Double.self) { Text(chart.axis(n)).foregroundStyle(Palette.muted) } }.font(.axis)
         } }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
         } }
         .accessibilityLabel(chart.label)
     }
-}
-
-enum FamilyChartColor {
-    /// The web's --bar-accent: the latest (or picked) bar. Lighter than the rest in dark mode, darker in light.
-    static let barAccent = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x6DA7EC) : UIColor(hex: 0x2A78D6) })
 }
 
 /// A line's label on a backing of the card's colour, so it reads over the bars or the line it crosses.
@@ -741,7 +719,7 @@ private struct FamilyChartTag: View {
 
     var body: some View {
         Text(text)
-            .font(.app(.caption2))
+            .font(.app(.small))
             .foregroundStyle(color)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
@@ -804,9 +782,9 @@ enum FamilyText {
 
     static func dot(_ status: String?) -> Color? {
         switch status {
-        case "good": Palette.good
-        case "off": Palette.warning
-        case "check": Palette.serious
+        case "good": Palette.accent
+        case "off": Palette.watch
+        case "check": Palette.watch
         default: nil
         }
     }
@@ -1095,7 +1073,7 @@ enum FamilyCharts {
         let readinessUsual = m.readiness?.kind == "recovery" || m.readiness?.kind == "hrv" ? m.readiness?.usual : nil
         charts.append(line(.readiness, title: readiness == "Recovery" ? "WHOOP recovery" : "Heart rate variability", value: FamilyText.readinessValue(m),
                            note: readinessUsual.map { "usual \(readinessFormat($0))" }, points: clean(FamilyText.readinessHistory(m)?.points ?? []),
-                           format: readinessFormat, color: Palette.series3, usual: readinessUsual, label: "\(name)'s \(readiness) per day"))
+                           format: readinessFormat, color: Palette.data3, usual: readinessUsual, label: "\(name)'s \(readiness) per day"))
 
         charts.append(bars(.steps, title: "Steps", value: m.steps.map { Fmt.number($0.value) }, note: m.steps == nil ? nil : "today so far",
                            points: clean(h.steps), format: { "\(Fmt.number($0)) steps" }, axis: Fmt.compact, label: "\(name)'s steps per day"))
@@ -1103,7 +1081,7 @@ enum FamilyCharts {
         let restingUsual = m.restingHr?.usual
         charts.append(line(.restingHr, title: "Resting heart rate", value: FamilyText.restingValue(m).map { "\($0) bpm" },
                            note: restingUsual.map { "usual \(Fmt.number($0)) bpm" }, points: clean(h.restingHr), format: { "\(Fmt.number($0)) bpm" },
-                           color: Palette.series2, usual: restingUsual, label: "\(name)'s resting heart rate per day"))
+                           color: Palette.data2, usual: restingUsual, label: "\(name)'s resting heart rate per day"))
 
         if let load = loadHistory(m) {
             let strain = load.kind == "strain"
@@ -1121,7 +1099,7 @@ enum FamilyCharts {
         let mid = median(points)
         let top = Swift.max(points.map(\.value).max() ?? 1, mid ?? 0, 1)
         return FamilyChartData(metric: metric, title: title, value: value ?? "—", note: note, kind: .bars, points: points, format: format, axis: axis,
-                               color: Palette.series1, median: mid, usual: nil, domain: 0...(top * 1.1),
+                               color: Palette.accent, median: mid, usual: nil, domain: 0...(top * 1.1),
                                label: mid.map { "\(label), median \(format($0))" } ?? label)
     }
 

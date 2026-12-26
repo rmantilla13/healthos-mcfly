@@ -320,15 +320,15 @@ struct AllCardsHiddenNote: View {
     var body: some View {
         Button { dashboard.tab = .settings } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "rectangle.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink3)
+                Image(systemName: "rectangle.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
                     .accessibilityHidden(true)
                 Text("\(text) Choose the ones to show with Edit widgets on Home, or in **your Profile**.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.ink3)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
                     .accessibilityHidden(true)
             }
             .card()

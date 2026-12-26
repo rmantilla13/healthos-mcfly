@@ -29,7 +29,7 @@ struct TrendsPage: View {
                     // At the accessibility text sizes the range goes under the line, so "30 days" never breaks.
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
                     layout {
-                        Text(subtitle).font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                        Text(subtitle).font(.app(.small)).foregroundStyle(Palette.muted)
                         if !typeSize.isAccessibilitySize { Spacer() }
                         // The cycle view has its own span.
                         if selection != .cycle {
@@ -83,12 +83,12 @@ private struct TrendsSectionChips: View {
                         let on = s == selection
                         Button { selection = s } label: {
                             Text(s.rawValue)
-                                .font(.app(.subheadline, weight: .medium))
+                                .font(.app(.text, weight: .medium))
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
-                                .foregroundStyle(on ? Palette.surface : Palette.ink2)
+                                .foregroundStyle(on ? Palette.surface : Palette.muted)
                                 .background(on ? Palette.ink : Palette.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(on ? Color.clear : Palette.border))
+                                .overlay(Capsule().strokeBorder(on ? Color.clear : Palette.line))
                         }
                         .buttonStyle(.plain)
                         .id(s)
@@ -155,13 +155,13 @@ private struct VitalsTrends: View {
             let has = { (m: String) in !(t[m]?.isEmpty ?? true) }
             let units = dashboard.units
             let temp = { (c: Double) in units.temp(c).text(1) }
-            if has("recovery") { TrendCard(title: "Recovery", points: t["recovery"]!, format: { "\(Fmt.number($0))%" }, color: Palette.series3) }
-            TrendCard(title: "Resting heart rate", points: t["resting_hr"] ?? [], format: { "\(Fmt.number($0)) bpm" }, color: Palette.series2)
+            if has("recovery") { TrendCard(title: "Recovery", points: t["recovery"]!, format: { "\(Fmt.number($0))%" }, color: Palette.data3) }
+            TrendCard(title: "Resting heart rate", points: t["resting_hr"] ?? [], format: { "\(Fmt.number($0)) bpm" }, color: Palette.data2)
             if has("hrv_rmssd") || !has("hrv_sdnn") {
                 TrendCard(title: "HRV (RMSSD)", points: t["hrv_rmssd"] ?? [], format: { "\(Fmt.number($0)) ms" }, note: "WHOOP, during sleep")
             }
             if has("hrv_sdnn") { TrendCard(title: "HRV (SDNN)", points: t["hrv_sdnn"]!, format: { "\(Fmt.number($0)) ms" }, note: "Apple Watch") }
-            TrendCard(title: "Blood oxygen", points: t["spo2"] ?? [], format: { "\(Fmt.number($0, 1))%" }, color: Palette.series2)
+            TrendCard(title: "Blood oxygen", points: t["spo2"] ?? [], format: { "\(Fmt.number($0, 1))%" }, color: Palette.data2)
             TrendCard(title: "Respiratory rate", points: t["resp_rate"] ?? [], format: { "\(Fmt.number($0, 1)) rpm" })
             if let tempHistory { TempDeviationCard(trends: tempHistory, days: days, end: dashboard.summary?.today ?? Day.today(), units: units) }
             if has("body_temp") { TrendCard(title: "Body temperature", points: t["body_temp"]!, format: temp) }
@@ -203,10 +203,10 @@ private struct SleepTrends: View {
             if !hidden.contains("sleep.total") { TrendCard(title: "Time asleep", points: hours, format: Fmt.hoursMinutes) }
             // Each its own card, as on the web: hiding one leaves the other.
             if !hidden.contains("sleep.score"), !performance.isEmpty {
-                TrendCard(title: "Sleep performance", points: performance, format: { "\(Fmt.number($0))%" }, note: "WHOOP: sleep vs sleep needed", color: Palette.series3)
+                TrendCard(title: "Sleep performance", points: performance, format: { "\(Fmt.number($0))%" }, note: "WHOOP: sleep vs sleep needed", color: Palette.data3)
             }
             if !hidden.contains("sleep.efficiency") {
-                TrendCard(title: "Sleep efficiency", points: t["sleep_efficiency"] ?? [], format: { "\(Fmt.number($0))%" }, note: "time asleep ÷ time in bed", color: Palette.series3)
+                TrendCard(title: "Sleep efficiency", points: t["sleep_efficiency"] ?? [], format: { "\(Fmt.number($0))%" }, note: "time asleep ÷ time in bed", color: Palette.data3)
             }
             if Cards.allHidden(cards, hidden: hidden) {
                 AllCardsHiddenNote(text: timing == nil ? "All the cards on this page are hidden." : "Your stages, total sleep, performance and efficiency cards are hidden.")
@@ -232,20 +232,20 @@ private struct SleepTrends: View {
         var body: some View {
             let bars = SleepTrends.stages.flatMap { s in (trends[s.key] ?? []).weekly(days: days).map { Bar(date: $0.date, stage: s.label, hours: $0.value) } }
             VStack(alignment: .leading, spacing: 10) {
-                Text(days > 90 ? "Sleep stages, weekly average" : "Sleep stages").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(average.map(Fmt.hoursMinutes) ?? "—").font(.app(.title2, weight: .semibold)).monospacedDigit()
-                Text("average time asleep").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text(days > 90 ? "Sleep stages, weekly average" : "Sleep stages").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(average.map(Fmt.hoursMinutes) ?? "—").font(.app(.reading, weight: .semibold)).monospacedDigit()
+                Text("average time asleep").font(.app(.small)).foregroundStyle(Palette.muted)
                 if bars.isEmpty {
-                    Text("No sleep stages in this range.").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                    Text("No sleep stages in this range.").font(.app(.small)).foregroundStyle(Palette.muted)
                 } else {
                     Chart(bars) { b in
                         BarMark(x: .value("Night", Fmt.chartDate(b.date), unit: days > 90 ? .weekOfYear : .day), y: .value("Hours", b.hours))
                             .foregroundStyle(by: .value("Stage", b.stage))
                     }
                     .chartForegroundStyleScale(domain: SleepTrends.stages.map(\.label), range: SleepTrends.stages.map(\.color))
-                    .chartLegend(position: .bottom, alignment: .leading) { ChartLegend(SleepTrends.stages.map { ($0.label, $0.color) }) }
+                    .chartLegend(position: .bottom, alignment: .leading) { ChartLegend(SleepTrends.stages.map { .init(label: $0.label, color: $0.color) }) }
                     .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                        AxisGridLine().foregroundStyle(Palette.grid)
+                        AxisGridLine().foregroundStyle(Palette.line)
                         AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h") } }.font(.axis)
                     } }
                     .chartXAxis { dateAxis() }
@@ -269,11 +269,11 @@ private struct ActivityTrends: View {
             StepsCard(points: t["steps"] ?? [], days: days, goal: dashboard.stepGoal)
             if let load { WeeklyLoadCard(strain: load["strain"] ?? [], energy: load["active_energy"] ?? [], today: dashboard.summary?.today ?? Day.today()) }
             if !(t["strain"]?.isEmpty ?? true) {
-                TrendCard(title: "Day strain", points: t["strain"]!, format: { Fmt.number($0, 1) }, note: "WHOOP, 0–21", color: Palette.series2, zero: true)
+                TrendCard(title: "Day strain", points: t["strain"]!, format: { Fmt.number($0, 1) }, note: "WHOOP, 0–21", color: Palette.data2, zero: true)
             }
-            TrendCard(title: "Active energy", points: t["active_energy"] ?? [], format: { "\(Fmt.number($0)) kcal" }, color: Palette.series2, zero: true)
+            TrendCard(title: "Active energy", points: t["active_energy"] ?? [], format: { "\(Fmt.number($0)) kcal" }, color: Palette.data2, zero: true)
             if !(t["exercise_min"]?.isEmpty ?? true) {
-                TrendCard(title: "Exercise minutes", points: t["exercise_min"]!, format: { "\(Fmt.number($0)) min" }, color: Palette.series3, zero: true)
+                TrendCard(title: "Exercise minutes", points: t["exercise_min"]!, format: { "\(Fmt.number($0)) min" }, color: Palette.data3, zero: true)
             }
             MobilityCard(speed: t["walking_speed"] ?? [], steadiness: t["walking_steadiness"] ?? [], asymmetry: t["walking_asymmetry"] ?? [], units: dashboard.units)
             FlightsStandCard(flights: t["flights"] ?? [], standHours: t["stand_hours"] ?? [], days: days)
@@ -293,24 +293,24 @@ private struct ActivityTrends: View {
         var body: some View {
             let bars = points.weekly(days: days)
             VStack(alignment: .leading, spacing: 10) {
-                Text(days > 90 ? "Steps, weekly daily average" : "Steps").font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-                Text(points.average.map { "\(Fmt.number($0)) / day" } ?? "—").font(.app(.title2, weight: .semibold)).monospacedDigit()
-                Text("goal \(Fmt.number(goal))").font(.app(.caption)).foregroundStyle(Palette.ink3)
+                Text(days > 90 ? "Steps, weekly daily average" : "Steps").font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(points.average.map { "\(Fmt.number($0)) / day" } ?? "—").font(.app(.reading, weight: .semibold)).monospacedDigit()
+                Text("goal \(Fmt.number(goal))").font(.app(.small)).foregroundStyle(Palette.muted)
                 if !bars.isEmpty {
                     Chart {
                         ForEach(bars) { p in
                             BarMark(x: .value("Day", Fmt.chartDate(p.date), unit: days > 90 ? .weekOfYear : .day), y: .value("Steps", p.value))
-                                .foregroundStyle(p.value >= goal ? Palette.series1 : Palette.bar)
+                                .foregroundStyle(p.value >= goal ? Palette.accent : Palette.accent)
                         }
                         RuleMark(y: .value("Goal", goal))
-                            .foregroundStyle(Palette.good)
+                            .foregroundStyle(Palette.accent)
                             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                             .annotation(position: .top, alignment: .trailing) {
-                                Text("Goal \(Fmt.compact(goal))").font(.app(.caption2)).foregroundStyle(Palette.goodText)
+                                Text("Goal \(Fmt.compact(goal))").font(.app(.small)).foregroundStyle(Palette.accent)
                             }
                     }
                     .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                        AxisGridLine().foregroundStyle(Palette.grid)
+                        AxisGridLine().foregroundStyle(Palette.line)
                         AxisValueLabel { if let n = v.as(Double.self) { Text(Fmt.compact(n)) } }.font(.axis)
                     } }
                     .chartXAxis { dateAxis() }
@@ -331,15 +331,15 @@ struct WorkoutsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Workouts").font(.app(.headline)).foregroundStyle(Palette.ink)
+                Text("Workouts").font(.app(.title)).foregroundStyle(Palette.ink)
                 Spacer()
-                if let workouts { Text("\(workouts.count) in this range").font(.app(.caption)).foregroundStyle(Palette.ink3) }
+                if let workouts { Text("\(workouts.count) in this range").font(.app(.small)).foregroundStyle(Palette.muted) }
             }
             if let workouts {
-                if workouts.isEmpty { Text("No workouts in this range.").font(.app(.footnote)).foregroundStyle(Palette.ink3) }
+                if workouts.isEmpty { Text("No workouts in this range.").font(.app(.small)).foregroundStyle(Palette.muted) }
                 ForEach(workouts.prefix(60)) { w in
                     WorkoutListRow(workout: w, units: dashboard.units)
-                    if w.id != workouts.prefix(60).last?.id { Divider().overlay(Palette.border) }
+                    if w.id != workouts.prefix(60).last?.id { Divider().overlay(Palette.line) }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -359,17 +359,17 @@ struct WorkoutListRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: Self.symbol(workout.sport))
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.series2)
+                .foregroundStyle(Palette.data2)
                 .frame(width: 38, height: 38)
-                .background(Tone.peach.background, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(Palette.hover, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(workout.sport).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text(workout.sport).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                     Spacer()
-                    Text(Fmt.day(workout.date, "EEEMMMd")).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                    Text(Fmt.day(workout.date, "EEEMMMd")).font(.app(.small)).foregroundStyle(Palette.muted)
                 }
-                Text(details).font(.app(.caption)).foregroundStyle(Palette.ink2).monospacedDigit()
-                Text(source).font(.app(.caption2)).foregroundStyle(Palette.ink3)
+                Text(details).font(.app(.small)).foregroundStyle(Palette.muted).monospacedDigit()
+                Text(source).font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -433,9 +433,9 @@ private struct BodyTrends: View {
             let weight = t["weight"] ?? [], fat = t["body_fat"] ?? [], lean = t["lean_mass"] ?? []
             let vo2Long = days < 365 ? vo2Year : nil
             TrendCard(title: "Weight", points: weight, format: { units.mass($0).text(1) }, smoothed: weight.rolling(days: 7))
-            TrendCard(title: "Body fat", points: fat, format: { "\(Fmt.number($0, 1))%" }, color: Palette.series2, smoothed: fat.rolling(days: 7))
+            TrendCard(title: "Body fat", points: fat, format: { "\(Fmt.number($0, 1))%" }, color: Palette.data2, smoothed: fat.rolling(days: 7))
             TrendCard(title: "Cardio fitness (VO₂ max)", points: vo2Long ?? t["vo2max"] ?? [], format: { Fmt.number($0, 1) },
-                      note: vo2Long == nil ? "mL/kg·min" : "mL/kg·min · last 12 months, since it changes slowly", color: Palette.series3)
+                      note: vo2Long == nil ? "mL/kg·min" : "mL/kg·min · last 12 months, since it changes slowly", color: Palette.data3)
             if !lean.isEmpty { TrendCard(title: "Lean body mass", points: lean, format: { units.mass($0).text(1) }, smoothed: lean.rolling(days: 7)) }
             CaffeineCard(points: t["caffeine_mg"] ?? [], days: days)
             WaterCard(points: t["water_ml"] ?? [], days: days, units: units)
@@ -455,7 +455,7 @@ struct TrendCard: View {
     let points: [Point]
     let format: (Double) -> String
     var note: String?
-    var color: Color = Palette.series1
+    var color: Color = Palette.accent
     var zero = false
     /// Drawn as the line instead, with each reading a faint dot (weight and body composition: a 7-day rolling mean).
     var smoothed: [Point]? = nil
@@ -465,9 +465,9 @@ struct TrendCard: View {
         let last = points.last
         let avg = points.average
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
-            Text(last.map { format($0.value) } ?? "—").font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-            Text(noteText(last: last, avg: avg)).font(.app(.caption)).foregroundStyle(Palette.ink3)
+            Text(title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
+            Text(last.map { format($0.value) } ?? "—").font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+            Text(noteText(last: last, avg: avg)).font(.app(.small)).foregroundStyle(Palette.muted)
             if !points.isEmpty { chart.frame(height: 150).padding(.top, 6) }
         }
         .card()
@@ -516,14 +516,14 @@ struct TrendCard: View {
             }
             if let picked {
                 RuleMark(x: .value("Day", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
+                    .foregroundStyle(Palette.muted.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(spacing: 1) {
-                            Text(format(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(Fmt.day(picked.date)).font(.app(.caption2))
+                            Text(format(picked.value)).font(.app(.small, weight: .semibold))
+                            Text(Fmt.day(picked.date)).font(.app(.small))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 8))
                         .foregroundStyle(Palette.ink)
                     }
                 PointMark(x: .value("Day", Fmt.chartDate(picked.date)), y: .value(title, picked.value)).foregroundStyle(color)
@@ -532,8 +532,8 @@ struct TrendCard: View {
         .chartYScale(domain: domain)
         .chartXSelection(value: $selected)
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-            AxisGridLine().foregroundStyle(Palette.grid)
-            AxisValueLabel().font(.axis).foregroundStyle(Palette.ink3)
+            AxisGridLine().foregroundStyle(Palette.line)
+            AxisValueLabel().font(.axis).foregroundStyle(Palette.muted)
         } }
         .chartXAxis { dateAxis() }
         .accessibilityLabel(smoothed == nil ? "\(title) trend" : "\(title) trend, each reading with a 7-day average line")
@@ -542,6 +542,6 @@ struct TrendCard: View {
 
 private func dateAxis() -> some AxisContent {
     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
     }
 }

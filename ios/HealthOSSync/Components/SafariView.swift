@@ -10,7 +10,7 @@ struct SafariView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> SFSafariViewController {
         let controller = SFSafariViewController(url: url)
-        controller.preferredControlTintColor = UIColor(Palette.tint)
+        controller.preferredControlTintColor = UIColor(Palette.accent)
         controller.dismissButtonStyle = .close
         return controller
     }

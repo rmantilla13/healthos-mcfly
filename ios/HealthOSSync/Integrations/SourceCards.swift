@@ -20,25 +20,25 @@ struct SourceCard<Content: View, Actions: View, Foot: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(tile)
-                .font(.app(size: 11, weight: .semibold, relativeTo: .caption2))
+                .font(.app(.small, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .padding(6)
                 .frame(minWidth: 36, minHeight: 36)
-                .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(Palette.cardEdge))
+                .background(Palette.hover, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 9) {
                 Text(title)
-                    .font(.app(.subheadline, weight: .medium))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if let chip { SourceChip(chip: chip) }
+                if let chip { Chip(chip.text, tone: chip.tone) }
             }
             .padding(.top, 18)
             VStack(alignment: .leading, spacing: 8) { content }
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
             if showsEnd {
@@ -55,33 +55,17 @@ struct SourceCard<Content: View, Actions: View, Foot: View>: View {
     }
 }
 
-/// The state chip (.badge.source-chip): Badge's colours, its words wrapping at the largest text sizes instead of
-/// being cut off ("Needs a developer app" at AX5 on a phone).
-struct SourceChip: View {
-    let chip: IntegrationsRules.Chip
-
-    var body: some View {
-        Text(chip.text)
-            .font(.app(size: 11, weight: .medium, relativeTo: .caption2))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .foregroundStyle(chip.tone.ink)
-            .background(chip.tone.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
 /// A status line under a card's description (.source-state): when it last synced, what an import covered.
 struct SourceState: View {
     let text: String
-    var body: some View { Text(text).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Text(text).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// A footnote along a card's bottom (.source-foot).
 struct SourceFoot: View {
     let text: String
     var body: some View {
-        Text(text).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -90,8 +74,8 @@ struct SourceProblem: View {
     let text: String
     var body: some View {
         Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
-            .font(.app(.footnote))
-            .foregroundStyle(Palette.critical)
+            .font(.app(.small))
+            .foregroundStyle(Palette.error)
             .accessibilityAddTraits(.updatesFrequently)
     }
 }
@@ -101,8 +85,8 @@ struct SourceProblem: View {
 struct IntegrationsQuietStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.app(.subheadline, weight: .medium))
-            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.ink3)
+            .font(.app(.text, weight: .medium))
+            .foregroundStyle(configuration.isPressed ? Palette.ink : Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
@@ -124,11 +108,11 @@ struct SourceMore<Content: View>: View {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { open.toggle() }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink2)
+                    Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .rotationEffect(.degrees(open ? 180 : 0))
                         .accessibilityHidden(true)
                 }
@@ -156,7 +140,7 @@ struct IntegrationsCopyField: View {
         let copied = model.copied == field
         HStack(alignment: .center, spacing: 6) {
             Text(value)
-                .font(.app(size: 11.5, relativeTo: .caption))
+                .font(.app(.small))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -166,7 +150,7 @@ struct IntegrationsCopyField: View {
             Button { model.copy(value, field: field, secret: secret) } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -189,12 +173,12 @@ struct IntegrationsBanner: View {
             Image(systemName: good ? "checkmark" : "exclamationmark.triangle").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.app(.footnote, weight: .medium))
-        .foregroundStyle(good ? Palette.goodText : Palette.bannerBadInk)
+        .font(.app(.small, weight: .medium))
+        .foregroundStyle(good ? Palette.accent : Palette.ink)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(good ? Palette.bannerGoodBg : Palette.bannerBadBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(good ? Palette.hover : Palette.errorSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -236,11 +220,11 @@ struct WhoopCard: View {
                 Button { Task { await model.whoopSyncNow(dashboard) } } label: {
                     Label(syncing ? "Syncing…" : "Sync now", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .disabled(syncing || busy)
                 .accessibilityIdentifier("integrations.whoopSync")
                 Button("Re-sync full year") { Task { await model.whoopFullYear(dashboard) } }
-                    .buttonStyle(.quietPill)
+                    .buttonStyle(.btn)
                     .disabled(syncing || busy)
                     .accessibilityIdentifier("integrations.whoopFull")
                 Button("Disconnect") { Task { await model.whoopDisconnect(dashboard) } }
@@ -249,7 +233,7 @@ struct WhoopCard: View {
                     .accessibilityIdentifier("integrations.whoopDisconnect")
             } else if whoop.configured == true {
                 Button("Connect WHOOP") { connect() }
-                    .buttonStyle(.quietPill)
+                    .buttonStyle(.btn)
                     .accessibilityHint("Opens healthOS in Safari")
                     .accessibilityIdentifier("integrations.whoopConnect")
             }
@@ -279,13 +263,13 @@ struct WhoopCard: View {
             step(3) { Text(IntegrationsWords.whoopStepScopes) }
             step(4) { Text(IntegrationsWords.whoopStepEnv) }
         }
-        .font(.app(.footnote))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
     }
 
     private func step(_ n: Int, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(n).").foregroundStyle(Palette.ink3).accessibilityHidden(true)
+            Text("\(n).").foregroundStyle(Palette.muted).accessibilityHidden(true)
             content().fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .contain)
@@ -310,7 +294,7 @@ struct NoopCard: View {
             if let error = model.noopError { SourceProblem(text: error) }
         } actions: {
             Button(last != nil ? "Import again" : "Import NOOP export") { openImport() }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .accessibilityHint("Opens healthOS in Safari")
                 .accessibilityIdentifier("integrations.noopImport")
             if last != nil {
@@ -327,7 +311,7 @@ struct NoopCard: View {
         } foot: {
             // The web's foot, its link to NOOP opened in Safari.
             Text(.init("[NOOP](\(IntegrationsWords.noopLink)) " + IntegrationsWords.noopFoot))
-                .font(.app(.caption)).foregroundStyle(Palette.ink3).tint(Palette.ink2)
+                .font(.app(.small)).foregroundStyle(Palette.muted).tint(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -354,7 +338,7 @@ struct FitbitCard: View {
             if let error = model.fitbitError { SourceProblem(text: error) }
         } actions: {
             Button(last != nil ? "Import again" : "Import Fitbit data") { model.fitbitOpen = true }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .accessibilityIdentifier("integrations.fitbitImport")
             if last != nil {
                 Button("Remove Fitbit data") { model.asking = .removeFitbit }
@@ -430,12 +414,12 @@ struct SourcesNote: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(IntegrationsWords.noteTitle)
-                .font(.app(.subheadline, weight: .medium))
+                .font(.app(.text, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(IntegrationsWords.note)
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -454,12 +438,12 @@ struct DemoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(IntegrationsWords.demoTitle)
-                    .font(.app(.subheadline, weight: .medium))
+                    .font(.app(.text, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(IntegrationsWords.demoLine(showing: status.demo == true))
-                    .font(.app(.footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // One row where it fits; at the largest text sizes the choices wrap inside the well (as RangeFilters).
@@ -478,8 +462,8 @@ struct DemoCard: View {
                     let on = mode == choice.value
                     Button(choice.title) { Task { await model.setDemo(choice.value, dashboard) } }
                         .buttonStyle(.plain)
-                        .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(on ? Palette.ink : Palette.muted)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
                         .background {
@@ -498,8 +482,8 @@ struct DemoCard: View {
     private func well(_ choices: some View) -> some View {
         choices
             .padding(3)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+            .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(IntegrationsWords.demoTitle)
     }

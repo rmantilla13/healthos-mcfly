@@ -15,15 +15,15 @@ struct ProfileCardsSheet: View {
     var body: some View {
         let nutrition = dashboard.status?.settings?.nutrition == true
         let optional = dashboard.optionalCards
-        SheetScaffold(eyebrow: "Profile", title: "Cards", size: .lg, onClose: close) {
+        SheetScaffold(title: "Cards", size: .lg, onClose: close) {
             VStack(alignment: .leading, spacing: 20) {
                 ProfileFine("\(ProfileWords.cardPages(nutrition: nutrition)) \(ProfileWords.cardsNote)")
                 // A server older than optional cards gets only the cards it knows: it refuses the newer ones.
                 ForEach(Cards.pages(nutrition: nutrition, optionalCards: optional)) { group in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.page.label)
-                            .font(.app(size: 12, weight: .semibold, relativeTo: .caption))
-                            .foregroundStyle(Palette.ink2)
+                            .font(.app(.small, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                             .padding(.bottom, 4)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(group.cards) { card in
@@ -36,17 +36,17 @@ struct ProfileCardsSheet: View {
                         }
                     }
                 }
-                if let error { ProfileNote(text: error, good: false) }
+                if let error { Problem(error) }
             }
         } footer: {
             // As on the web: while any default card is hidden (shared/cards.ts hiddenDefaults).
             if !Cards.hiddenDefaults(dashboard.hiddenCards, optionalCards: optional).isEmpty {
                 Button("Show all") { showAll() }
-                    .buttonStyle(ProfileQuietStyle(size: .regular))
+                    .buttonStyle(.btnPlain(small: true))
                     .accessibilityHint("Shows every default card again; optional cards stay as they are")
                     .accessibilityIdentifier("cardsShowAll")
             }
-            Button("Done", action: close).buttonStyle(.accentPill).accessibilityIdentifier("cardsDone")
+            Button("Done", action: close).buttonStyle(.btnPrimary).accessibilityIdentifier("cardsDone")
         }
     }
 
@@ -96,16 +96,16 @@ private struct ProfileCardLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(name).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink)
+                Text(name).font(.app(.small)).foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if optional {
-                    Text("Optional").font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                    Text("Optional").font(.app(.small)).foregroundStyle(Palette.muted)
                 }
             }
             if let note {
                 Text(note)
-                    .font(.app(size: 11, relativeTo: .caption2))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -36,9 +36,9 @@ struct BodyWorkoutCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Button { dashboard.open(.activity) } label: {
                 HStack {
-                    Text("Latest workout").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                    Text("Latest workout").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 32)
                 .contentShape(Rectangle())
@@ -70,14 +70,14 @@ struct BodyWorkoutCard: View {
         let dist = BodyWorkoutMath.num(w.distanceM).map { BodyWorkoutMath.distance($0, units: units, kind: kind) }
         let sessions = BodyWorkoutMath.recent(list, w, n: 6)
         HStack(spacing: 12) {
-            Image(systemName: WorkoutListRow.symbol(w.sport)).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.ink2)
+            Image(systemName: WorkoutListRow.symbol(w.sport)).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.muted)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: 40, height: 40)
-                .background(Palette.surface2, in: Circle())
+                .background(Palette.hover, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(w.sport).font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink)
-                Text("\(Fmt.relativeDay(w.date, today: summary.today)) · \(BodyWorkoutMath.wallClock(w.start))").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+                Text(w.sport).font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink)
+                Text("\(Fmt.relativeDay(w.date, today: summary.today)) · \(BodyWorkoutMath.wallClock(w.start))").font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -91,8 +91,8 @@ struct BodyWorkoutCard: View {
             BodyColumns(columns: 2, spacing: 12) {
                 ForEach(stats, id: \.label) { s in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.label).font(.app(.caption)).foregroundStyle(Palette.ink3)
-                        Text(s.value).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                        Text(s.label).font(.app(.small)).foregroundStyle(Palette.muted)
+                        Text(s.value).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -102,25 +102,25 @@ struct BodyWorkoutCard: View {
             BodySessionBars(sessions: sessions, latest: w, units: units, kind: kind)
         } else {
             Text("No other \(w.sport.lowercased()) sessions in the last \(BodyWorkoutMath.days) days to compare with.")
-                .font(.app(.caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         if BodyWorkoutMath.suggestionsApply(w, now: Date()) {
-            Divider().overlay(Palette.border).padding(.vertical, 4)
+            Divider().overlay(Palette.line).padding(.vertical, 4)
             VStack(alignment: .leading, spacing: 8) {
-                Text("General suggestions").font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                Text("Common ideas after a session like this, not personal or medical advice.").font(.app(.caption)).foregroundStyle(Palette.ink2)
+                Text("General suggestions").font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Text("Common ideas after a session like this, not personal or medical advice.").font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 let on = ticked(w.id)
                 ForEach(BodyWorkoutMath.suggestions(w)) { sg in
                     let isOn = on.contains(sg.id)
                     Button { tick(w.id, sg.id, !isOn) } label: {
                         HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: isOn ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(isOn ? Palette.accentText : Palette.ink3)
+                            Image(systemName: isOn ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(isOn ? Palette.accent : Palette.muted)
                                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(sg.text).font(.app(.footnote)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                                Text(sg.why).font(.app(.caption)).foregroundStyle(Palette.ink3)
+                                Text(sg.text).font(.app(.small)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                                Text(sg.why).font(.app(.small)).foregroundStyle(Palette.muted)
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -132,7 +132,7 @@ struct BodyWorkoutCard: View {
                 }
             }
         }
-        Text(BodyWorkoutMath.from(w.source)).font(.app(.caption)).foregroundStyle(Palette.ink2).padding(.top, 4)
+        Text(BodyWorkoutMath.from(w.source)).font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 4)
     }
 }
 
@@ -171,17 +171,17 @@ struct BodySessionBars: View {
         let top = max(1, values.compactMap { $0 }.max() ?? 1)
         let caption = "\(byDistance ? "Distance (\(unit))" : "Duration (min)"), last \(sessions.count) \(latest.sport.lowercased()) sessions"
         VStack(alignment: .leading, spacing: 6) {
-            Text(caption).font(.app(.caption)).foregroundStyle(Palette.ink2)
+            Text(caption).font(.app(.small)).foregroundStyle(Palette.muted)
             HStack(alignment: .bottom, spacing: 4) {
                 ForEach(Array(sessions.enumerated()), id: \.element.id) { i, w in
                     let v = values[i]
                     let mine = w.id == latest.id
                     VStack(spacing: 3) {
-                        Text(text(v)).font(.axis).foregroundStyle(mine ? Palette.ink : Palette.ink3).fixedSize()
+                        Text(text(v)).font(.axis).foregroundStyle(mine ? Palette.ink : Palette.muted).fixedSize()
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(mine ? Palette.barAccent : Palette.bar)
+                            .fill(mine ? Palette.accent : Palette.accent)
                             .frame(width: 18, height: max(v == nil ? 0 : 2, CGFloat((v ?? 0) / top) * 54))
-                        Text(Fmt.day(w.date)).font(.axis).foregroundStyle(Palette.ink3).fixedSize()
+                        Text(Fmt.day(w.date)).font(.axis).foregroundStyle(Palette.muted).fixedSize()
                     }
                     .frame(maxWidth: .infinity)
                 }

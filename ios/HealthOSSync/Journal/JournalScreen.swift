@@ -185,16 +185,16 @@ private struct JournalContent: View {
     @ViewBuilder private var opening: some View {
         if model.failed {
             VStack(alignment: .leading, spacing: 12) {
-                ErrorNote(JournalWords.couldNotOpen)
+                Problem(JournalWords.couldNotOpen)
                 Button(JournalWords.tryAgain) { Task { await model.load() } }
-                    .buttonStyle(.quietPill)
+                    .buttonStyle(.btn)
                     .disabled(model.loading)
                     .accessibilityIdentifier("journal.tryAgain")
             }
         } else {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(JournalWords.opening).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.accentText)
+                Text(JournalWords.opening).font(.app(.small)).foregroundStyle(Palette.accent)
             }
             .accessibilityElement(children: .combine)
             .padding(.top, 4)
@@ -226,7 +226,7 @@ private struct JournalHistory: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(JournalWords.history)
-                .font(.app(size: 15, weight: .medium, relativeTo: .headline))
+                .font(.app(.text, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headingFocused)
@@ -234,8 +234,8 @@ private struct JournalHistory: View {
             let groups = model.groups
             if groups.isEmpty {
                 Text(model.emptyLine(split: split))
-                    .font(.app(size: 13, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 18)
                     .padding(.bottom, 8)
@@ -245,8 +245,8 @@ private struct JournalHistory: View {
                     let day = JournalText.day(group.date, today: data.today)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(day)
-                            .font(.app(size: 12, weight: .semibold, relativeTo: .caption))
-                            .foregroundStyle(Palette.ink2)
+                            .font(.app(.small, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                             .accessibilityAddTraits(.isHeader)
                             .padding(.top, 8)
                             .padding(.bottom, 4)
@@ -258,13 +258,13 @@ private struct JournalHistory: View {
                 }
             }
             if model.moreFailed {
-                ErrorNote(JournalWords.moreFailed).padding(.top, 8)
+                Problem(JournalWords.moreFailed).padding(.top, 8)
             }
             if model.showsMore {
                 Button(model.busyMore ? JournalWords.loading : JournalWords.showEarlier) {
                     Task { await model.showEarlier() }
                 }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .padding(.top, 12)
                 // Not disabled while they load, as the web keeps its button's focus (aria-disabled).
                 .accessibilityAddTraits(model.busyMore ? .updatesFrequently : [])
@@ -288,8 +288,8 @@ private struct JournalPrivacy: View {
                 Image(systemName: "checkmark.shield").accessibilityHidden(true)
             }
             .labelStyle(JournalPrivacyLabelStyle())
-            .font(.app(size: 12, relativeTo: .caption))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             if model.hasAny {
                 Button(JournalWords.deleteAll) { asking = true }
                     .buttonStyle(JournalQuietButtonStyle(danger: true, size: 12, padding: 4))
@@ -300,7 +300,7 @@ private struct JournalPrivacy: View {
                         Button(JournalWords.cancel, role: .cancel) {}
                     }
             }
-            if let error = model.deleteAllError { ErrorNote(error) }
+            if let error = model.deleteAllError { Problem(error) }
         }
         .padding(.horizontal, 4)
         .padding(.top, -4)
@@ -329,8 +329,8 @@ struct JournalQuietButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.app(size: size, weight: .medium, relativeTo: .caption))
-            .foregroundStyle(danger ? Palette.critical : configuration.isPressed ? Palette.ink : Palette.ink3)
+            .font(.app(.small, weight: .medium))
+            .foregroundStyle(danger ? Palette.error : configuration.isPressed ? Palette.ink : Palette.muted)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, padding)

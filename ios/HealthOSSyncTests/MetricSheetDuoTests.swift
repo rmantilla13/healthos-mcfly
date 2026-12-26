@@ -192,7 +192,7 @@ final class MetricSheetDuoTests: XCTestCase {
         let table = sheet(.hrv, data: try fixture("metric-hrv-month"), table: true)
         let month = try fixture("metric-hrv-month")
         for (band, height) in [(DuoBand.compact, CGFloat(220)), (.medium, 280), (.wide, 280)] {
-            let chart = SheetTrendChart(points: month.points, format: SheetFormat(month), color: Palette.series1, label: "HRV", gapDays: 3, period: nil)
+            let chart = SheetTrendChart(points: month.points, format: SheetFormat(month), color: Palette.accent, label: "HRV", gapDays: 3, period: nil)
                 .environment(\.duoBand, band)
             XCTAssertEqual(UIHostingController(rootView: chart).sizeThatFits(in: CGSize(width: 614, height: 2000)).height, height, accuracy: 0.5, "\(band)")
         }
@@ -252,7 +252,7 @@ final class MetricSheetDuoTests: XCTestCase {
         let month = try fixture("metric-hrv-month")
         let week = try fixture("metric-steps-week")
         let line = { (points: [Point]) in
-            SheetTrendChart(points: points, format: SheetFormat(month), color: Palette.series1, label: "HRV", gapDays: 3, period: nil)
+            SheetTrendChart(points: points, format: SheetFormat(month), color: Palette.accent, label: "HRV", gapDays: 3, period: nil)
         }
         let bars = { (points: [Point]) in
             SheetBarChart(points: points, format: SheetFormat(week), label: "Steps", period: nil, goal: week.goal)
@@ -374,7 +374,7 @@ private struct Presented<Sheet: View>: View {
                 .clipShape(SheetOutline(centred: centred))
                 .background {
                     if centred {
-                        GradientFill(.gradSheet).clipShape(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
+                        GradientFill(.gradSheet).clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
                     } else {
                         GradientFill(.gradSheet).ignoresSafeArea()
                     }
@@ -407,7 +407,7 @@ private struct SheetOutline: Shape {
     let centred: Bool
 
     func path(in rect: CGRect) -> Path {
-        centred ? RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).path(in: rect) : Path(rect.insetBy(dx: -10_000, dy: -10_000))
+        centred ? RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).path(in: rect) : Path(rect.insetBy(dx: -10_000, dy: -10_000))
     }
 }
 

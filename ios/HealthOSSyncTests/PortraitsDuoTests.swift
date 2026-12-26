@@ -82,7 +82,7 @@ final class PortraitsDuoTests: XCTestCase {
         /// The picture Profile's leading pane holds (D's): here the chosen portrait.
         private var chosen: some View {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Your portrait").font(.app(.headline)).foregroundStyle(Palette.ink)
+                Text("Your portrait").font(.app(.title)).foregroundStyle(Palette.ink)
                 if let id = studio.chosen, let image = studio.thumbs[id] {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 260)
                         .background(GradientFill(.gradCream))

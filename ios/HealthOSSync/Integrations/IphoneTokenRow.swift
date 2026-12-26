@@ -38,7 +38,7 @@ struct IphoneTokenRow: View {
                 Button(IntegrationsWords.setUpPhone) {
                     if has == true { model.asking = .newToken } else { Task { await model.setUpThisPhone(dashboard) } }
                 }
-                .buttonStyle(.accentPill)
+                .buttonStyle(.btnPrimary)
                 .disabled(busy)
                 .accessibilityIdentifier("integrations.setUpPhone")
                 .confirmationDialog(IntegrationsWords.newTokenAsk, isPresented: model.isAsking(.newToken), titleVisibility: .visible) {
@@ -59,19 +59,19 @@ struct IphoneTokenRow: View {
             }
             if let error = model.tokenError { SourceProblem(text: error) }
         }
-        .font(.app(.footnote))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
         .fixedSize(horizontal: false, vertical: true)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line))
     }
 
     /// A settings row (.settings-row): its name, then the value with its copy button.
     private func field(_ name: String, @ViewBuilder _ value: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.app(.caption, weight: .medium)).foregroundStyle(Palette.ink2)
+            Text(name).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
             value()
         }
         .accessibilityElement(children: .contain)

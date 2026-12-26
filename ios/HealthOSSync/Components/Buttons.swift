@@ -1,148 +1,126 @@
 import SwiftUI
 
-/// How big a pill is: `.regular` for a page's or a sheet's own buttons, `.compact` beside a row (Profile's rows).
-enum PillSize {
-    case regular, compact
-
-    var font: Font { self == .regular ? .app(.subheadline, weight: .medium) : .app(.footnote, weight: .medium) }
-    var height: CGFloat { self == .regular ? 44 : 34 }
-    var padding: CGFloat { self == .regular ? 20 : 15 }
-}
-
-/// The web's primary button (.btn-primary): white words on the forest gradient, in a pill with a soft shadow, a shade
-/// lighter while pressed. A step forward (Continue) has the ↗ glyph after its words, as on the web's sign-in and
-/// onboarding.
+/// The web's buttons (.btn in src/ui/ui.css): an outlined one, the page's main one in the accent, one that's only its
+/// words, and one that deletes. `small` beside a row or in a panel's head. Words wrap rather than get cut off.
 ///
-///     Button("Continue") { … }.buttonStyle(.accentPill(arrow: true))
-/// One line, as the web's; at the accessibility text sizes, where one line would cut its words off ("Enter my
-/// workspace" on the welcome's last step), they wrap instead, centred in a box with the pill's rounded corners, as the
-/// quiet pill's do.
-struct AccentPillStyle: ButtonStyle {
-    var arrow = false
-    var size: PillSize = .regular
+///     Button("Save") { … }.buttonStyle(.btnPrimary)
+///     Button("Change") { … }.buttonStyle(.btn(small: true))
+struct BtnStyle: ButtonStyle {
+    enum Kind { case outlined, primary, plain, danger }
+    var kind: Kind = .outlined
+    var small = false
+    /// As wide as the room it has.
+    var wide = false
 
-    func makeBody(configuration: Configuration) -> some View {
-        AccentPillBody(configuration: configuration, arrow: arrow, size: size)
-    }
+    func makeBody(configuration: Configuration) -> some View { BtnBody(configuration: configuration, style: self) }
 }
 
-private struct AccentPillBody: View {
+private struct BtnBody: View {
     let configuration: ButtonStyleConfiguration
-    let arrow: Bool
-    let size: PillSize
+    let style: BtnStyle
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let pressed = Themed(ColorToken.ink.value.light.mixed(0.14, with: ColorToken.accent.value.light),
+                                        ColorToken.ink.value.dark.mixed(0.14, with: ColorToken.accent.value.dark)).color
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            pill(words
-                .multilineTextAlignment(.center)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 8), shape: RoundedRectangle(cornerRadius: size.height / 2, style: .continuous))
-        } else {
-            pill(words.lineLimit(1), shape: Capsule())
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        configuration.label
+            .font(.app(style.small ? .small : .text, weight: .medium))
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, style.small ? 12 : 16)
+            .padding(.vertical, 4)
+            .frame(maxWidth: style.wide ? .infinity : nil, minHeight: style.small ? 32 : 44)
+            .background(ground, in: shape)
+            .overlay(shape.strokeBorder(edge))
+            // A small one still answers to a finger 44 points tall.
+            .contentShape(Rectangle().inset(by: style.small ? -6 : 0))
+    }
+
+    private var ink: Color {
+        guard isEnabled else { return Palette.muted }
+        switch style.kind {
+        case .outlined: return Palette.ink
+        case .primary: return Palette.surface
+        case .plain: return Palette.accent
+        case .danger: return Palette.error
         }
     }
 
-    private var words: some View {
-        HStack(spacing: 7) {
-            configuration.label
-            if arrow { Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true) }
-        }
-        .font(size.font)
-        .foregroundStyle(Palette.accentInk)
+    private var ground: Color {
+        if style.kind == .plain { return configuration.isPressed ? Palette.hover : .clear }
+        guard isEnabled else { return Palette.hover }
+        if style.kind == .primary { return configuration.isPressed ? Self.pressed : Palette.accent }
+        return configuration.isPressed ? Palette.hover : Palette.surface
     }
 
-    private func pill(_ words: some View, shape: some InsettableShape) -> some View {
-        words
-            .padding(.horizontal, size.padding)
-            .frame(minHeight: size.height)
-            .background { GradientFill(configuration.isPressed ? .accentGradHover : .accentGrad).clipShape(shape) }
-            .tokenShadow(.pill, in: shape)
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+    private var edge: Color {
+        if style.kind == .plain { return .clear }
+        guard isEnabled else { return Palette.line }
+        return style.kind == .primary ? .clear : Palette.mark
     }
 }
 
-/// The web's quiet pill (.btn and .pill): ink words on a white pill with a soft shadow. Refresh, Manage sources, a
-/// Profile row's Change, a sheet's Cancel. One line, as the web's. At the accessibility text sizes, where one line
-/// would cut its words off, they wrap instead, centred in a box with the pill's rounded corners, as tall as they are.
-struct QuietPillStyle: ButtonStyle {
-    var size: PillSize = .regular
-
-    func makeBody(configuration: Configuration) -> some View {
-        QuietPillBody(configuration: configuration, size: size)
-    }
+extension ButtonStyle where Self == BtnStyle {
+    static var btn: BtnStyle { BtnStyle() }
+    static func btn(small: Bool = false, wide: Bool = false) -> BtnStyle { BtnStyle(small: small, wide: wide) }
+    static var btnPrimary: BtnStyle { BtnStyle(kind: .primary) }
+    static func btnPrimary(small: Bool = false, wide: Bool = false) -> BtnStyle { BtnStyle(kind: .primary, small: small, wide: wide) }
+    static var btnPlain: BtnStyle { BtnStyle(kind: .plain) }
+    static func btnPlain(small: Bool) -> BtnStyle { BtnStyle(kind: .plain, small: small) }
+    static var btnDanger: BtnStyle { BtnStyle(kind: .danger) }
+    static func btnDanger(small: Bool) -> BtnStyle { BtnStyle(kind: .danger, small: small) }
 }
 
-private struct QuietPillBody: View {
-    let configuration: ButtonStyleConfiguration
-    let size: PillSize
+/// A button that's only its picture (.icon-btn): 44 points square. Give it a label.
+struct IconButton: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ systemName: String, _ label: String, action: @escaping () -> Void) {
+        self.systemName = systemName
+        self.label = label
+        self.action = action
+    }
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            let shape = RoundedRectangle(cornerRadius: size.height / 2, style: .continuous)
-            pressable(configuration.label
-                .font(size.font)
-                .foregroundStyle(ink)
-                .multilineTextAlignment(.center)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, size.padding)
-                .padding(.vertical, 8)
-                .frame(minHeight: size.height)
-                .background(Palette.surface, in: shape)
-                .tokenShadow(.pill, in: shape)
-                .contentShape(shape))
-        } else {
-            pressable(configuration.label
-                .font(size.font)
-                .foregroundStyle(ink)
-                .lineLimit(1)
-                .padding(.horizontal, size.padding)
-                .frame(minHeight: size.height)
-                .background(Palette.surface, in: Capsule())
-                .tokenShadow(.pill, in: Capsule())
-                .contentShape(Capsule()))
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(isEnabled ? Palette.muted : Palette.line)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-    }
-
-    private var ink: Color { configuration.isPressed ? Palette.ink : Palette.ink2 }
-
-    private func pressable(_ pill: some View) -> some View {
-        pill
-            .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
-extension ButtonStyle where Self == AccentPillStyle {
-    static var accentPill: AccentPillStyle { AccentPillStyle() }
-    static func accentPill(arrow: Bool = false, size: PillSize = .regular) -> AccentPillStyle { AccentPillStyle(arrow: arrow, size: size) }
-}
-
-extension ButtonStyle where Self == QuietPillStyle {
-    static var quietPill: QuietPillStyle { QuietPillStyle() }
-    static func quietPill(size: PillSize) -> QuietPillStyle { QuietPillStyle(size: size) }
-}
-
-/// The web's switch (.switch): green when on (--good), in light and dark alike. It's the system's own switch, so it keeps
-/// its feel, haptics and VoiceOver; only its colour is the web's. The app's tint (sage words in dark mode) would make a
-/// pale track the white knob barely shows on. Set for the whole app at the root, and in SheetScaffold.
+/// The web's switch (.switch): the accent when on. It's the system's own switch, so it keeps its feel, haptics and
+/// VoiceOver; only its colour is the web's. Set for the whole app at the root, and in SheetScaffold.
 struct AppSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).tint(Palette.good)
+        Toggle(configuration).toggleStyle(.switch).tint(Palette.accent)
     }
 }
 
 extension ToggleStyle where Self == AppSwitchStyle {
     static var appSwitch: AppSwitchStyle { AppSwitchStyle() }
+}
+
+extension View {
+    /// A text field's box (.input).
+    func inputBox(problem: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        return font(.app(.text))
+            .foregroundStyle(Palette.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(Palette.surface, in: shape)
+            .overlay(shape.strokeBorder(problem ? Palette.error : Palette.mark))
+    }
 }

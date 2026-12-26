@@ -14,10 +14,10 @@ struct VitalsDayCard: View {
         let reading = DayReading(metric: metric, series: series, data: data)
         let dayLabel = Self.dayLabel(data)
         VStack(alignment: .leading, spacing: 6) {
-            Text(metric.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2)
+            Text(metric.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.muted)
             Text(reading.value.map(metric.format) ?? String.emptyValue)
-                .font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
-            Text(reading.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.reading, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+            Text(reading.note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             // Drawn whenever there's a line to draw, the day's or the typical one.
             if reading.through != nil, (reading.shown + series.typical).contains(where: { $0 != nil }) {
                 // HoursChart is the foundation's (Dashboard/DayScreen.swift): its own chartXSelection still takes a drag
@@ -31,7 +31,7 @@ struct VitalsDayCard: View {
                 }
             } else {
                 Text("No readings on this day")
-                    .font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                    .font(.app(.small)).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
         }
@@ -42,7 +42,7 @@ struct VitalsDayCard: View {
 
     @ViewBuilder private func legend(_ dayLabel: String, color: Color) -> some View {
         VitalsLegendKey(color: color, dashed: false, label: dayLabel)
-        VitalsLegendKey(color: Palette.ink2, dashed: true, label: "Typical (median of the last 30 days)")
+        VitalsLegendKey(color: Palette.muted, dashed: true, label: "Typical (median of the last 30 days)")
     }
 }
 
@@ -61,7 +61,7 @@ private struct VitalsLegendKey: View {
             .stroke(color, style: StrokeStyle(lineWidth: dashed ? 1.25 : 2, lineCap: .round, dash: dashed ? [3, 3] : []))
             .frame(width: 16, height: 2)
             .accessibilityHidden(true)
-            Text(label).font(.app(.caption2)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

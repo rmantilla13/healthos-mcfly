@@ -167,17 +167,17 @@ struct NutritionToday<Views: View>: View {
         let when = { [viewing, today] in NutritionChat.when(viewing: viewing, today: today, zone: dashboard.timeZone) }
         switch s {
         case .search:
-            SheetScaffold(eyebrow: "Nutrition", title: "Search foods or a barcode") {
+            SheetScaffold(title: "Search foods or a barcode") {
                 Text("Adds to \(words).").mutedSmall()
                 FoodSearchPanel(when: when, units: units, usda: dashboard.availability.foodCan?.usda == true, scan: true)
             }
         case .quick:
-            SheetScaffold(eyebrow: "Nutrition", title: "Type amounts") {
+            SheetScaffold(title: "Type amounts") {
                 Text("From a label or another app, for \(words).").mutedSmall()
                 FoodQuickPanel(when: when, mode: mode, units: units)
             }
         case .water:
-            SheetScaffold(eyebrow: "Nutrition", title: "Water") {
+            SheetScaffold(title: "Water") {
                 Text("In one tap, for \(words). Any other amount goes in Type amounts.").mutedSmall()
                 FoodWaterButtons(when: when, units: units)
             }
@@ -267,7 +267,7 @@ private struct NutritionTodayLayout<Views: View, Chat: View>: View {
 
     private func failedNote(_ error: String) -> some View {
         Text("Couldn't load your food log: \(error)")
-            .font(.app(.footnote)).foregroundStyle(Palette.ink2)
+            .font(.app(.small)).foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .card()
     }
@@ -303,7 +303,7 @@ private struct ViewingPicker: View {
     }
 
     private var label: some View {
-        Text("Viewing").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).accessibilityHidden(true)
+        Text("Viewing").font(.app(.small)).foregroundStyle(Palette.muted).accessibilityHidden(true)
     }
 
     private func picker(_ oldest: String) -> some View {
@@ -421,7 +421,7 @@ struct NutritionChatCard: View {
         .padding(.top, 22)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { CardSurface(shape: RoundedRectangle(cornerRadius: Radius.card, style: .continuous)) }
+        .panelSurface()
         // The keyboard is the conversation's, both ways, so a composer a fold brings takes it back.
         .onAppear { if thread.composerFocused { focused = true } }
         .onChange(of: focused) { _, f in if thread.composerFocused != f { thread.composerFocused = f } }
@@ -447,9 +447,9 @@ struct NutritionChatCard: View {
         if let shown = problem ?? voice?.error {
             Group {
                 if shown == voiceOff {
-                    Text(shown).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+                    Text(shown).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    NoteBad(shown, size: 12)
+                    Problem(shown)
                 }
             }
             .multilineTextAlignment(.center)
@@ -465,27 +465,24 @@ struct NutritionChatCard: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("healthOS nutrition")
-                    .textCase(.uppercase)
-                    .font(.app(size: 10, weight: .medium, relativeTo: .caption2))
-                    .tracking(1.6)
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small, weight: .medium))
+                    .foregroundStyle(Palette.muted)
                 Text("What's on your plate?")
-                    .font(.app(size: 23, relativeTo: .title2))
-                    .tracking(-0.46)
+                    .font(.app(.reading))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
                     .accessibilityAddTraits(.isHeader)
                 Text("Tell me in your own words. I'll take care of the numbers.")
-                    .font(.app(size: 12.5, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
             }
             Spacer(minLength: 0)
             if !thread.isEmpty, !thread.busy {
                 Button("Clear") { thread.clear(keeping: open?.id) }
-                    .buttonStyle(.quietText(size: 12))
+                    .buttonStyle(.btnPlain(small: true))
                     .accessibilityLabel("Clear this conversation")
                     .accessibilityIdentifier("clearConversation")
             }
@@ -498,16 +495,15 @@ struct NutritionChatCard: View {
     private var threadView: some View {
         if thread.isEmpty, !thread.busy {
             VStack(spacing: 16) {
-                Orb(size: 48).padding(.bottom, 14)
+                BrandMark().frame(width: 48, height: 48).padding(.bottom, 14)
                 Text("Good food.\nOne simple conversation.")
-                    .font(.app(size: 23, relativeTo: .title2))
-                    .tracking(-0.46)
+                    .font(.app(.reading))
                     .lineSpacing(4)
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("“I had a chicken bowl with rice and avocado.”")
-                    .font(.app(size: 12.5, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)
@@ -523,7 +519,7 @@ struct NutritionChatCard: View {
                     case .you(let text, let thumbnail): YouLine(text: text, thumbnail: thumbnail)
                     case .note(let text, let error):
                         McFlyLine {
-                            if error { NoteBad(text, icon: true, size: 14) } else { Text(text).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true) }
+                            if error { Problem(text) } else { Text(text).font(.app(.text)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true) }
                         }
                     case .estimate(let e):
                         McFlyLine {
@@ -536,7 +532,7 @@ struct NutritionChatCard: View {
                 }
                 if thread.busy {
                     McFlyLine(busy: true) {
-                        Text("McFly is estimating…").font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink3)
+                        Text("McFly is estimating…").font(.app(.text)).foregroundStyle(Palette.muted)
                     }
                 }
             }
@@ -554,16 +550,15 @@ struct NutritionChatCard: View {
                     .resizable().scaledToFill()
                     .frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
                     .accessibilityLabel("Your photo, as it will be sent")
                     .overlay(alignment: .topTrailing) {
                         Button { thread.photo = nil } label: {
                             Image(systemName: "xmark")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Palette.muted)
                                 .frame(width: 24, height: 24)
                                 .background(Palette.surface, in: Circle())
-                                .tokenShadow(.pill, in: Circle())
                                 .frame(width: 44, height: 44)
                                 .contentShape(Circle())
                         }
@@ -576,7 +571,7 @@ struct NutritionChatCard: View {
             }
             TextField(open != nil ? "Anything to correct?" : "I ate…", text: Binding(get: { thread.draft }, set: { thread.draft = $0 }), axis: .vertical)
                 .lineLimit(2...8)
-                .font(.app(size: 14, relativeTo: .subheadline))
+                .font(.app(.text))
                 .foregroundStyle(Palette.ink)
                 .focused($focused)
                 .disabled(off)
@@ -595,8 +590,7 @@ struct NutritionChatCard: View {
         .padding(.top, 12)
         .padding(.bottom, 10)
         .background(NutriColor.field.color, in: shape)
-        .overlay(shape.strokeBorder(focused ? Palette.focus : Palette.border, lineWidth: focused ? 2 : 1))
-        .tokenShadow(.pill, in: shape)
+        .overlay(shape.strokeBorder(focused ? Palette.accent : Palette.line, lineWidth: focused ? 2 : 1))
         .animation(.easeOut(duration: 0.15), value: focused)
         .contentShape(shape)
         .onTapGesture { if !off { focused = true } }
@@ -608,9 +602,9 @@ struct NutritionChatCard: View {
             Button { focused = false; openMenu() } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Palette.accentText)
+                    .foregroundStyle(Palette.accent)
                     .frame(width: 38, height: 38)
-                    .background(Palette.accentSoft, in: Circle())
+                    .background(Palette.hover, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -630,10 +624,10 @@ struct NutritionChatCard: View {
             Button(action: send) {
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Palette.accentInk)
+                    .foregroundStyle(Palette.surface)
                     .frame(width: 38, height: 38)
                     .background {
-                        if ready { GradientFill(.accentGrad).clipShape(Circle()) } else { Circle().fill(NutriColor.sendOff.color) }
+                        if ready { Circle().fill(Palette.accent) } else { Circle().fill(NutriColor.sendOff.color) }
                     }
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
@@ -648,8 +642,8 @@ struct NutritionChatCard: View {
 
     private var voiceLabel: some View {
         Text(voice?.label ?? "Hold to talk")
-            .font(.app(size: 11.5, relativeTo: .caption2))
-            .foregroundStyle(Palette.ink3)
+            .font(.app(.small))
+            .foregroundStyle(Palette.muted)
             .lineLimit(1)
             .truncationMode(.tail)
             .accessibilityHidden(true)
@@ -724,7 +718,7 @@ private struct YouLine: View {
                         .accessibilityLabel("Your photo")
                 }
                 if !text.isEmpty {
-                    Text(text).font(.app(size: 14, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    Text(text).font(.app(.text)).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -745,7 +739,7 @@ private struct McFlyLine<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Orb(size: 20, busy: busy).padding(.top, 2)
+            BrandMark(busy: busy).frame(width: 20, height: 20).padding(.top, 2)
             VStack(alignment: .leading, spacing: 8) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -775,15 +769,14 @@ private struct EstimateLineView: View {
         case .saved:
             line(shows.text ?? "", Palette.ink, 14)
         case .discarded, .gone:
-            line(shows.text ?? "", Palette.ink3, 14)
+            line(shows.text ?? "", Palette.muted, 14)
         case .replaced, .waiting:
-            line(shows.text ?? "", Palette.ink3, 12)
+            line(shows.text ?? "", Palette.muted, 12)
         }
     }
 
     private func line(_ text: String, _ color: Color, _ size: CGFloat) -> some View {
-        let style: Font.TextStyle = size < 13 ? .caption : .subheadline
-        return Text(text).font(.app(size: size, relativeTo: style)).foregroundStyle(color)
+        Text(text).font(.app(size < 13 ? .small : .text)).foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -819,8 +812,8 @@ private struct ChatReview: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(alignment: .leading, spacing: 10) {
             (Text(turn.found ? "This estimate is waiting for you to check." : "Here's my estimate.").foregroundStyle(Palette.ink)
-             + Text(" Check it, then save. Nothing counts until you do.").foregroundStyle(Palette.ink3))
-                .font(.app(size: 14, relativeTo: .subheadline))
+             + Text(" Check it, then save. Nothing counts until you do.").foregroundStyle(Palette.muted))
+                .font(.app(.text))
                 .fixedSize(horizontal: false, vertical: true)
             if !turn.note.isEmpty { NutriNote(text: turn.note) }
             VStack(alignment: .leading, spacing: 0) {
@@ -834,15 +827,15 @@ private struct ChatReview: View {
                     }
                     .padding(.top, i == 0 ? 2 : 10)
                     .padding(.bottom, 10)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) } }
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.line).frame(height: 1) } }
                 }
             }
             if review.kept.isEmpty {
                 Text("Everything is left out. Discard it, or tell me what you had instead.").mutedSmall()
             }
             if !sum.isEmpty {
-                (Text("Altogether ").foregroundStyle(Palette.ink3) + Text(sum).foregroundStyle(Palette.ink))
-                    .font(.app(size: 12, relativeTo: .caption))
+                (Text("Altogether ").foregroundStyle(Palette.muted) + Text(sum).foregroundStyle(Palette.ink))
+                    .font(.app(.small))
                     .fixedSize(horizontal: false, vertical: true)
             }
             NutritionFlow(spacing: 16, rowSpacing: 10) {
@@ -850,27 +843,26 @@ private struct ChatReview: View {
                 HStack(spacing: 8) {
                     Button {
                         Task { if let n = await review.save(.dashboard(dashboard)) { onDone(n) } }
-                    } label: { PillLabel(review.saveTitle) }
-                    .buttonStyle(.accentPill(size: .compact))
+                    } label: { Text(review.saveTitle) }
+                    .buttonStyle(.btnPrimary(small: true))
                     .disabled(review.busy || review.kept.isEmpty)
                     .accessibilityIdentifier("saveDrafts")
                     Button("Discard") {
                         Task { if await review.discard(.dashboard(dashboard)) { onDone(nil) } }
                     }
-                    .buttonStyle(.quietText)
+                    .buttonStyle(.btnPlain(small: true))
                     .disabled(review.busy)
                     .accessibilityIdentifier("discardDrafts")
                 }
             }
-            if let error = review.error { NoteBad(error, size: 12) }
+            if let error = review.error { Problem(error) }
             Text("Not quite right? Tell me what to change, and I'll redo it. Estimates are rough, so you can fix any amount after saving, too.")
                 .mutedSmall()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background(Palette.surface, in: shape)
-        .overlay(shape.strokeBorder(Palette.border))
-        .tokenShadow(.pill, in: shape)
+        .overlay(shape.strokeBorder(Palette.line))
     }
 
     /// The name, how many, and Leave out: side by side on a phone, Leave out under them (.nutri-item-row at 560px).
@@ -878,16 +870,16 @@ private struct ChatReview: View {
     private func itemRow(_ i: Int, _ k: EstimateReview.Kept) -> some View {
         let nameBinding = review.binding(k.id, \.name)
         let name = TextField("Name", text: nameBinding)
-            .foodInput()
+            .inputBox()
             .onChange(of: k.name) { _, v in if v.count > 100 { nameBinding.wrappedValue = String(v.prefix(100)) } }
             .accessibilityLabel("Item \(i + 1), name")
         let quantity = VStack(alignment: .leading, spacing: 3) {
             FieldLabel("How many").lineLimit(1).fixedSize()
-            TextField("1", text: review.binding(k.id, \.quantity)).keyboardType(.decimalPad).foodInput()
+            TextField("1", text: review.binding(k.id, \.quantity)).keyboardType(.decimalPad).inputBox()
                 .accessibilityLabel("How many of \(k.name.isEmpty ? "item \(i + 1)" : k.name)")
         }
         let leave = Button("Leave out") { review.leaveOut(k.id) }
-            .buttonStyle(.quietText(size: 12))
+            .buttonStyle(.btnPlain(small: true))
             .accessibilityLabel("Leave out \(k.name)")
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 6) { name; quantity; leave }
@@ -922,7 +914,7 @@ private struct VoiceButton: View {
         let scale: CGFloat = voice.state == .recording ? 1.4 : voice.state == .starting ? 1.12 : 1
         ZStack {
             if voice.state == .recording { Glow(still: reduceMotion) }
-            Orb(size: 20, busy: voice.state == .transcribing)
+            BrandMark(busy: voice.state == .transcribing).frame(width: 20, height: 20)
                 .scaleEffect(scale)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: scale)
         }
@@ -956,7 +948,7 @@ private struct VoiceButton: View {
     /// The recording's glow (nutri-listen), still with Reduce Motion.
     private struct Glow: View {
         let still: Bool
-        private static let color = CSSColor.rgba(241, 105, 64, 0.5).color
+        private static let color = Palette.accent.opacity(0.5)
 
         var body: some View {
             if still {
@@ -982,14 +974,14 @@ private struct SetupLineView: View {
         case .connectOpenAI?:
             // The link as the web's .nutri-setup a: medium, in the accent's words colour, underlined.
             Text(connectLine)
-                .font(.app(size: 11.5, relativeTo: .caption2))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .environment(\.openURL, OpenURLAction { url in dashboard.open(url: url) ? .handled : .systemAction })
                 .modifier(SetupLineLayout())
         case .notHere(let text)?:
-            Text(text).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2).modifier(SetupLineLayout())
+            Text(text).font(.app(.small)).foregroundStyle(Palette.muted).modifier(SetupLineLayout())
         case .using(let text)?:
-            Text(text).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink3).modifier(SetupLineLayout())
+            Text(text).font(.app(.small)).foregroundStyle(Palette.muted).modifier(SetupLineLayout())
         case nil:
             EmptyView()
         }
@@ -998,8 +990,8 @@ private struct SetupLineView: View {
     private var connectLine: AttributedString {
         var link = AttributedString(NutritionChat.SetupLine.connectLink)
         link.link = URL(string: "healthos://profile?connect=openai")
-        link.font = .app(size: 11.5, weight: .medium, relativeTo: .caption2)
-        link.foregroundColor = Palette.accentText
+        link.font = .app(.small, weight: .medium)
+        link.foregroundColor = Palette.accent
         link.underlineStyle = .single
         return AttributedString(NutritionChat.SetupLine.connectLead) + link + AttributedString(NutritionChat.SetupLine.connectTail)
     }
@@ -1038,11 +1030,11 @@ private struct NutritionAddMenu: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .font(.app(.body))
+        .font(.app(.text))
         // As tall as its rows; on the open Duo's inner display, a centred sheet fitted to them (§2.7).
         .duoMenuSheet(height: height)
         .presentationCornerRadius(22)
-        .presentationBackground { GradientFill(.menuBg) }
+        .presentationBackground { Palette.surface }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Add to your food journal")
     }
@@ -1050,9 +1042,9 @@ private struct NutritionAddMenu: View {
     private func item(_ choice: NutritionAddChoice, _ title: String, _ symbol: String) -> some View {
         Button { choose(choice) } label: {
             HStack(spacing: 12) {
-                RowIcon(systemName: symbol, width: 22, color: Palette.accentText)
+                RowIcon(systemName: symbol, width: 22, color: Palette.accent)
                 Text(title)
-                    .font(.app(size: 15, relativeTo: .body))
+                    .font(.app(.text))
                     .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1067,7 +1059,7 @@ private struct NutritionAddMenu: View {
     private struct AddMenuRowStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .background(configuration.isPressed ? Palette.chip : .clear, in: RoundedRectangle(cornerRadius: Radius.nav, style: .continuous))
+                .background(configuration.isPressed ? Palette.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
     }
 }
@@ -1085,7 +1077,7 @@ struct DailyBalanceCard: View {
     var body: some View {
         let m = DailyBalanceMath(day: day, mode: mode, units: units)
         VStack(alignment: .leading, spacing: 16) {
-            NutriCardHead(title: "Your daily balance") { Badge(m.badge, tone: .sage) }
+            NutriCardHead(title: "Your daily balance") { Chip(m.badge) }
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 18) { BalanceRing(m: m); side(m) }
             } else {
@@ -1096,14 +1088,14 @@ struct DailyBalanceCard: View {
                           alignment: .leading, spacing: 8) {
                     ForEach(m.extras, id: \.label) { x in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(x.label).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
-                            Text(x.value).font(.app(size: 14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                            Text(x.label).font(.app(.small)).foregroundStyle(Palette.muted)
+                            Text(x.value).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                         }
                         .accessibilityElement(children: .combine)
                     }
                 }
                 .padding(.top, 12)
-                .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+                .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
             }
             Text(m.foot).mutedSmall()
         }
@@ -1114,7 +1106,7 @@ struct DailyBalanceCard: View {
     private func macroName(_ r: DailyBalanceMath.Row) -> some View {
         HStack(spacing: 10) {
             Circle().fill(NutriColor.macro(r.key)).frame(width: 6, height: 6)
-            Text(r.label).font(.app(size: 12.5, relativeTo: .footnote)).foregroundStyle(Palette.ink2)
+            Text(r.label).font(.app(.small)).foregroundStyle(Palette.muted)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1125,14 +1117,14 @@ struct DailyBalanceCard: View {
         HStack(spacing: 10) {
             Group {
                 if let g = r.grams {
-                    Text(g).font(.app(size: 20, relativeTo: .title3)).foregroundStyle(Palette.ink)
-                        + Text(" g").font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                    Text(g).font(.app(.reading)).foregroundStyle(Palette.ink)
+                        + Text(" g").font(.app(.small)).foregroundStyle(Palette.muted)
                 } else {
-                    Text(String.emptyValue).font(.app(size: 20, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                    Text(String.emptyValue).font(.app(.reading)).foregroundStyle(Palette.ink)
                 }
             }
             .lineLimit(1)
-            Text(r.percent).font(.app(size: 10.5, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+            Text(r.percent).font(.app(.small)).foregroundStyle(Palette.muted)
                 .lineLimit(1)
                 .frame(minWidth: 36, alignment: .trailing)
         }
@@ -1164,7 +1156,7 @@ struct DailyBalanceCard: View {
                         }
                     }
                     .padding(.vertical, 11)
-                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.border).frame(height: 1) } }
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Palette.line).frame(height: 1) } }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(r.label): \(r.grams.map { "\($0) grams" } ?? "nothing logged")\(r.percent == .emptyValue ? "" : ", \(r.percent)")")
                 }
@@ -1219,14 +1211,13 @@ private struct BalanceRing: View {
             }
             Circle()
                 .fill(Palette.surface)
-                .overlay(Circle().strokeBorder(Palette.border))
-                .shadow(color: CSSColor.rgba(36, 49, 42, 0.12).color, radius: 4, y: 3)
+                .overlay(Circle().strokeBorder(Palette.line))
                 .padding(15 * scale)
             VStack(spacing: 1) {
                 if let value = center.value {
                     Text(value).font(.app(fixedSize: 28 * scale)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.6)
                 }
-                Text(center.caption).font(.app(fixedSize: 10 * captionScale)).foregroundStyle(Palette.ink3)
+                Text(center.caption).font(.app(fixedSize: 10 * captionScale)).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: min(64 * captionScale, size - 40 * scale))
             }
@@ -1260,16 +1251,16 @@ struct FoodJournalCard: View {
                 VStack(spacing: 6) {
                     Image(systemName: "fork.knife")
                         .font(.title3)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .padding(.bottom, 16)
                         .accessibilityHidden(true)
                     Text(isToday ? "Your day starts with a bite." : "Nothing logged here that day.")
-                        .font(.app(size: 16, weight: .medium, relativeTo: .callout))
+                        .font(.app(.text, weight: .medium))
                         .foregroundStyle(Palette.ink)
                         .padding(.bottom, 6)
                     Text("\(isToday ? "Tell McFly what you ate." : "Tell McFly what you had, and it goes on this day.")\nYour meals will appear here.")
-                        .font(.app(size: 12, relativeTo: .caption))
-                        .foregroundStyle(Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .lineSpacing(6)
                 }
                 .multilineTextAlignment(.center)
@@ -1284,8 +1275,8 @@ struct FoodJournalCard: View {
                 LinkedText(entries.isEmpty
                            ? "You logged food in \(counted) that day. Its totals are on [Trends](healthos://nutrition?tab=trends)."
                            : "This day's totals elsewhere in Nutrition come from \(counted). When two apps log the same day, one app's totals count and the other's aren't added in, because apps copy each other's food through Apple Health." + (mode != .none ? " You can choose which app counts on [Macros](healthos://nutrition?tab=macros)." : ""))
-                    .font(.app(size: 12, relativeTo: .caption))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
             }
         }
         .card()

@@ -8,7 +8,7 @@ import SwiftUI
 struct CardChoicesCheckboxStyle: ToggleStyle {
     /// The box's fill while ticked, and its tick.
     static let ticked = Palette.accent
-    static let tick = Palette.accentInk
+    static let tick = Palette.surface
 
     func makeBody(configuration: Configuration) -> some View {
         CardChoicesCheckboxBody(configuration: configuration)
@@ -27,7 +27,7 @@ private struct CardChoicesCheckboxBody: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(configuration.isOn ? CardChoicesCheckboxStyle.ticked : Palette.surface)
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(configuration.isOn ? CardChoicesCheckboxStyle.ticked : Palette.ink3, lineWidth: 1)
+                        .strokeBorder(configuration.isOn ? CardChoicesCheckboxStyle.ticked : Palette.muted, lineWidth: 1)
                     if configuration.isOn {
                         Image(systemName: "checkmark")
                             .font(.system(size: min(box, 30) * 0.55, weight: .bold))

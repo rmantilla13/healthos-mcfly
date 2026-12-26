@@ -45,7 +45,7 @@ private struct SensorCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label(deviceName ?? "WHOOP", systemImage: "dot.radiowaves.left.and.right")
-                    .font(.app(.subheadline, weight: .semibold))
+                    .font(.app(.text, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer()
@@ -56,11 +56,11 @@ private struct SensorCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text("The strap's live readings stay on this iPhone. They aren't saved or sent to healthOS.")
-                .font(.app(.caption))
-                .foregroundStyle(Palette.ink3)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .card(.pink)
+        .card()
     }
 
     private var deviceName: String? {
@@ -95,7 +95,7 @@ private struct SensorCard: View {
                         HStack {
                             Text(strap.name).foregroundStyle(Palette.ink)
                             Spacer()
-                            Text(Self.whereIs(strap)).font(.app(.footnote)).foregroundStyle(Palette.ink3)
+                            Text(Self.whereIs(strap)).font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                         .contentShape(Rectangle())
                     }
@@ -136,21 +136,21 @@ private struct SensorCard: View {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: "heart.fill")
                     .font(.title2)
-                    .foregroundStyle(Palette.vitalHeart)
+                    .foregroundStyle(Palette.accent)
                     .symbolEffect(.pulse, options: .repeating.speed(Double(beat.bpm) / 60), isActive: true)
                     .accessibilityHidden(true)
-                BigValue(value: "\(beat.bpm)", unit: "bpm", size: 48)
+                BigValue(value: "\(beat.bpm)", unit: "bpm")
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Heart rate \(beat.bpm) beats per minute")
-            Text("Live from \(name), about once a second.").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+            Text("Live from \(name), about once a second.").font(.app(.small)).foregroundStyle(Palette.muted)
         } else {
             Waiting(text: "Waiting for \(name)…")
             if quiet > Self.patience * 2 { BroadcastHelp() }
         }
         chart(now: now)
         if !live.demo {
-            Button("Choose another strap") { live.chooseAnother() }.font(.app(.footnote))
+            Button("Choose another strap") { live.chooseAnother() }.font(.app(.small))
         }
     }
 
@@ -167,7 +167,7 @@ private struct SensorCard: View {
             Button("Try again") { live.tryAgain() }.buttonStyle(.bordered)
             Button("Choose another strap") { live.chooseAnother() }.buttonStyle(.bordered)
         }
-        .font(.app(.footnote))
+        .font(.app(.small))
     }
 
     /// The last five minutes, on a fixed five-minute axis, with gaps left as gaps.
@@ -184,12 +184,12 @@ private struct SensorCard: View {
                 // A lone reading between gaps is a dot; a stretch of them is a line.
                 if run.beats.count == 1, let beat = run.beats.first {
                     PointMark(x: .value("Time", beat.at), y: .value("bpm", beat.bpm))
-                        .foregroundStyle(Palette.vitalHeart)
+                        .foregroundStyle(Palette.accent)
                         .symbolSize(20)
                 } else {
                     ForEach(run.beats) { beat in
                         LineMark(x: .value("Time", beat.at), y: .value("bpm", beat.bpm), series: .value("Run", run.id))
-                            .foregroundStyle(Palette.vitalHeart)
+                            .foregroundStyle(Palette.accent)
                             .interpolationMethod(.monotone)
                     }
                 }
@@ -199,13 +199,13 @@ private struct SensorCard: View {
             .chartXAxis(.hidden)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel().font(.axis).foregroundStyle(Palette.ink3)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel().font(.axis).foregroundStyle(Palette.muted)
                 }
             }
             .frame(height: 120)
             .accessibilityLabel("Heart rate over the last five minutes, from \(values.min() ?? 0) to \(values.max() ?? 0) beats per minute")
-            Text("Last \(Int(LiveHeartRate.window / 60)) minutes").font(.app(.caption)).foregroundStyle(Palette.ink3)
+            Text("Last \(Int(LiveHeartRate.window / 60)) minutes").font(.app(.small)).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -215,7 +215,7 @@ private struct Waiting: View {
     var body: some View {
         HStack(spacing: 10) {
             ProgressView()
-            Text(text).foregroundStyle(Palette.ink2)
+            Text(text).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -225,12 +225,12 @@ private struct BroadcastHelp: View {
     var heading = "Turn on Heart Rate Broadcast"
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(heading).font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(heading).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
             Text("In the WHOOP app, open your strap's device settings and turn on heart rate broadcasting. Keep the strap close to this iPhone.")
             Text("Any Bluetooth heart rate strap works too. Broadcasting uses a little more of the strap's battery.")
         }
-        .font(.app(.footnote))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -240,8 +240,8 @@ private struct Help: View {
     let text: String
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.app(.subheadline, weight: .semibold)).foregroundStyle(Palette.ink)
-            Text(text).font(.app(.footnote)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink)
+            Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -256,21 +256,21 @@ private struct WatchCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Apple Watch", systemImage: "applewatch")
-                .font(.app(.subheadline, weight: .semibold))
+                .font(.app(.text, weight: .semibold))
                 .foregroundStyle(Palette.ink)
             if let w = live.watch {
                 // Ages in place without waiting for the next reading.
                 TimelineView(.periodic(from: .now, by: 15)) { context in
                     VStack(alignment: .leading, spacing: 4) {
                         BigValue(value: "\(w.bpm)", unit: "bpm")
-                        Text("\(Self.age(of: w.at, now: context.date)) · from \(w.source)").font(.app(.footnote)).foregroundStyle(Palette.ink2)
+                        Text("\(Self.age(of: w.at, now: context.date)) · from \(w.source)").font(.app(.small)).foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                 }
                 Text("Your Watch sends heart rate to this iPhone every few minutes, so this is the newest reading, not a live one. New readings appear here as they arrive.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else if live.watchNeedsAccess {
                 Help(title: "Health access needed", text: "healthOS hasn't asked to read Apple Health on this iPhone yet.")

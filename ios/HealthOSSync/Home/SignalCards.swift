@@ -48,7 +48,7 @@ struct SignalStatus: Equatable {
 
 /// What a signal card shows, worked out from the summary (one per card id), so tests can check every word against
 /// Signals.tsx and VitalCard.tsx.
-struct Signal: Equatable {
+struct HomeSignal: Equatable {
     enum Chart: Equatable {
         case none
         /// A smooth line over the days, its area faintly filled, the latest day ringed (Mini.tsx MiniLine).
@@ -63,7 +63,6 @@ struct Signal: Equatable {
 
     let id: String
     let title: String
-    let tint: CardTint
     let unit: String
     /// The reading as it reads ("62", "7.4"); nil when there's none, which draws the empty card.
     let value: String?
@@ -95,18 +94,18 @@ struct Signal: Equatable {
 
     // MARK: The six cards (Signals.tsx)
 
-    static func restingHr(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func restingHr(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         let v = s.vitals?.heart
         let latest = s.restingHr?.latest ?? v?.latest
         let series = s.restingHr?.series ?? []
         let home = variant == .home && series.count > 1
-        return Signal(id: "home.rhr", title: "Resting heart rate", tint: .green, unit: "bpm", value: latest.map { Fmt.number($0.value) },
+        return HomeSignal(id: "home.rhr", title: "Resting heart rate", unit: "bpm", value: latest.map { Fmt.number($0.value) },
                       metric: .restingHr, page: .vitals, status: SignalStatus.vital(v, latest: latest, asOf: s.date),
-                      chart: home ? .line(series, color: Palette.series3, height: 52) : .none,
+                      chart: home ? .line(series, color: Palette.data3, height: 52) : .none,
                       footLeft: home ? "Last 30 days" : nil)
     }
 
-    static func spo2(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func spo2(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         let l = s.spo2?.latest
         let home = variant == .home
         // The card calls anything not below the usual range "Normal" (the sheet's status says "at or above" for a high one).
@@ -115,7 +114,7 @@ struct Signal: Equatable {
                          stale: SignalStatus.stale(l.date, s.date))
         }
         let chart: Chart = if home, let l { .spo2(s.spo2?.series ?? [], value: l.value) } else { .none }
-        return Signal(id: "home.spo2", title: "Blood oxygen", tint: .peach, unit: "%",
+        return HomeSignal(id: "home.spo2", title: "Blood oxygen", unit: "%",
                       value: l.map { Fmt.number($0.value, $0.value.truncatingRemainder(dividingBy: 1) == 0 ? 0 : 1) },
                       metric: .spo2, page: .vitals, status: status, chart: chart,
                       footLeft: home ? "90" : nil, footRight: home ? "100" : nil)
@@ -123,14 +122,14 @@ struct Signal: Equatable {
 
     static let hrvWords = ["optimal": "Optimal", "normal": "Normal", "low": "Below baseline"]
 
-    static func hrv(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func hrv(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         let l = s.hrv?.latest
         let kind = s.hrv?.metric == "hrv_rmssd" ? "RMSSD" : "SDNN"
         let status = l.map { l in
             SignalStatus(words: s.hrv?.status.flatMap { hrvWords[$0] } ?? "Building baseline", stale: SignalStatus.stale(l.date, s.date))
         }
         let home = variant == .home
-        return Signal(id: "home.hrv", title: "HRV", tint: .blue, unit: "ms", value: l.map { Fmt.number($0.value) },
+        return HomeSignal(id: "home.hrv", title: "HRV", unit: "ms", value: l.map { Fmt.number($0.value) },
                       metric: .hrv, page: .vitals, status: status,
                       chart: home && l != nil ? .dots(s.hrv?.series ?? [], baseline: s.hrv?.baseline) : .none,
                       footLeft: l == nil ? nil : home ? "usual · \(kind)" : kind, swatch: home && l != nil,
@@ -138,13 +137,13 @@ struct Signal: Equatable {
                       spokenFoot: l == nil ? nil : kind == "RMSSD" ? "WHOOP and Fitbit measure RMSSD during sleep" : "Apple Watch measures SDNN")
     }
 
-    static func sleep(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func sleep(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         let l = s.sleep?.latest
         let home = variant == .home && l != nil
-        return Signal(id: "home.sleep", title: "Sleep", tint: .lavender, unit: "hours", value: l.map { Fmt.number($0.value, 1) },
+        return HomeSignal(id: "home.sleep", title: "Sleep", unit: "hours", value: l.map { Fmt.number($0.value, 1) },
                       metric: .sleepHours, page: .sleep,
                       status: l.map { SignalStatus(words: $0.value >= 7 ? "Good" : $0.value >= 6 ? "Fair" : "Short", stale: SignalStatus.stale($0.date, s.date)) },
-                      chart: home ? .line(s.sleep?.series ?? [], color: Palette.series1, height: 48) : .none,
+                      chart: home ? .line(s.sleep?.series ?? [], color: Palette.accent, height: 48) : .none,
                       footLeft: home ? "Last 14 nights" : nil,
                       footRight: home ? s.sleep?.change.map { "\(Fmt.signed($0 * 100))% wk" } : nil,
                       // The web's title on "−5% wk".
@@ -153,7 +152,7 @@ struct Signal: Equatable {
 
     static let zoneWords = ["red": "Low", "yellow": "Moderate", "green": "High"]
 
-    static func recovery(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func recovery(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         // WHOOP's recovery only: VO₂ max, which Apple Watch gives, is Body's.
         let r = s.readiness?.kind == "recovery" ? s.readiness : nil
         let zone = r.map { $0.zone ?? ($0.latest.value >= 67 ? "green" : $0.latest.value >= 34 ? "yellow" : "red") }
@@ -166,21 +165,21 @@ struct Signal: Equatable {
         let home = variant == .home
         let delta = r.flatMap { r in r.average.map { r.latest.value - $0 } }
         let chart: Chart = if home, let r { .recovery(r.latest.value) } else { .none }
-        return Signal(id: "home.readiness", title: "Recovery", tint: .pink, unit: "%", value: r.map { Fmt.number($0.latest.value) },
+        return HomeSignal(id: "home.readiness", title: "Recovery", unit: "%", value: r.map { Fmt.number($0.latest.value) },
                       metric: .recovery, page: .vitals,
                       status: r.map { SignalStatus(words: zone.flatMap { zoneWords[$0] } ?? zone ?? "", level: level, stale: SignalStatus.stale($0.latest.date, s.date), zone: true) },
                       chart: chart, footLeft: home ? delta.map { "\(Fmt.signed($0)) vs 30-day avg" } : nil,
                       spokenFoot: home ? delta.map { d in Self.spokenChange(d).map { "\($0) the 30-day average" } ?? "At the 30-day average" } : nil)
     }
 
-    static func respRate(_ s: Summary, variant: MetricCardVariant = .home) -> Signal {
+    static func respRate(_ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal {
         let v = s.vitals?.breathing
         let latest = s.respRate?.latest ?? v?.latest
         let series = s.respRate?.series ?? []
         let home = variant == .home && series.count > 1
-        return Signal(id: "home.resp", title: "Respiratory rate", tint: .mint, unit: "breaths/min", value: latest.map { Fmt.number($0.value, 1) },
+        return HomeSignal(id: "home.resp", title: "Respiratory rate", unit: "breaths/min", value: latest.map { Fmt.number($0.value, 1) },
                       metric: .respRate, page: .vitals, status: SignalStatus.vital(v, latest: latest, asOf: s.date),
-                      chart: home ? .line(series, color: Palette.series3, height: 52) : .none,
+                      chart: home ? .line(series, color: Palette.data3, height: 52) : .none,
                       footLeft: home ? "Last 30 days" : nil)
     }
 
@@ -193,7 +192,7 @@ struct Signal: Equatable {
     }
 
     /// Home's signal card for a card id; nil for an id that isn't one.
-    static func of(_ id: String, _ s: Summary, variant: MetricCardVariant = .home) -> Signal? {
+    static func of(_ id: String, _ s: Summary, variant: MetricCardVariant = .home) -> HomeSignal? {
         switch id {
         case "home.rhr": restingHr(s, variant: variant)
         case "home.spo2": spo2(s, variant: variant)
@@ -251,7 +250,7 @@ struct RespRateCard: View {
 /// without a reading the bold dash, "Connect a source to get started" and a Connect link to Integrations. The whole card
 /// opens the metric's sheet; Connect is its own button over it.
 struct SignalCard: View {
-    let signal: Signal
+    let signal: HomeSignal
     /// The day the card shows, where the sheet's window ends.
     let date: String
     var variant: MetricCardVariant = .home
@@ -261,7 +260,7 @@ struct SignalCard: View {
 
     var body: some View {
         let empty = signal.value == nil
-        MetricCard(title: signal.title, route: signal.page, tint: signal.tint, variant: variant, metric: signal.metric, section: section,
+        MetricCard(title: signal.title, route: signal.page, variant: variant, metric: signal.metric, section: section,
                    date: date, minHeight: Self.minHeight(variant, empty: empty, width: width), spoken: signal.spoken) {
             VStack(alignment: .leading, spacing: 0) {
                 valueRow(empty: empty)
@@ -305,13 +304,12 @@ struct SignalCard: View {
                 Capsule().fill(Palette.ink).frame(width: 22, height: 3).padding(.top, 14).padding(.bottom, 2)
             } else {
                 Text(signal.value ?? "")
-                    .font(.app(size: 38, weight: .medium, relativeTo: .largeTitle))
-                    .tracking(-0.03 * 38)
+                    .font(.app(.reading, weight: .medium))
                     .foregroundStyle(Palette.ink)
             }
             Text(signal.unit)
-                .font(.app(size: 11, relativeTo: .caption2))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .padding(.bottom, empty ? 0 : 3)
                 .offset(y: empty ? 6 : 0)
         }
@@ -339,8 +337,8 @@ struct SignalCard: View {
             Text("Connect")
             if variant == .home { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)) }
         }
-        .font(.app(size: 11.5, relativeTo: .caption2))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
     }
 
     @ViewBuilder private var readingBody: some View {
@@ -355,7 +353,7 @@ struct SignalCard: View {
             SignalFootRow {
                 HStack(spacing: 5) {
                     if signal.swatch {
-                        RoundedRectangle(cornerRadius: 2).fill(Palette.series1.opacity(0.18)).frame(width: 12, height: 8)
+                        RoundedRectangle(cornerRadius: 2).fill(Palette.accent.opacity(0.18)).frame(width: 12, height: 8)
                     }
                     Text(signal.footLeft ?? "")
                 }
@@ -373,19 +371,19 @@ struct SignalCard: View {
             case .line(let points, let color, let height):
                 SignalLine(points: points, color: color).frame(height: height)
             case .spo2(let points, let value):
-                SignalLine(points: points, color: Palette.series2, domain: 90...100).frame(height: 44)
+                SignalLine(points: points, color: Palette.data2, domain: 90...100).frame(height: 44)
                 RangeScale(value: value, range: 90...100).padding(.top, 2)
             case .dots(let points, let baseline):
                 SignalDots(points: points, baseline: baseline).frame(height: 56)
             case .recovery(let value):
-                RangeScale(value: value, range: 0...100, zones: [(33, Palette.critical), (66, Palette.warning), (100, Palette.good)]).padding(.top, 2)
+                RangeScale(value: value, range: 0...100, zones: [(33, Palette.error), (66, Palette.watch), (100, Palette.accent)]).padding(.top, 2)
             }
         }
         .accessibilityHidden(true)
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.app(size: 11.5, relativeTo: .caption2)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -399,10 +397,10 @@ struct SignalStatusLine: View {
                 Circle().fill(level.color).frame(width: 8, height: 8)
             }
             Text(status.words)
-                .font(.app(.caption, weight: status.zone ? .medium : .regular))
-                .foregroundStyle(status.zone ? Palette.ink : Palette.ink2)
+                .font(.app(.small, weight: status.zone ? .medium : .regular))
+                .foregroundStyle(status.zone ? Palette.ink : Palette.muted)
             if let stale = status.stale {
-                Text(stale).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+                Text(stale).font(.app(.small)).foregroundStyle(Palette.muted)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -428,8 +426,8 @@ struct SignalFootRow<Leading: View, Trailing: View>: View {
                 trailing
             }
         }
-        .font(.app(size: 11.5, relativeTo: .caption2))
-        .foregroundStyle(Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(Palette.muted)
     }
 }
 
@@ -506,7 +504,7 @@ struct SignalLine: View {
             ctx.fill(area, with: .color(color.opacity(0.1)))
             ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             let dot = Path(ellipseIn: CGRect(x: last.x - 4, y: last.y - 4, width: 8, height: 8))
-            ctx.stroke(dot, with: .color(Palette.ringOnCard), lineWidth: 4)
+            ctx.stroke(dot, with: .color(Palette.line), lineWidth: 4)
             ctx.fill(dot, with: .color(color))
         }
         .accessibilityHidden(true)
@@ -543,18 +541,18 @@ struct SignalDots: View {
             let y = { (v: Double) -> CGFloat in pad + (1 - CGFloat((v - s.lo) / (s.hi - s.lo == 0 ? 1 : s.hi - s.lo))) * (size.height - pad * 2) }
             if s.sd > 0 {
                 let band = CGRect(x: 0, y: y(s.mean + s.sd), width: size.width, height: y(s.mean - s.sd) - y(s.mean + s.sd))
-                ctx.fill(Path(roundedRect: band, cornerRadius: 4), with: .color(Palette.series1.opacity(0.09)))
+                ctx.fill(Path(roundedRect: band, cornerRadius: 4), with: .color(Palette.accent.opacity(0.09)))
             }
             var mid = Path()
             mid.move(to: CGPoint(x: 0, y: y(s.mean)))
             mid.addLine(to: CGPoint(x: size.width, y: y(s.mean)))
-            ctx.stroke(mid, with: .color(Palette.series1.opacity(0.25)), lineWidth: 1)
+            ctx.stroke(mid, with: .color(Palette.accent.opacity(0.25)), lineWidth: 1)
             for (i, p) in points.enumerated() {
                 let latest = i == n - 1
                 let r: CGFloat = latest ? 4.5 : 3
                 let dot = Path(ellipseIn: CGRect(x: x(i) - r, y: y(p.value) - r, width: r * 2, height: r * 2))
-                if latest { ctx.stroke(dot, with: .color(Palette.ringOnCard), lineWidth: 4) }
-                ctx.fill(dot, with: .color(latest ? Palette.barAccent : Palette.bar))
+                if latest { ctx.stroke(dot, with: .color(Palette.line), lineWidth: 4) }
+                ctx.fill(dot, with: .color(latest ? Palette.accent : Palette.accent))
             }
         }
         .accessibilityHidden(true)
@@ -577,7 +575,7 @@ struct RangeScale: View {
             let w = geo.size.width
             let span = range.upperBound - range.lowerBound
             ZStack(alignment: .topLeading) {
-                Capsule().fill(Palette.axis).frame(width: w, height: 2).offset(y: 4)
+                Capsule().fill(Palette.mark).frame(width: w, height: 2).offset(y: 4)
                 ForEach(Array(zones.enumerated()), id: \.offset) { i, zone in
                     let from = i == 0 ? range.lowerBound : zones[i - 1].0
                     Capsule().fill(zone.1)
@@ -616,7 +614,7 @@ struct SignalRings: View {
             let d = Self.dot(value)
             let p = CGPoint(x: size.width / 2 + (d.x - 60) * scale, y: size.height / 2 + (d.y - 60) * scale)
             let r = 3.5 * scale
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(Palette.ink2))
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(Palette.muted))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

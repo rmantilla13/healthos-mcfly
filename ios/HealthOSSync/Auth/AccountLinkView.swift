@@ -18,18 +18,18 @@ struct AccountLinkView: View {
             case nil:
                 WelcomeCard {
                     Text(SignInWords.checking)
-                        .font(.app(size: 13, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.ink2)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .accessibilityIdentifier("checkingLink")
                 }
             case .bad(let error):
                 WelcomeCard {
-                    WelcomeHead(eyebrow: eyebrow, title: title)
-                    ErrorNote(error).accessibilityIdentifier("linkError")
-                    WelcomeNote(SignInWords.newLink)
+                    WelcomeHead(title: title)
+                    Problem(error).accessibilityIdentifier("linkError")
+                    Text(SignInWords.newLink).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     WelcomeFoot {
-                        Button(action: leave) { WelcomeButtonLabel(SignInWords.goToSignIn) }
-                            .buttonStyle(.accentPill)
+                        Button(action: leave) { Text(SignInWords.goToSignIn) }
+                            .buttonStyle(.btnPrimary)
                             .accessibilityIdentifier("goToSignIn")
                     }
                 }
@@ -49,7 +49,6 @@ struct AccountLinkView: View {
         }
     }
 
-    private var eyebrow: String { kind == .invite ? SignInWords.joinEyebrow : SignInWords.resetEyebrow }
     private var title: String { kind == .invite ? SignInWords.createTitle : SignInWords.resetTitle }
 }
 
@@ -71,8 +70,7 @@ private struct LinkForm: View {
 
     var body: some View {
         WelcomeCard {
-            WelcomeHead(eyebrow: kind == .invite ? SignInWords.joinEyebrow : SignInWords.resetEyebrow,
-                        title: kind == .invite ? SignInWords.createTitle : SignInWords.resetTitle,
+            WelcomeHead(title: kind == .invite ? SignInWords.createTitle : SignInWords.resetTitle,
                         lede: kind == .invite ? AccountLink.inviteLede(token) : SignInWords.resetLede)
             if kind == .invite {
                 VStack(alignment: .leading, spacing: 14) {
@@ -95,8 +93,8 @@ private struct LinkForm: View {
             VStack(alignment: .leading, spacing: 14) {
                 WelcomeField("Password", text: $password, secure: true, focus: $focus, field: .password, invalid: tooShort, id: "newPassword") {
                     Text(SignInWords.passwordHint)
-                        .font(.app(size: 12, relativeTo: .caption))
-                        .foregroundStyle(tooShort ? Palette.critical : Palette.ink3)
+                        .font(.app(.small))
+                        .foregroundStyle(tooShort ? Palette.error : Palette.muted)
                 }
                 .textContentType(.newPassword)
                 .submitLabel(.next)
@@ -104,24 +102,24 @@ private struct LinkForm: View {
                 WelcomeField("Confirm password", text: $confirm, secure: true, focus: $focus, field: .confirm, invalid: mismatch, id: "confirmPassword") {
                     if mismatch {
                         Text(SignInWords.passwordsDiffer)
-                            .font(.app(size: 12, relativeTo: .caption))
-                            .foregroundStyle(Palette.critical)
+                            .font(.app(.small))
+                            .foregroundStyle(Palette.error)
                     }
                 }
                 .textContentType(.newPassword)
                 .submitLabel(kind == .invite ? .join : .done)
                 .onSubmit(submit)
             }
-            if let error { ErrorNote(error).accessibilityIdentifier("formError") }
-            WelcomeFoot(hasStart: kind == .invite) {
+            if let error { Problem(error).accessibilityIdentifier("formError") }
+            WelcomeFoot {
                 Text(SignInWords.nextSteps)
-                    .font(.app(size: 12, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 6)
             } main: {
-                Button(action: submit) { WelcomeButtonLabel(busy ? SignInWords.saving : kind == .invite ? SignInWords.createAccount : SignInWords.setPassword, arrow: !busy) }
-                    .buttonStyle(.accentPill)
+                Button(action: submit) { Text(busy ? SignInWords.saving : kind == .invite ? SignInWords.createAccount : SignInWords.setPassword) }
+                    .buttonStyle(.btnPrimary)
                     .disabled(!ready || busy)
                     .accessibilityIdentifier(kind == .invite ? "createAccount" : "setPassword")
             }

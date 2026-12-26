@@ -41,8 +41,8 @@ struct BodyTabs: View {
                     let on = t.id == selection.wrappedValue
                     Button(t.label) { selection.wrappedValue = t.id }
                         .buttonStyle(.plain)
-                        .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                        .foregroundStyle(on ? Palette.surface : Palette.ink2)
+                        .font(.app(.small, weight: .medium))
+                        .foregroundStyle(on ? Palette.surface : Palette.muted)
                         .lineLimit(1)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 7)
@@ -164,7 +164,7 @@ struct BodyRepresentationPill: View {
                 Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .medium)).accessibilityHidden(true)
             }
         }
-        .buttonStyle(.quietPill)
+        .buttonStyle(.btn)
         .accessibilityHint("Opens your perspective, to pick your portrait, a digital human or just the statistics")
         .accessibilityIdentifier("body.changeRepresentation")
     }
@@ -201,8 +201,8 @@ struct BodyFigureCard: View {
             VStack(spacing: 12) {
                 // A portrait without a photo draws the digital human, so it's captioned as one.
                 Text(BodyLeadMath.caption(portrait: perspective == .portrait && photo != nil && shown == .portrait, variant: variant))
-                    .font(.app(size: 11, relativeTo: .caption2))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if BodyLeadMath.canChangeRepresentation(settings) {
@@ -211,8 +211,8 @@ struct BodyFigureCard: View {
                             Text("Change my representation")
                             Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .medium)).accessibilityHidden(true)
                         }
-                        .font(.app(size: 12, relativeTo: .caption))
-                        .foregroundStyle(Palette.ink2)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
@@ -368,13 +368,13 @@ struct BodyMeasurementCard: View {
         let points = stored.map { Point(date: $0.date, value: metric.inUnits($0.value, units)) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
-                Text(metric.label).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
+                Text(metric.label).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
                 if w.value != nil {
                     Button {
                         dashboard.showMetric(metric.sheetKey, section: "Body", page: AppRoute(.body, query: ["tab": "metabolism"]), date: asOf)
                     } label: {
-                        Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.ink2)
+                        Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -397,18 +397,18 @@ struct BodyMeasurementCard: View {
             }
             .padding(.top, 14)
             if points.count > 1 {
-                MiniLine(points: points, color: Palette.series1).frame(height: 36).padding(.top, 10)
+                MiniLine(points: points, color: Palette.accent).frame(height: 36).padding(.top, 10)
             }
             Spacer(minLength: 0)
             BodyFlow(spacing: 12, lineSpacing: 8) {
                 if let onAdd { BodyAddEntryButton(metric: metric) { onAdd(metric) } }
-                if let foot = w.foot { Text(foot).font(.app(size: 11.5, relativeTo: .caption)).foregroundStyle(Palette.ink2) }
+                if let foot = w.foot { Text(foot).font(.app(.small)).foregroundStyle(Palette.muted) }
             }
             .padding(.top, 14)
         }
         .frame(minHeight: 132 - 38, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .card(metric.tint)
+        .card()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("body.\(metric.rawValue)")
     }
@@ -416,18 +416,18 @@ struct BodyMeasurementCard: View {
     private func value(_ w: Words) -> some View {
         HStack(alignment: .lastTextBaseline, spacing: 8) {
             if let v = w.value {
-                Text(v).font(.app(size: 38, weight: .medium, relativeTo: .largeTitle)).tracking(-0.03 * 38).foregroundStyle(Palette.ink)
+                Text(v).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
             } else {
                 Capsule().fill(Palette.ink).frame(width: 22, height: 4).padding(.bottom, 6).accessibilityLabel("No reading")
             }
-            Text(w.unit).font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink2)
+            Text(w.unit).font(.app(.small)).foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func noteText(_ note: String) -> some View {
-        Text(note).font(.app(size: 11.5, relativeTo: .caption)).foregroundStyle(Palette.ink2).lineSpacing(2)
+        Text(note).font(.app(.small)).foregroundStyle(Palette.muted).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -443,13 +443,12 @@ struct BodyAddEntryButton: View {
                 Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                 Text("Add entry")
             }
-            .font(.app(size: 11.5, weight: .medium, relativeTo: .caption))
-            .foregroundStyle(Palette.ink2)
+            .font(.app(.small, weight: .medium))
+            .foregroundStyle(Palette.muted)
             .padding(.leading, 10)
             .padding(.trailing, 12)
             .frame(minHeight: 28)
             .background(Palette.surface, in: Capsule())
-            .tokenShadow(.pill, in: Capsule())
             .frame(minHeight: 44)
             .contentShape(Capsule())
         }
@@ -470,16 +469,15 @@ struct BodyStoryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow("A picture of your progress")
             Text("Make your measurements part of the story.")
-                .font(.app(.headline, weight: .medium)).foregroundStyle(Palette.ink).padding(.top, 4)
+                .font(.app(.title, weight: .medium)).foregroundStyle(Palette.ink).padding(.top, 4)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text("Add your weight, body fat or lean mass directly from a scale, a scan or your records. Each entry keeps its date so you can follow changes over time.")
-                .font(.app(size: 12.5, relativeTo: .footnote)).foregroundStyle(Palette.ink2).lineSpacing(3)
+                .font(.app(.small)).foregroundStyle(Palette.muted).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
             Text(Self.fine(figure: figure))
-                .font(.app(size: 10.5, relativeTo: .caption2)).foregroundStyle(Palette.ink3).padding(.top, 4)
+                .font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 4)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)

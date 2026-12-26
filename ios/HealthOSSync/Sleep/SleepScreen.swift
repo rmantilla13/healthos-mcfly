@@ -168,7 +168,7 @@ private struct SleepManageSources: View {
                 Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
             }
         }
-        .buttonStyle(.quietPill)
+        .buttonStyle(.btn)
         .accessibilityHint("Opens Integrations")
         .accessibilityIdentifier("sleep-manage-sources")
     }
@@ -188,7 +188,7 @@ private struct SleepMessage: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.app(.footnote)).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
+        Text(text).font(.app(.small)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 120)
             .accessibilityIdentifier("sleep-message")
@@ -230,8 +230,7 @@ private struct SleepOverviewTab: View {
         let context = night.map { SleepNightContext(night: $0, status: dashboard.status) }
         SleepHeader(model: model, sub: night?.noNights == true ? SleepWords.subNone : SleepWords.sub, showsTabs: context?.bare != true) {
             if let night {
-                DayNav(today: night.today, date: Binding(get: { dashboard.date }, set: { d in Task { await dashboard.show(date: d) } }),
-                       label: { SleepWords.nightLabel($0, today: night.today) })
+                DayNav(today: night.today, date: Binding(get: { dashboard.date }, set: { d in Task { await dashboard.show(date: d) } }))
             }
         }
         if let context {

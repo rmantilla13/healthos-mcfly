@@ -10,8 +10,8 @@ import SwiftUI
 enum SleepStageColor {
     static func of(_ stage: String) -> Color {
         switch stage {
-        case "awake": Palette.hypAwake
-        case "in_bed": Palette.hypInbed
+        case "awake": Palette.stageAwake
+        case "in_bed": Palette.line
         case "rem": Palette.stageRem
         case "deep": Palette.stageDeep
         default: Palette.stageLight
@@ -43,14 +43,14 @@ struct SleepScoreBar: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.surface2).overlay(Capsule().strokeBorder(Palette.border))
+                    Capsule().fill(Palette.hover).overlay(Capsule().strokeBorder(Palette.line))
                     if pct > 0 {
-                        LinearGradient(stops: [.init(color: Palette.scoreFrom, location: 0), .init(color: Palette.scoreMid, location: 0.62),
-                                               .init(color: Palette.scoreTo, location: 1)], startPoint: .leading, endPoint: .trailing)
+                        LinearGradient(stops: [.init(color: Palette.accent, location: 0), .init(color: Palette.accent, location: 0.62),
+                                               .init(color: Palette.accent, location: 1)], startPoint: .leading, endPoint: .trailing)
                             .frame(width: w)
                             .mask(alignment: .leading) { Capsule().frame(width: w * pct) }
                     }
-                    Circle().fill(Palette.scoreTo)
+                    Circle().fill(Palette.accent)
                         .frame(width: 16, height: 16)
                         .background(Circle().fill(Palette.surface).padding(-3))
                         .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
@@ -62,7 +62,7 @@ struct SleepScoreBar: View {
                 ForEach(Self.ticks, id: \.self) { t in
                     let tick = Text(Fmt.number(t))
                         .font(t == near ? Font.app(fixedSize: 11, weight: .semibold) : Font.axis)
-                        .foregroundStyle(t == near ? Palette.ink : Palette.ink3)
+                        .foregroundStyle(t == near ? Palette.ink : Palette.muted)
                         .fixedSize()
                     // The first and last ticks sit inside the track's ends, the others centred on their place.
                     if t == 0 {
@@ -79,21 +79,6 @@ struct SleepScoreBar: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isImage)
-    }
-}
-
-/// Good, Fair or Low as a small pill (.score-pill): blue, yellow or peach.
-struct SleepScorePill: View {
-    let band: String
-
-    var body: some View {
-        let tone: Tone = band == "Good" ? .blue : band == "Fair" ? .yellow : .peach
-        Text(band)
-            .font(.app(size: 12, weight: .medium, relativeTo: .caption))
-            .foregroundStyle(tone.ink)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 2)
-            .background(tone.background, in: Capsule())
     }
 }
 
@@ -118,12 +103,12 @@ struct SleepChangeChip: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             Text("\(Fmt.number(abs(pct).rounded()))%")
         }
-        .font(.app(size: 12, weight: .medium, relativeTo: .caption))
-        .foregroundStyle(good ? Palette.ink : Palette.ink2)
+        .font(.app(.small, weight: .medium))
+        .foregroundStyle(good ? Palette.ink : Palette.muted)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(good ? Palette.chipGreen : Palette.chip, in: Capsule())
-        .overlay { if !good { Capsule().strokeBorder(Palette.border) } }
+        .background(good ? Palette.hover : Palette.hover, in: Capsule())
+        .overlay { if !good { Capsule().strokeBorder(Palette.line) } }
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(up ? "up" : "down") \(Fmt.number(abs(pct).rounded())) percent")
@@ -156,8 +141,8 @@ struct SleepHypnogram: View {
                 var grid = Path()
                 grid.move(to: CGPoint(x: left, y: CGFloat(i + 1) * rowH))
                 grid.addLine(to: CGPoint(x: size.width, y: CGFloat(i + 1) * rowH))
-                ctx.stroke(grid, with: .color(Palette.grid), lineWidth: 1)
-                ctx.draw(Text(r.label).font(.axis).foregroundStyle(Palette.ink3), at: CGPoint(x: 0, y: CGFloat(i) * rowH + rowH / 2), anchor: .leading)
+                ctx.stroke(grid, with: .color(Palette.line), lineWidth: 1)
+                ctx.draw(Text(r.label).font(.axis).foregroundStyle(Palette.muted), at: CGPoint(x: 0, y: CGFloat(i) * rowH + rowH / 2), anchor: .leading)
             }
             let pad = rowH * 0.18
             for (i, s) in segments.enumerated() {
@@ -170,7 +155,7 @@ struct SleepHypnogram: View {
                         var step = Path()
                         step.move(to: CGPoint(x: x0, y: CGFloat(min(prev, row)) * rowH + pad))
                         step.addLine(to: CGPoint(x: x0, y: CGFloat(max(prev, row) + 1) * rowH - pad))
-                        ctx.stroke(step, with: .color(Palette.axis), lineWidth: 1)
+                        ctx.stroke(step, with: .color(Palette.mark), lineWidth: 1)
                     }
                 }
                 let block = CGRect(x: x0, y: CGFloat(row) * rowH + pad, width: max(1.5, x(b) - x0), height: rowH - pad * 2)
@@ -179,7 +164,7 @@ struct SleepHypnogram: View {
             let every = size.width < 420 ? 3 : 2
             for tick in SleepClock.hourTicks(from: from, to: to, every: every, offsetIso: first.start,
                                              label: { SleepClock.at($0, segments: segments, fallback: first.start) }) {
-                ctx.draw(Text(tick.label).font(.axis).foregroundStyle(Palette.ink3), at: CGPoint(x: x(tick.at), y: size.height - 4), anchor: .bottom)
+                ctx.draw(Text(tick.label).font(.axis).foregroundStyle(Palette.muted), at: CGPoint(x: x(tick.at), y: size.height - 4), anchor: .bottom)
             }
         }
         .frame(height: height)
@@ -240,7 +225,7 @@ struct SleepNightBars: View {
                 Text(segments.last.map { SleepClock.wall($0.end) } ?? "")
             }
             .font(.axis)
-            .foregroundStyle(Palette.ink3)
+            .foregroundStyle(Palette.muted)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(segments.first.map { f in "Sleep depth through the night, \(SleepClock.wall(f.start)) to \(SleepClock.wall(segments.last?.end ?? f.end))" } ?? "")
@@ -267,7 +252,7 @@ struct SleepMiniBars: View {
                 let r = min(4, w / 2, h)
                 let bar = Path(roundedRect: CGRect(x: CGFloat(i) * slot + slot / 2 - w / 2, y: y, width: w, height: h),
                                cornerRadii: RectangleCornerRadii(topLeading: r, topTrailing: r))
-                ctx.fill(bar, with: .color(i == n - 1 ? Palette.barAccent : Palette.bar))
+                ctx.fill(bar, with: .color(i == n - 1 ? Palette.accent : Palette.accent))
             }
         }
         .frame(height: height)
@@ -328,7 +313,7 @@ struct SleepStageTimeline: View {
         VStack(alignment: .leading, spacing: 12) {
             GeometryReader { geo in
                 let w = geo.size.width
-                Capsule().fill(Palette.surface2).overlay(Capsule().strokeBorder(Palette.border))
+                Capsule().fill(Palette.hover).overlay(Capsule().strokeBorder(Palette.line))
                     .overlay(alignment: .leading) {
                         ZStack(alignment: .leading) {
                             if segments.isEmpty {
@@ -359,7 +344,7 @@ struct SleepStageTimeline: View {
                         if let at {
                             let x = pos(at) * w
                             Text(SleepClock.at(at, segments: segments, fallback: start) + (stageAt.map { " · \(SleepClock.label($0))" } ?? ""))
-                                .font(.app(size: 11, weight: .semibold, relativeTo: .caption2))
+                                .font(.app(.small, weight: .semibold))
                                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                                 .foregroundStyle(Palette.surface)
                                 .lineLimit(1)
@@ -377,7 +362,7 @@ struct SleepStageTimeline: View {
             .padding(.top, 26)
             GeometryReader { geo in
                 ForEach(shownTicks, id: \.at) { tick in
-                    Text(tick.label).font(.axis).foregroundStyle(Palette.ink3).fixedSize()
+                    Text(tick.label).font(.axis).foregroundStyle(Palette.muted).fixedSize()
                         .position(x: pos(tick.at) * geo.size.width, y: 7)
                 }
             }
@@ -420,10 +405,10 @@ struct SleepStageFigure: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 10, height: 10)
-                Text(label).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2)
+                Text(label).font(.app(.small)).foregroundStyle(Palette.muted)
             }
-            Text(Fmt.hoursMinutes(hours)).font(.app(size: 18, weight: .medium, relativeTo: .title3)).tracking(-0.18).foregroundStyle(Palette.ink)
-            Text("\(share)%").font(.app(size: 11, relativeTo: .caption2)).foregroundStyle(Palette.ink3)
+            Text(Fmt.hoursMinutes(hours)).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
+            Text("\(share)%").font(.app(.small)).foregroundStyle(Palette.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

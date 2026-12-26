@@ -18,7 +18,7 @@ struct AboutStep: View {
         let card = OnboardingFlow.preview(answers, hasPhoto: photo != nil, drawn: variant.drawn)
         VStack(alignment: .leading, spacing: 0) {
             Text(OnboardingWords.genderQuestion)
-                .font(.app(size: 14, relativeTo: .subheadline))
+                .font(.app(.text))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             WrapLayout(spacing: 10) {
@@ -29,14 +29,14 @@ struct AboutStep: View {
                 }
             }
             .padding(.top, 16)
-            WelcomeNote(OnboardingWords.genderNote).padding(.top, 14)
+            Text(OnboardingWords.genderNote).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
 
             VStack(alignment: .leading, spacing: 18) {
                 age
                 preview(card, variant: variant)
             }
             .padding(.top, 26)
-            WelcomeNote(OnboardingWords.ageNote).padding(.top, 14)
+            Text(OnboardingWords.ageNote).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
         }
         .padding(.top, 28)
         .onChange(of: model.focusAge, initial: true) { _, now in
@@ -48,33 +48,33 @@ struct AboutStep: View {
     }
 
     private var age: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
             Text(OnboardingWords.ageLabel)
-                .font(.app(size: 12, relativeTo: .footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .accessibilityHidden(true)
             HStack(spacing: 14) {
                 TextField(OnboardingWords.ageLabel, text: Binding(get: { model.answers.age }, set: { model.setAge($0) }), prompt: Text(""))
                     .keyboardType(.numberPad)
                     .autocorrectionDisabled()
                     .focused($ageFocused)
-                    .font(.app(size: 28, relativeTo: .title))
+                    .font(.app(.reading))
                     .foregroundStyle(Palette.ink)
                     .frame(minHeight: 62)
                     .padding(.horizontal, 16)
                     .frame(width: min(ageWidth, 170))
-                    .background((reduceTransparency ? Palette.surface : WelcomeLook.field.color).clipShape(shape))
-                    .overlay(shape.strokeBorder(model.ageError ? Palette.critical : WelcomeLook.fieldBorder.color))
+                    .background(Palette.surface, in: shape)
+                    .overlay(shape.strokeBorder(model.ageError ? Palette.error : Palette.mark))
                     .overlay {
-                        if ageFocused { RoundedRectangle(cornerRadius: Radius.field + 3, style: .continuous).strokeBorder(Palette.focus, lineWidth: 2).padding(-3) }
+                        if ageFocused { RoundedRectangle(cornerRadius: Radius.control + 3, style: .continuous).strokeBorder(Palette.accent, lineWidth: 2).padding(-3) }
                     }
                     .accessibilityValue(model.answers.age.isEmpty ? "" : "\(model.answers.age) years")
                     .accessibilityHint(model.ageError ? OnboardingWords.ageError : "Required")
                     .accessibilityIdentifier("age")
                 Text(OnboardingWords.ageUnit)
-                    .font(.app(size: 13, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink3)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize()
                     .accessibilityHidden(true)
             }
@@ -82,8 +82,8 @@ struct AboutStep: View {
             .duoFieldDone(ageFocused)
             if model.ageError {
                 Text(OnboardingWords.ageError)
-                    .font(.app(size: 12, relativeTo: .footnote))
-                    .foregroundStyle(Palette.critical)
+                    .font(.app(.small))
+                    .foregroundStyle(Palette.error)
                     .accessibilityIdentifier("ageError")
             }
         }
@@ -97,25 +97,25 @@ struct AboutStep: View {
         return layout {
             Group {
                 if answers.perspective == .stats {
-                    StatsArt(barWidth: 15, gap: 7, height: 72)
+                    Image(systemName: "list.bullet")
                 } else if answers.perspective == .portrait, let photo {
                     CutoutPreview(photo: photo)
                 } else {
-                    HumanArt(variant: variant).frame(height: 96)
+                    Image(systemName: "figure.stand")
                 }
             }
             .frame(width: 92, height: 96)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Eyebrow(card.eyebrow, size: 10)
+                    Text(card.eyebrow).font(.app(.small)).foregroundStyle(Palette.muted)
                     Text(card.title)
-                        .font(.app(size: 16, weight: .medium, relativeTo: .headline))
+                        .font(.app(.text, weight: .medium))
                         .foregroundStyle(Palette.ink)
                         .padding(.top, 10)
                     Text(card.text)
-                        .font(.app(size: 12, relativeTo: .footnote))
+                        .font(.app(.small))
                         .lineSpacing(2)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 }
@@ -130,8 +130,8 @@ struct AboutStep: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(minHeight: 136)
-        .background { GradientLayers(layers: WelcomeLook.peach).clipShape(shape) }
-        .overlay(shape.strokeBorder(Palette.cardEdge))
+        .background { shape.fill(Palette.hover) }
+        .overlay(shape.strokeBorder(Palette.line))
     }
 }
 
@@ -145,17 +145,17 @@ private struct GenderChip: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         Button(action: choose) {
             Text(title)
-                .font(.app(size: WelcomeLook.chipFont, relativeTo: .footnote))
+                .font(.app(.text))
                 .foregroundStyle(Palette.ink)
-                .padding(.horizontal, WelcomeLook.chipPadding)
+                .padding(.horizontal, 16)
                 // Only shows at the largest text sizes, where a chip's words wrap: they keep off its edges.
                 .padding(.vertical, 6)
-                .frame(minHeight: WelcomeLook.chipHeight)
-                .background(isOn ? WelcomeLook.chipOn.color : reduceTransparency ? Palette.surface : WelcomeLook.field.color, in: shape)
-                .overlay(shape.strokeBorder(isOn ? Palette.choiceBorder : WelcomeLook.fieldBorder.color))
+                .frame(minHeight: 44)
+                .background(isOn ? Palette.hover : Palette.surface, in: shape)
+                .overlay(shape.strokeBorder(isOn ? Palette.accent : Palette.mark))
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -171,12 +171,12 @@ private struct FigurePick: View {
 
     var body: some View {
         WrapLayout(spacing: 6) {
-            Text(OnboardingWords.showMeAs).foregroundStyle(Palette.ink3).accessibilityHidden(true)
+            Text(OnboardingWords.showMeAs).foregroundStyle(Palette.muted).accessibilityHidden(true)
             option(.woman, "Woman")
-            Text("·").foregroundStyle(Palette.ink3).accessibilityHidden(true)
+            Text("·").foregroundStyle(Palette.muted).accessibilityHidden(true)
             option(.man, "Man")
         }
-        .font(.app(size: 12, relativeTo: .footnote))
+        .font(.app(.small))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(OnboardingWords.showMeAs)
     }
@@ -186,8 +186,8 @@ private struct FigurePick: View {
         return Button { pick(figure) } label: {
             Text(label)
                 .fontWeight(on ? .medium : .regular)
-                .foregroundStyle(on ? Palette.ink : Palette.ink2)
-                .underline(on, color: Palette.choiceBorder)
+                .foregroundStyle(on ? Palette.ink : Palette.muted)
+                .underline(on, color: Palette.accent)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
                 .frame(minHeight: 32)

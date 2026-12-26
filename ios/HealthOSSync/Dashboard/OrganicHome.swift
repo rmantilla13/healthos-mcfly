@@ -266,8 +266,7 @@ struct PortraitFigure: View {
     }
 
     private func glow(width: CGFloat, height: CGFloat) -> some View {
-        // .figure-glow: radial-gradient(60% 45% at 50% 38%), from 4% above the photo.
-        EllipticalGradient(colors: [Palette.figureGlow, Palette.figureGlow.opacity(0)], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+        Color.clear
             .frame(width: width * 1.2, height: height * 1.04 * 0.9)
             .position(x: width / 2, y: -height * 0.04 + height * 1.04 * 0.38)
             .allowsHitTesting(false)
@@ -453,11 +452,11 @@ enum VitalLevel: Equatable {
 
     var color: Color {
         switch self {
-        case .normal: Palette.good
-        case .unusual: Palette.warning
-        case .off: Palette.critical
+        case .normal: Palette.accent
+        case .unusual: Palette.watch
+        case .off: Palette.error
         // A dot with no level yet: the figure's gold (styles.css --level-none: var(--callout-dot)).
-        case .neutral: Palette.calloutDot
+        case .neutral: Palette.muted
         }
     }
 }
@@ -624,14 +623,14 @@ struct TodayPath: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(Self.title(date: timeline.date, today: today))
-                        .font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                        .font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     // Back to the resting position; hidden while there.
                     Button { withAnimation(TimelineScrub.motion(.easeOut(duration: 0.25), reduceMotion: reduceMotion)) { scrub = nil } } label: {
                         Text(isToday ? "Now" : "End of day")
                     }
-                    .buttonStyle(.quietPill(size: .compact))
+                    .buttonStyle(.btn(small: true))
                     .opacity(live ? 0 : 1)
                     .disabled(live)
                     .accessibilityHidden(live)
@@ -683,7 +682,7 @@ struct TodayPath: View {
     @ViewBuilder
     private func list(_ events: [TimelineEvent], current: Set<String>, isToday: Bool, now: String) -> some View {
         if events.isEmpty {
-            Text("Nothing recorded for this day.").font(.app(.footnote)).foregroundStyle(Palette.ink3).padding(.top, 6)
+            Text("Nothing recorded for this day.").font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 6)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(events.suffix(4)) { e in
@@ -691,19 +690,19 @@ struct TodayPath: View {
                     HStack(spacing: 12) {
                         Circle().fill(HomeTimelineCard.color(e.kind)).frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(e.title).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink)
+                            Text(e.title).font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
                             Text("\(Fmt.clock(e.start)) – \(Fmt.clock(e.end))\(e.detail.map { " · \($0)" } ?? "")")
-                                .font(.app(.caption)).foregroundStyle(Palette.ink3)
+                                .font(.app(.small)).foregroundStyle(Palette.muted)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Text(state)
-                            .font(.app(.caption, weight: state == "In progress" ? .medium : .regular))
-                            .foregroundStyle(state == "In progress" ? Palette.series1 : Palette.ink3)
+                            .font(.app(.small, weight: state == "In progress" ? .medium : .regular))
+                            .foregroundStyle(state == "In progress" ? Palette.accent : Palette.muted)
                     }
                     .background {
                         if current.contains(e.id) {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.surfaceHover).padding(-6)
+                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.hover).padding(-6)
                         }
                     }
                     .animation(TimelineScrub.motion(.easeOut(duration: 0.15), reduceMotion: reduceMotion), value: current.contains(e.id))

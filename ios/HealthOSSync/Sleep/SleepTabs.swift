@@ -13,7 +13,7 @@ struct SleepChartCard<Chart: View>: View {
     let title: String
     let value: String
     let note: String
-    var legend: [(label: String, color: Color)] = []
+    var legend: [ChartLegend.Item] = []
     let columns: [String]
     let rows: [[String]]
     @ViewBuilder let chart: Chart
@@ -23,11 +23,11 @@ struct SleepChartCard<Chart: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink2)
+                    Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted)
                         .accessibilityAddTraits(.isHeader)
-                    Text(value).font(.app(size: 26, weight: .medium, relativeTo: .title)).tracking(-0.52).foregroundStyle(Palette.ink)
+                    Text(value).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                         .padding(.top, 2)
-                    Text(note).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 SleepChartTableSwitch(title: title, table: $table)
@@ -56,8 +56,8 @@ private struct SleepChartTableSwitch: View {
             option("tablecells", "Table", on: table) { table = true }
         }
         .padding(3)
-        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+        .background(Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title) view")
     }
@@ -66,7 +66,7 @@ private struct SleepChartTableSwitch: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 14, weight: .medium))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(on ? Palette.ink : Palette.ink2)
+                .foregroundStyle(on ? Palette.ink : Palette.muted)
                 .frame(width: 34, height: 30)
                 .background { if on { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.surface).shadow(color: .black.opacity(0.08), radius: 1, y: 1) } }
                 .frame(minWidth: 44, minHeight: 44)
@@ -91,19 +91,19 @@ struct SleepTable: View {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(Array(columns.enumerated()), id: \.offset) { _, c in
-                        Text(c).font(.app(size: 12, weight: .medium, relativeTo: .caption)).foregroundStyle(Palette.ink3).lineLimit(1).fixedSize()
+                        Text(c).font(.app(.small, weight: .medium)).foregroundStyle(Palette.muted).lineLimit(1).fixedSize()
                             .padding(.horizontal, 10).padding(.vertical, 8)
                     }
                 }
-                Divider().overlay(Palette.grid)
+                Divider().overlay(Palette.line)
                 ForEach(Array(rows.reversed().enumerated()), id: \.offset) { _, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            Text(cell).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
+                            Text(cell).font(.app(.small)).foregroundStyle(Palette.ink).lineLimit(1).fixedSize()
                                 .padding(.horizontal, 10).padding(.vertical, 8)
                         }
                     }
-                    Divider().overlay(Palette.grid)
+                    Divider().overlay(Palette.line)
                 }
             }
         }
@@ -133,7 +133,7 @@ struct SleepStagesChart: View {
         let unit: Calendar.Component = nights.weekly ? .weekOfYear : .day
         let chosen = picked.flatMap { p in nights.rows.min { abs(Fmt.chartDate($0.date).timeIntervalSince(p)) < abs(Fmt.chartDate($1.date).timeIntervalSince(p)) } }
         if bars.isEmpty {
-            Text("No data in this range").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+            Text("No data in this range").font(.app(.small)).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity, minHeight: 120)
         } else {
             Chart {
@@ -156,13 +156,13 @@ struct SleepStagesChart: View {
             .chartLegend(.hidden)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h") } }.font(.axis).foregroundStyle(Palette.ink3)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h") } }.font(.axis).foregroundStyle(Palette.muted)
                 }
             }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
                 }
             }
             .chartScrub($picked)
@@ -179,20 +179,20 @@ struct SleepTooltip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.app(size: 11, weight: .semibold, relativeTo: .caption2))
+            Text(title).font(.app(.small, weight: .semibold))
             ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                 HStack(spacing: 5) {
                     if let c = r.color { RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 8, height: 8) }
-                    Text(r.value).font(.app(size: 11, weight: .semibold, relativeTo: .caption2))
-                    Text(r.label).font(.app(size: 11, relativeTo: .caption2)).opacity(0.75)
+                    Text(r.value).font(.app(.small, weight: .semibold))
+                    Text(r.label).font(.app(.small)).opacity(0.75)
                 }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .foregroundStyle(Palette.tooltipInk)
+        .foregroundStyle(Palette.ink)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(Palette.tooltip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -204,7 +204,7 @@ struct SleepStagesChartCard: View {
     var body: some View {
         SleepChartCard(title: nights.weekly ? "Sleep stages, weekly average" : "Sleep stages",
                        value: nights.average.map(Fmt.hoursMinutes) ?? String.emptyValue, note: "average time asleep",
-                       legend: SleepStageNights.stages.map { ($0.label, $0.color) },
+                       legend: SleepStageNights.stages.map { .init(label: $0.label, color: $0.color) },
                        columns: ["Night"] + SleepStageNights.stages.map(\.label),
                        rows: nights.rows.map { r in [Fmt.day(r.date, "yMMMd")] + SleepStageNights.stages.map { Fmt.hoursMinutes(r.values[$0.key] ?? 0) } }) {
             SleepStagesChart(nights: nights, days: days)
@@ -235,12 +235,12 @@ struct SleepAverageNightCard: View {
     }
 
     private var heading: some View {
-        Text("An average night").font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+        Text("An average night").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
             .accessibilityAddTraits(.isHeader)
     }
 
     private var count: some View {
-        Text("\(nights.nights.count) nights with stages").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+        Text("\(nights.nights.count) nights with stages").font(.app(.small)).foregroundStyle(Palette.muted)
     }
 }
 
@@ -254,7 +254,7 @@ struct SleepTrendCard: View {
     let format: (Double) -> String
     var tick: ((Double) -> String)?
     var unitNote: String?
-    var color: Color = Palette.series1
+    var color: Color = Palette.accent
 
     var body: some View {
         let last = points.last
@@ -300,7 +300,7 @@ private struct SleepTrendChart: View {
 
     var body: some View {
         if points.isEmpty {
-            Text("No data in this range").font(.app(.footnote)).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity, minHeight: 120)
+            Text("No data in this range").font(.app(.small)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, minHeight: 120)
         } else {
             let values = points.map(\.value)
             let lo = values.min() ?? 0, hi = values.max() ?? 1
@@ -324,10 +324,10 @@ private struct SleepTrendChart: View {
                 }
                 if let median {
                     RuleMark(y: .value("Median", median))
-                        .foregroundStyle(Palette.ink2.opacity(0.75))
+                        .foregroundStyle(Palette.muted.opacity(0.75))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .annotation(position: .top, alignment: .leading) {
-                            Text("Median \(format(median))").font(.axis).foregroundStyle(Palette.ink2)
+                            Text("Median \(format(median))").font(.axis).foregroundStyle(Palette.muted)
                         }
                 }
                 if let last = points.last {
@@ -335,7 +335,7 @@ private struct SleepTrendChart: View {
                 }
                 if let chosen {
                     RuleMark(x: .value("Day", Fmt.chartDate(chosen.date)))
-                        .foregroundStyle(Palette.ink3.opacity(0.5))
+                        .foregroundStyle(Palette.muted.opacity(0.5))
                         .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             SleepTooltip(title: Fmt.day(chosen.date, "EEEMMMd"), rows: [(color, title, format(chosen.value))])
                         }
@@ -345,13 +345,13 @@ private struct SleepTrendChart: View {
             .chartYScale(domain: domain)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let d = v.as(Double.self) { Text(tick(d)) } }.font(.axis).foregroundStyle(Palette.ink3)
+                    AxisGridLine().foregroundStyle(Palette.line)
+                    AxisValueLabel { if let d = v.as(Double.self) { Text(tick(d)) } }.font(.axis).foregroundStyle(Palette.muted)
                 }
             }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.muted)
                 }
             }
             .chartScrub($picked)
@@ -370,7 +370,7 @@ enum SleepTrendCards {
         let format: (Double) -> String
         var tick: ((Double) -> String)?
         var note: String?
-        var color: Color = Palette.series1
+        var color: Color = Palette.accent
     }
 
     static func specs(_ t: Trends) -> [Spec] {
@@ -379,15 +379,15 @@ enum SleepTrendCards {
         let has = { (m: String) in !(t[m] ?? []).isEmpty }
         var out = [Spec(id: "sleep_hours", title: "Time asleep", points: t["sleep_hours"] ?? [], format: Fmt.hoursMinutes, tick: h)]
         if has("sleep_performance") {
-            out.append(Spec(id: "sleep_performance", title: "Sleep performance", points: t["sleep_performance"]!, format: pct, note: "WHOOP: sleep vs sleep needed", color: Palette.series3))
+            out.append(Spec(id: "sleep_performance", title: "Sleep performance", points: t["sleep_performance"]!, format: pct, note: "WHOOP: sleep vs sleep needed", color: Palette.data3))
         }
         // WHOOP's and a Fitbit export's own figures; an Apple Watch night's is worked out on the Overview only.
         if has("sleep_efficiency") {
-            out.append(Spec(id: "sleep_efficiency", title: "Sleep efficiency", points: t["sleep_efficiency"]!, format: pct, note: "Time asleep ÷ time in bed", color: Palette.series3))
+            out.append(Spec(id: "sleep_efficiency", title: "Sleep efficiency", points: t["sleep_efficiency"]!, format: pct, note: "Time asleep ÷ time in bed", color: Palette.data3))
         }
         if has("sleep_in_bed") { out.append(Spec(id: "sleep_in_bed", title: "Time in bed", points: t["sleep_in_bed"]!, format: Fmt.hoursMinutes, tick: h)) }
         if has("sleep_consistency") {
-            out.append(Spec(id: "sleep_consistency", title: "Sleep consistency", points: t["sleep_consistency"]!, format: pct, note: "WHOOP", color: Palette.series3))
+            out.append(Spec(id: "sleep_consistency", title: "Sleep consistency", points: t["sleep_consistency"]!, format: pct, note: "WHOOP", color: Palette.data3))
         }
         if has("sleep_deep") { out.append(Spec(id: "sleep_deep", title: "Deep sleep", points: t["sleep_deep"]!, format: Fmt.hoursMinutes, tick: h, color: Palette.stageDeep)) }
         if has("sleep_rem") { out.append(Spec(id: "sleep_rem", title: "REM sleep", points: t["sleep_rem"]!, format: Fmt.hoursMinutes, tick: h, color: Palette.stageRem)) }
@@ -406,13 +406,13 @@ struct SleepCoachCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-            Text(value).font(.app(size: 40, weight: .medium, relativeTo: .largeTitle)).tracking(-1.2).foregroundStyle(Palette.ink)
+            Text(title).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text(value).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.top, 6)
-            Text(unit).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink2).padding(.top, 6)
+            Text(unit).font(.app(.small)).foregroundStyle(Palette.muted).padding(.top, 6)
             Spacer(minLength: 24)
-            Text(foot).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(foot).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .frame(minHeight: 176 - 38, alignment: .topLeading)
@@ -428,7 +428,7 @@ struct SleepUsualTimesCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Usual times").font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text("Usual times").font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             layout {
                 time("Bedtime", stats.avgBedMin.map(SleepWords.fromSix), stats.bedSd)
@@ -436,7 +436,7 @@ struct SleepUsualTimesCard: View {
             }
             .padding(.top, 10)
             Spacer(minLength: 24)
-            Text(SleepWords.usualTimesFoot(stats)).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink2)
+            Text(SleepWords.usualTimesFoot(stats)).font(.app(.small)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -447,10 +447,10 @@ struct SleepUsualTimesCard: View {
 
     private func time(_ label: String, _ value: String?, _ sd: Double?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
-            Text(value ?? String.emptyValue).font(.app(size: 30, weight: .medium, relativeTo: .title)).tracking(-0.6).foregroundStyle(Palette.ink)
+            Text(label).font(.app(.small)).foregroundStyle(Palette.muted)
+            Text(value ?? String.emptyValue).font(.app(.reading, weight: .medium)).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            if let sd { Text("± \(Int(sd.rounded())) min").font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3) }
+            if let sd { Text("± \(Int(sd.rounded())) min").font(.app(.small)).foregroundStyle(Palette.muted) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -472,27 +472,27 @@ struct SleepPatternsCard: View {
             }
             .padding(.bottom, 14)
             if rows.isEmpty {
-                Text(SleepWords.patternsEmpty).font(.app(size: 13, relativeTo: .footnote)).foregroundStyle(Palette.ink3)
+                Text(SleepWords.patternsEmpty).font(.app(.small)).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(rows) { p in
-                let (symbol, tone) = SleepInsightRow.style(p.icon ?? "spark")
+                let symbol = SleepInsightRow.symbol(p.icon ?? "spark")
                 HStack(spacing: 12) {
                     Image(systemName: symbol)
                         .font(.system(size: 15, weight: .semibold))
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                        .foregroundStyle(tone.ink)
+                        .foregroundStyle(Palette.muted)
                         .frame(width: 36, height: 36)
-                        .background(tone.background, in: Circle())
+                        .background(Palette.hover, in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.text).font(.app(size: 13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-                        if let d = p.detail { Text(d).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true) }
+                        Text(p.text).font(.app(.small, weight: .medium)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        if let d = p.detail { Text(d).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true) }
                     }
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
             }
-            Text(SleepWords.patternsNote).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.ink3)
+            Text(SleepWords.patternsNote).font(.app(.small)).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
@@ -503,14 +503,14 @@ struct SleepPatternsCard: View {
     }
 
     private var heading: some View {
-        Text("What goes with your better nights").font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+        Text("What goes with your better nights").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var range: some View {
         if let patterns {
-            Text("\(Fmt.day(patterns.start)) – \(Fmt.day(patterns.end))").font(.app(.footnote)).foregroundStyle(Palette.ink3)
+            Text("\(Fmt.day(patterns.start)) – \(Fmt.day(patterns.end))").font(.app(.small)).foregroundStyle(Palette.muted)
         }
     }
 }
@@ -521,8 +521,8 @@ struct SleepCoachingWaits: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Coaching").font(.app(size: 15, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-            Text(SleepWords.needsAWeek(nights)).font(.app(.footnote)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text("Coaching").font(.app(.text, weight: .medium)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text(SleepWords.needsAWeek(nights)).font(.app(.small)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()

@@ -23,7 +23,7 @@ enum HomeCards {
     ]
 
     /// The signal cards, the first row (Home.tsx `home-signals`).
-    static let signals = Signal.ids
+    static let signals = HomeSignal.ids
     /// Today's nutrition and Your health journal, the pair under them (`home-lower`).
     static let lower = ["home.nutrition", "home.journal"]
     /// The optional row: strain or active energy, activity, and food totals with Nutrition on.

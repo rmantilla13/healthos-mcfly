@@ -296,7 +296,7 @@ struct LabRangeBar: View {
                 let out = result.status == .below || result.status == .above
                 let mark = (out ? LabColors.out : LabColors.dot).color
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.axis).frame(height: 2)
+                    Capsule().fill(Palette.mark).frame(height: 2)
                     Capsule().fill(LabColors.band.color).frame(width: max(0, (at.bandTo - at.bandFrom) * w), height: 6)
                         .offset(x: at.bandFrom * w)
                     if let dot = at.dot {
