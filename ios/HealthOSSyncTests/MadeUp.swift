@@ -138,7 +138,8 @@ class MadeUpCase: XCTestCase {
             let host = try await host(try view(), as: state, dark: dark, typeSize: size)
             DuoSnapshot.write(host.image(), name: name, state: state, dark: dark, typeSize: size)
             if still, !size.isAccessibilitySize, case .innerLandscape = state {
-                XCTAssertEqual(DuoScrollTests.verticalScrollViews(in: host.window).count, 1, "\(name) \(state): the leading side fits, still")
+                let leading = DuoScrollTests.verticalScrollViews(in: host.window).filter { $0.convert($0.bounds, to: nil).midX < host.window.bounds.midX }
+                XCTAssertEqual(leading.count, 0, "\(name) \(state): the leading side fits, still")
             }
             host.close()
         } } }
