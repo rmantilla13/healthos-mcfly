@@ -6,7 +6,7 @@ import Foundation
 
 /// Where on the body a reading is taken: the names public/body's anchors have.
 enum Spot: String, CaseIterable {
-    case head, heart, wrist, otherWrist, lungLeft, lungRight, shoulder, upperArm, thigh, foot, otherFoot
+    case head, heart, lungLeft, lungRight, shoulder, upperArm, elbow, wrist, otherWrist, thigh, foot, otherFoot
 }
 
 struct Signal: Identifiable {

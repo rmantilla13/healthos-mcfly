@@ -85,7 +85,7 @@ final class PortraitsDuoTests: XCTestCase {
                 Text("Your portrait").font(.app(.title)).foregroundStyle(Palette.ink)
                 if let id = studio.chosen, let image = studio.thumbs[id] {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 260)
-                        .background(GradientFill(.gradCream))
+                        .background(Palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .accessibilityLabel("The portrait in use")
                 }

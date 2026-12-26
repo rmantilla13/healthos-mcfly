@@ -251,7 +251,12 @@ struct Problem: View {
     init(_ text: String?) { self.text = text }
 
     var body: some View {
-        if let text { Text(text).font(.app(.small)).foregroundStyle(Palette.error).fixedSize(horizontal: false, vertical: true) }
+        if let text {
+            Text(text).font(.app(.small)).foregroundStyle(Palette.error).fixedSize(horizontal: false, vertical: true)
+                // VoiceOver says it when it appears, as the web's role="alert".
+                .onAppear { AccessibilityNotification.Announcement(text).post() }
+                .onChange(of: text) { _, new in AccessibilityNotification.Announcement(new).post() }
+        }
     }
 }
 

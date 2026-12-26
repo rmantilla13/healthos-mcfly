@@ -33,8 +33,8 @@ final class MetricSheetSnapshotTests: XCTestCase {
                       note: String? = nil, loading: Bool = false, error: String? = nil, openPage: String? = "Vitals") -> Shot {
         let content = MetricSheetContent(key: key, range: range ?? sheet?.range ?? key.info.initial, sheet: sheet, picked: picked, note: note,
                                          loading: loading, error: error, openPage: openPage)
-        let page = SheetScaffold(eyebrow: section, title: key.info.label, onClose: {}) { content }
-            .background(GradientFill(.gradSheet).ignoresSafeArea())
+        let page = SheetScaffold(title: key.info.label, onClose: {}) { content }
+            .background(Palette.surface.ignoresSafeArea())
         return Shot(page: AnyView(page), content: AnyView(content.padding(.horizontal, 18)))
     }
 

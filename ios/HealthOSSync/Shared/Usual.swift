@@ -32,6 +32,7 @@ enum Against: String, CaseIterable {
     }
 
     var isAbove: Bool { self == .above || self == .wellAbove }
+    var isBelow: Bool { self == .below || self == .wellBelow }
     /// Colour means outside the usual, and nothing else.
     var tone: Tone? { self == .within ? nil : .watch }
 }

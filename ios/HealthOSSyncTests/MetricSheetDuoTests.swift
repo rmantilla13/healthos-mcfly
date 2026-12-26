@@ -32,7 +32,7 @@ final class MetricSheetDuoTests: XCTestCase {
     /// The sheet as the shell shows it, its scaffold around one state of its content, where the system presents it.
     private func sheet(_ key: MetricKey, section: String = "Your signals", data: MetricSheetData?, openPage: String? = "Vitals",
                        loading: Bool = false, error: String? = nil, table: Bool = false) -> some View {
-        Presented(sheet: SheetScaffold(eyebrow: section, title: key.info.label, onClose: {}) {
+        Presented(sheet: SheetScaffold(title: key.info.label, onClose: {}) {
             MetricSheetContent(key: key, range: data?.range ?? key.info.initial, sheet: data, picked: false, note: nil, loading: loading,
                                error: error, openPage: openPage)
         }
@@ -374,9 +374,9 @@ private struct Presented<Sheet: View>: View {
                 .clipShape(SheetOutline(centred: centred))
                 .background {
                     if centred {
-                        GradientFill(.gradSheet).clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+                        Palette.surface.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
                     } else {
-                        GradientFill(.gradSheet).ignoresSafeArea()
+                        Palette.surface.ignoresSafeArea()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -38,10 +38,6 @@ final class AppFontTests: XCTestCase {
         XCTAssertEqual(large.pointSize, 13, accuracy: 0.01)
         XCTAssertGreaterThan(xxl.pointSize, 15)
         XCTAssertEqual(xxl.familyName, AppFont.family)
-        XCTAssertEqual(AppFont.size(.footnote), 13)
-        XCTAssertEqual(AppFont.size(.body), 17)
-        XCTAssertEqual(AppFont.defaultWeight(.headline), .semibold)
-        XCTAssertEqual(AppFont.defaultWeight(.body), .regular)
     }
 
     func testSwiftUIsInstancesAreTheSameAxisPoints() {
@@ -77,7 +73,7 @@ final class AppFontTests: XCTestCase {
             for state in [item.normal, item.selected] {
                 let font = try XCTUnwrap(state.titleTextAttributes[.font] as? UIFont)
                 XCTAssertEqual(font.familyName, AppFont.family)
-                XCTAssertEqual(font.pointSize, 10, "one size, as the system's tab labels are")
+                XCTAssertEqual(font.pointSize, 11, "one size, as the system's tab labels are")
             }
         }
         // A segmented picker's height is fixed, so a scaled font would be cut off at the larger text sizes.

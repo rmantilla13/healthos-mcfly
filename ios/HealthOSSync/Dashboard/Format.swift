@@ -23,6 +23,15 @@ enum Fmt {
         abs(value) >= 1000 ? number(value / 1000, value.truncatingRemainder(dividingBy: 1000) == 0 ? 0 : 1) + "K" : number(value)
     }
 
+    /// An amount as typed: "1.5", "1,5", or "1,200" with a comma at its thousands (typedNumber). 0 for nothing, nil when
+    /// it isn't one.
+    static func typed(_ text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return 0 }
+        guard t.allSatisfy({ $0.isASCII && ($0.isNumber || ".,-+".contains($0)) }) else { return nil }
+        return t.wholeMatch(of: /[1-9]\d{0,2}(,\d{3})+(\.\d+)?/) != nil ? Double(t.replacingOccurrences(of: ",", with: "")) : Double(t.replacingOccurrences(of: ",", with: "."))
+    }
+
     /// 445 minutes -> "7h 25m"; 45 -> "45m".
     static func duration(minutes: Double) -> String {
         let h = Int(minutes / 60)

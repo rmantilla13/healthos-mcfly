@@ -19,6 +19,9 @@ targets:
         excludes:
           - Info.plist
           - HealthOSSync.entitlements
+      # The 3D body's meshes, the web's own files.
+      - path: ../public/body
+        buildPhase: resources
     info:
       path: HealthOSSync/Info.plist
       properties:
