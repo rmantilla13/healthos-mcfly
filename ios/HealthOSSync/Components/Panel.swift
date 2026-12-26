@@ -286,6 +286,10 @@ struct Stats: View {
         var note: String?
         /// Where it sits against the usual, said when that's outside it.
         var at: Against?
+        /// Its colour in the chart beside it.
+        var color: Color?
+        /// It opens more about it: its name ends in a chevron.
+        var open: (() -> Void)?
         var id: String { name }
     }
 
@@ -296,15 +300,29 @@ struct Stats: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum * scale), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 16) {
             ForEach(items) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(.app(.small)).foregroundStyle(Palette.muted)
-                    BigValue(value: item.value, unit: item.unit)
-                    if let note = item.note { Text(note).font(.app(.small)).foregroundStyle(Palette.muted) }
-                    UsualChip(at: item.at)
+                if let open = item.open {
+                    Button(action: open) { figure(item) }.buttonStyle(RowPress())
+                } else {
+                    figure(item)
                 }
-                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func figure(_ item: Item) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                if let color = item.color { RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10) }
+                Text(item.name).font(.app(.small)).foregroundStyle(Palette.muted)
+                if item.open != nil { Chevron() }
+            }
+            BigValue(value: item.value, unit: item.unit)
+            if let note = item.note { Text(note).font(.app(.small)).foregroundStyle(Palette.muted) }
+            UsualChip(at: item.at)
+        }
+        .multilineTextAlignment(.leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

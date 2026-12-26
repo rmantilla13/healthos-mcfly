@@ -9,7 +9,7 @@ import SwiftUI
 typealias TickFormat = (Double, Double) -> String
 
 /// The axes as plain values with a builder: AxisContent itself can't be conformed to.
-@MainActor private struct DayAxis {
+@MainActor struct DayAxis {
     let from: String
     let span: Int
     let width: CGFloat
@@ -507,6 +507,7 @@ struct TrendPanel: View {
     var dots = false
     var from: String?
     var to: String?
+    var cursor: Binding<String?>?
     var onOpen: (() -> Void)?
 
     var body: some View {
@@ -516,7 +517,7 @@ struct TrendPanel: View {
                    table: ChartTable(columns: ["Day", title] + (usual ? ["Your usual"] : []),
                                      rows: points.map { [Fmt.tableDate($0.date, long: long), format($0.value)] + (usual ? [Usual.text($0, format: format)] : []) }),
                    onOpen: onOpen) {
-            TrendChart(points: points, format: format, tick: tick, label: "\(title) over time", from: from, to: to, dots: dots)
+            TrendChart(points: points, format: format, tick: tick, label: "\(title) over time", from: from, to: to, cursor: cursor, dots: dots)
         }
     }
 
