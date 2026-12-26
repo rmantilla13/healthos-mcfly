@@ -135,12 +135,14 @@ struct PageTabs: View {
     @Binding var selection: String
     /// What the tabs are, for VoiceOver ("Sleep sections").
     let label: String
+    /// More rows instead of scrolling sideways, for tabs of any number (Family's people).
+    var wraps = false
 
     @Environment(\.duoFold) private var fold
 
     var body: some View {
         Group {
-            if fold.splits {
+            if fold.splits || wraps {
                 // On a page split on the fold, the tabs keep to the leading side (`duoOneSide`): one row where they
                 // fit, and at the largest text sizes more rows there, so no tab is hidden past the fold or cut off at it.
                 ViewThatFits(in: .horizontal) {

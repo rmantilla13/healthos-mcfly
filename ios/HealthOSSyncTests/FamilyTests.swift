@@ -576,3 +576,46 @@ final class FamilyLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(longHeight, shortHeight + line - 1)
     }
 }
+
+/// The board and a person's page against the made-up server, in every Duo state, read by someone who tracks their own
+/// cycle and food.
+@MainActor
+final class FamilyDuoTests: MadeUpCase {
+    private var reader: Dashboard!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        MadeUp.answers["/api/family"] = try MadeUp.fixture("family")
+        reader = try dashboard(["familySharing": true, "cycleTracking": true, "nutrition": true, "nutritionNumbers": "all"])
+        // The page itself reads only while the app is in front, which a test's window isn't.
+        await reader.loadFamily()
+        XCTAssertEqual(reader.familyBoard?.members.count, 4)
+    }
+
+    private func page(_ view: some View) -> some View { onPage(view, reader) }
+
+    func testDraws() async throws {
+        try await draw("family", still: false) { page(FamilyScreen()) }
+        try await draw("family-person", still: false) { page(FamilyPersonScreen(id: "u2")) }
+    }
+
+    func testNothingTappableOnTheFold() async throws {
+        try await keepsOffTheFold { page(FamilyScreen()) }
+        try await keepsOffTheFold { page(FamilyPersonScreen(id: "u2")) }
+    }
+
+    /// Food and the journal are on nobody's row or page; a cycle phase only on the one who shares hers.
+    func testShowsNothingPrivate() async throws {
+        let people = try JSONDecoder().decode(FamilyBoard.self, from: MadeUp.fixture("family")).members
+        for id in [nil] + people.map({ Optional($0.id) }) {
+            let host = try await host(page(Group { if let id { FamilyPersonScreen(id: id) } else { FamilyScreen() } }), as: .outer)
+            defer { host.close() }
+            let said = try await host.elements().flatMap { [$0.accessibilityLabel, $0.accessibilityValue] }.compactMap { $0 }.joined(separator: "\n").lowercased()
+            XCTAssertTrue(said.contains(id == nil ? "resting heart rate" : id == "u3" ? "time in bed" : "sleep"), "\(id ?? "board"): \(said)")
+            for word in ["food", "calorie", "protein", "nutrition", "journal", "mood", "period", "ovulat", "fertile", "cycle"] {
+                XCTAssertFalse(said.contains(word), "\(id ?? "board") says \(word)")
+            }
+            XCTAssertEqual(said.contains("luteal phase"), id == nil || id == "u2", id ?? "board")
+        }
+    }
+}

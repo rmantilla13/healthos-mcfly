@@ -129,33 +129,43 @@ struct FamilyRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let known = FamilyReading.of(member).prefix(4).filter(\.known)
-        let column = GridItem(.flexible(), spacing: 16, alignment: .topLeading)
+        let known = Array(FamilyReading.of(member).prefix(4).filter(\.known))
+        let columns = typeSize.isAccessibilitySize ? 1 : 2
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 FamilyWho(member: member, today: today)
                 Chevron()
             }
+            // Not a lazy grid: VoiceOver reads the row as one link, and leaves a lazy grid's numbers out.
             if !known.isEmpty {
-                LazyVGrid(columns: typeSize.isAccessibilitySize ? [column] : [column, column], alignment: .leading, spacing: 12) {
-                    ForEach(known) { r in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(r.name).font(.app(.small)).foregroundStyle(Palette.muted)
-                            Text(r.said(r.value))
-                                .font(.app(.text, weight: .semibold))
-                                .foregroundStyle(r.outside ? Palette.watch : Palette.ink)
-                                .monospacedDigit()
-                                .accessibilityLabel(r.spoken(r.value))
-                            if !r.note.isEmpty { Text(r.note).font(.app(.small)).foregroundStyle(Palette.muted) }
+                Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 12) {
+                    ForEach(Array(stride(from: 0, to: known.count, by: columns)), id: \.self) { first in
+                        GridRow {
+                            ForEach(known[first..<min(first + columns, known.count)]) { number($0) }
+                            // The last of an odd number keeps to its own column.
+                            if first > 0, first + 1 == known.count, columns == 2 { Color.clear.frame(height: 0) }
                         }
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         }
         .padding(.vertical, 12)
         .contentShape(Rectangle())
+    }
+
+    private func number(_ r: FamilyReading) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(r.name).font(.app(.small)).foregroundStyle(Palette.muted)
+            Text(r.said(r.value))
+                .font(.app(.text, weight: .semibold))
+                .foregroundStyle(r.outside ? Palette.watch : Palette.ink)
+                .monospacedDigit()
+                .accessibilityLabel(r.spoken(r.value))
+            if !r.note.isEmpty { Text(r.note).font(.app(.small)).foregroundStyle(Palette.muted) }
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -184,7 +194,6 @@ struct FamilyWho: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -252,7 +261,9 @@ struct FamilyPersonScreen: View {
     @ViewBuilder private var tabs: some View {
         if case .board(let board) = dashboard.familyDisplay {
             PageTabs(tabs: [PageTab(id: "", label: "Everyone")] + board.members.map { PageTab(id: $0.id, label: $0.isYou ? "You" : FamilyText.name($0)) },
-                     selection: Binding { id } set: { if $0.isEmpty { dashboard.open(.family) } else { id = $0 } }, label: "People")
+                     selection: Binding { id } set: { if $0.isEmpty { dashboard.open(.family) } else { id = $0 } }, label: "People", wraps: true)
+                // A tab's touch area reaches 8 past its word: not onto the open Duo's fold.
+                .padding(.trailing, 8)
         }
     }
 }
@@ -288,7 +299,7 @@ struct FamilyPersonPage: View {
         let m = member
         let lanes = FamilyReading.of(m).filter { !$0.points.isEmpty }
         let lastLine = lanes.last { !$0.total }?.id
-        FamilyWho(member: m, today: today).padding(.vertical, 10)
+        FamilyWho(member: m, today: today).padding(.vertical, 10).accessibilityElement(children: .combine)
         if lanes.isEmpty {
             Panel("Nothing recorded in the last 30 days") {}
         } else {
