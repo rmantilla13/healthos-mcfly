@@ -40,10 +40,3 @@ private extension DuoPriority {
         }
     }
 }
-
-extension ToolbarItemPlacement {
-    /// A page's prominent action: .topBarPinnedTrailing on iOS 27.0+, .topBarTrailing before.
-    static var duoProminent: ToolbarItemPlacement {
-        if #available(iOS 27.0, *) { .topBarPinnedTrailing } else { .topBarTrailing }
-    }
-}

@@ -3,13 +3,6 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// The charts of the pages not built in the app yet (TrendsPage, src/pages/Detail.tsx): Vitals, Sleep and Cycle show
-/// one each, Body shows Body and Activity.
-enum TrendsSection: String, CaseIterable, Identifiable {
-    case vitals = "Vitals", sleep = "Sleep", activity = "Activity", body = "Body", cycle = "Cycle"
-    var id: String { rawValue }
-}
-
 extension Notification.Name {
     /// Posted when a HealthKit sync sent new data, so the dashboard can reload.
     static let healthOSSynced = Notification.Name("healthOSSynced")
@@ -109,7 +102,7 @@ final class Dashboard {
     /// The chart pages' range in days (RangeFilters), shared by Vitals, Body and Sleep as the web shares it in a
     /// session (useRange): 30 to start with; 1 is Day. Memory only.
     var rangeDays = 30
-    /// The welcome flow asked for again (#/welcome: Profile's Edit preferences), until it's closed (Shell/Welcome.swift).
+    /// The welcome flow asked for again (#/welcome), until it's closed (Shell/Welcome.swift).
     var welcomeEditing = false
     /// Ask McFly's conversation, for the Home pill's sheet and the page under More alike. In memory only, and gone with
     /// a sign-out, another person's sign-in or another server.
@@ -832,7 +825,7 @@ final class Dashboard {
     /// summary for the next launch. Throws the server's refusal ("Choose what to show before turning nutrition on."),
     /// with nothing saved. An older server ignores keys it doesn't know and still answers with its status, so check the
     /// answer, never that the save went through: a feature shows only where the status names its setting (onboarding
-    /// and "Edit preferences" only where settings.perspective is present).
+    /// only where settings.perspective is present).
     ///
     /// `reload`: the change moves what the data shows (units, name, step goal, demo data), so the summary is read again.
     /// Card changes go through `changeCards`, which keeps them in order. `send` is the request; tests pass their own.

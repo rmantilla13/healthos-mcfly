@@ -30,30 +30,6 @@ enum CardPage: String, CaseIterable, Identifiable {
     }
 }
 
-/// Where this app shows a card: a page, and the tab of it the card is on (the web's ?tab=), as AppRoute names them.
-/// Each page says which of its cards it shows, in its own table (`Cards.place(of:)`).
-struct CardPlace: Hashable {
-    let page: AppPage
-    /// The page's tab ("overview", "activity"); nil for a page without tabs, or its only view.
-    var tab: String?
-
-    init(_ page: AppPage, tab: String? = nil) {
-        self.page = page
-        self.tab = tab
-    }
-
-    static let home = CardPlace(.home)
-    static let sleep = CardPlace(.sleep)
-    static let bodyActivity = CardPlace(.body, tab: "activity")
-    static let nutritionOverview = CardPlace(.nutrition, tab: "overview")
-
-    /// Where Profile → Cards says it shows: "Home", "Sleep", "Body · Activity", "Nutrition".
-    var label: String { tab.map { "\(page.title) · \($0.prefix(1).uppercased())\($0.dropFirst())" } ?? page.title }
-
-    /// The link to it.
-    var route: AppRoute { AppRoute(page, query: tab.map { ["tab": $0] } ?? [:]) }
-}
-
 /// One card from the registry.
 struct DashboardCard: Identifiable, Equatable {
     let id: String
@@ -65,7 +41,7 @@ struct DashboardCard: Identifiable, Equatable {
     var optional = false
 
     /// Where this app shows it, and hides it, from its page's table; nil when only the web dashboard shows it.
-    var place: CardPlace? { Cards.place(of: id) }
+    var place: AppPage? { Cards.place(of: id) }
 }
 
 /// One page's cards in Profile.
@@ -170,9 +146,9 @@ enum Cards {
     /// Where this app shows a card, from the table of the page it's on (shared/cards.ts `page`), each in that page's
     /// own folder, so a page's cards change only there: Home/HomeCards.swift, Sleep/SleepCards.swift,
     /// Body/BodyCards.swift and Nutrition/NutritionCards.swift. nil for a card in none, or one this app doesn't know.
-    static func place(of id: String) -> CardPlace? {
+    static func place(of id: String) -> AppPage? {
         guard let card = card(id) else { return nil }
-        let table: [String: CardPlace] = switch card.page {
+        let table: [String: AppPage] = switch card.page {
         case .home: HomeCards.places
         case .sleep: SleepCards.places
         case .body: BodyCards.places
@@ -181,17 +157,9 @@ enum Cards {
         return table[id]
     }
 
-    /// The cards this app shows in one place, in the registry's order.
-    static func ids(in place: CardPlace) -> [String] { all.filter { $0.place == place }.map(\.id) }
 
-    /// The ids that show, in the order given: every one does except those off (`off(hidden:shown:)`).
-    static func visible(_ ids: [String], hidden: Set<String>) -> [String] { ids.filter { !hidden.contains($0) } }
 
-    /// Every card this app shows in `place` is off, so the screen says where to bring them back.
-    static func allHidden(in place: CardPlace, hidden: Set<String>) -> Bool { allHidden(ids(in: place), hidden: hidden) }
 
-    /// Every one of these cards is off (and there is one).
-    static func allHidden(_ ids: [String], hidden: Set<String>) -> Bool { !ids.isEmpty && visible(ids, hidden: hidden).isEmpty }
 
     /// The cards Profile offers, by page: only those a page here still shows (CardChoices.tsx leaves the same ones out),
     /// and Nutrition's only to someone with it on. Without `optionalCards` (a server older than them) only the cards that
@@ -218,48 +186,12 @@ enum Cards {
             .filter { hidden.contains($0) && !(optionalCards && optional.contains($0)) }
     }
 
-    /// The Nutrition overview's cards one setting shows (src/pages/Nutrition.tsx Overview), hidden ones left out.
-    struct NutritionCardLayout: Equatable {
-        /// The fill row: Energy (only while calories show), protein, water and days logged.
-        var row: [String]
-        /// Macro balance and food insights side by side.
-        var pair: [String]
-        /// Every card this setting would show is hidden. Energy doesn't count while calories are hidden (it never
-        /// appears then), and with no amounts the page keeps its note, so it's never all hidden.
-        var allHidden: Bool
-    }
-
-    static func nutritionOverview(mode: NutritionMode, hidden: Set<String>) -> NutritionCardLayout {
-        guard mode != .none else {
-            return NutritionCardLayout(row: visible(["nutrition.logged"], hidden: hidden), pair: [], allHidden: false)
-        }
-        let row = (mode == .all ? ["nutrition.energy"] : []) + ["nutrition.protein", "nutrition.water", "nutrition.logged"]
-        let pair = ["nutrition.macros", "nutrition.insights"]
-        return NutritionCardLayout(row: visible(row, hidden: hidden), pair: visible(pair, hidden: hidden),
-                                 allHidden: visible(row + pair, hidden: hidden).isEmpty)
-    }
-
     /// One card shown or hidden, applied to a hidden list. Order and ids this app doesn't know are kept.
     static func toggled(_ hidden: [String], id: String, shown: Bool) -> [String] {
         if shown { return hidden.filter { $0 != id } }
         return hidden.contains(id) ? hidden : hidden + [id]
     }
 
-    /// How many columns `n` cards take in a row of at most `max` (shared/cards.ts fillColumns): as few rows as fit,
-    /// as even as they go, so 4 cards in a 3-up row are 2 × 2 rather than 3 + 1.
-    static func fillColumns(_ n: Int, max: Int) -> Int {
-        guard n > 1, max > 1 else { return 1 }
-        let rows = (n + max - 1) / max
-        return (n + rows - 1) / rows
-    }
-
-    /// The cards that show, in rows of `fillColumns` each. A short last row's cards share its whole width (the web's
-    /// stretch rule), so hiding a card leaves no hole: an odd last card in a 2-up grid spans both columns.
-    static func rows<T>(_ items: [T], max: Int) -> [[T]] {
-        guard !items.isEmpty else { return [] }
-        let columns = fillColumns(items.count, max: max)
-        return stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<Swift.min($0 + columns, items.count)]) }
-    }
 }
 
 /// The two lists a person's cards are kept in: settings.hiddenCards, and shownCards for the optional ones.
@@ -310,33 +242,5 @@ enum CardChange: Equatable {
     func retry(stored: [String]?) -> CardChange? {
         guard case .card(let id, let shown) = self, let stored, stored.contains(id) == shown else { return nil }
         return .list(applied(to: stored))
-    }
-}
-
-/// Every card a screen can hide is hidden: say where to choose them again (the web's AllHiddenNote).
-struct AllCardsHiddenNote: View {
-    /// Today keeps cards that can't be hidden (the portrait and the day), so it doesn't say "all the cards".
-    var text = "You've hidden every card you can choose here."
-    @Environment(Dashboard.self) private var dashboard
-
-    var body: some View {
-        Button { dashboard.tab = .settings } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "rectangle.grid.2x2").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
-                Text("\(text) Choose the ones to show with Edit widgets on Home, or in **your Profile**.")
-                    .font(.app(.small))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
-            }
-            .card()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens Profile")
     }
 }

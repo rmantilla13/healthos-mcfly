@@ -4,7 +4,7 @@ import SwiftUI
 // adds, and the sheets' iOS 27.1 container.
 
 extension View {
-    /// The account menu and Nutrition's + (sheets): .presentationDetents([.height(height)]) as today, plus, on iOS 18+,
+    /// Short sheets: .presentationDetents([.height(height)]) as today, plus, on iOS 18+,
     /// .presentationSizing(.fitted), so the centred sheet at regular width fits the menu (§2.7, [U→G3]). Apply it where
     /// the menu sheet sets its detent today, in place of `.presentationDetents([.height(height)])`.
     func duoMenuSheet(height: CGFloat) -> some View {

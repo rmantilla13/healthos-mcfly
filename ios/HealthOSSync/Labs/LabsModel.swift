@@ -236,7 +236,6 @@ extension Dashboard {
 /// The web's words for a result against its range (shared/labs.ts). The words carry the meaning; colour and the bar
 /// only repeat it.
 enum LabWords {
-    static let statusWords: [LabStatus: String] = [.below: "Below range", .within: "Within range", .above: "Above range"]
 
     /// The status in words. A typical range says so, so it's never mistaken for the lab's own (statusLabel).
     static func statusLabel(_ r: LabResult) -> String {

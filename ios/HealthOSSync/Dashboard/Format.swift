@@ -47,13 +47,6 @@ enum Fmt {
         return value > 0 ? "+\(v)" : value < 0 ? "−\(v)" : v
     }
 
-    /// A signed difference in minutes: "+24 min", "−1h 05m", "0 min".
-    static func signedMinutes(_ minutes: Double) -> String {
-        let m = minutes.rounded()
-        let size = abs(m) < 60 ? "\(Int(abs(m))) min" : duration(minutes: abs(m))
-        return m > 0 ? "+\(size)" : m < 0 ? "−\(size)" : size
-    }
-
     private static var dateFormatters: [String: DateFormatter] = [:]
 
     /// Formats a "YYYY-MM-DD" day with a template such as "MMMd" or "EEEEMMMMd"; without one, "Dec 23", with its year
@@ -175,18 +168,6 @@ extension Array where Element == Point {
         return out
     }
 
-    /// Sums by Monday-start week for the `weeks` weeks up to and including the week of `ending`, oldest first. Every
-    /// week is there, so the axis stays steady; a week with no readings sums to 0. Each point is dated by its Monday.
-    func weeklySums(weeks: Int, ending: String) -> [Point] {
-        let last = Point.weekStart(ending)
-        let mondays = (0..<Swift.max(0, weeks)).reversed().map { Day.add(last, -7 * $0) }
-        var sums = Dictionary(uniqueKeysWithValues: mondays.map { ($0, 0.0) })
-        for p in self {
-            let monday = Point.weekStart(p.date)
-            if sums[monday] != nil { sums[monday]! += p.value }
-        }
-        return mondays.map { Point(date: $0, value: sums[$0] ?? 0) }
-    }
 }
 
 extension Point {
@@ -195,72 +176,5 @@ extension Point {
         cal.timeZone = TimeZone(identifier: "UTC")!
         let weekday = cal.component(.weekday, from: Day.midnightUTC(day)) // 1 = Sunday
         return Day.add(day, -((weekday + 5) % 7))
-    }
-}
-
-/// "Week so far" sentences from the summary, the same wording as WeekSummaryText in src/pages/Home.tsx.
-enum WeekText {
-    static func title(_ w: WeekSummary) -> String {
-        w.days == 1 ? "Week so far · \(Fmt.day(w.start, "EEEE"))" : "Week so far · \(Fmt.day(w.start, "EEE"))–\(Fmt.day(w.end, "EEE"))"
-    }
-
-    static func body(_ w: WeekSummary, stepGoal: Double) -> AttributedString {
-        func bold(_ s: String) -> AttributedString {
-            var a = AttributedString(s)
-            a.inlinePresentationIntent = .stronglyEmphasized
-            return a
-        }
-        func pct(_ a: Double, _ b: Double) -> Int { Int(((a - b) / b * 100).rounded()) }
-        var sentences: [AttributedString] = []
-
-        if let avg = w.sleep.avg {
-            var s = AttributedString("You're sleeping ") + bold(Fmt.hoursMinutes(avg)) + AttributedString(" a night")
-            if let prev = w.sleep.prev {
-                let diff = Int(((avg - prev) * 60).rounded())
-                s += abs(diff) < 5 ? AttributedString(", about the same as last week") : AttributedString(", ") + bold("\(abs(diff)) min \(diff > 0 ? "more" : "less")") + AttributedString(" than last week")
-            }
-            sentences.append(s + AttributedString("."))
-        }
-
-        var activity: [AttributedString] = []
-        if let avg = w.steps.avg {
-            var s = AttributedString("Steps average ") + bold(Fmt.number((avg / 10).rounded() * 10)) + AttributedString(" a day")
-            if let prev = w.steps.prev, prev != 0 {
-                let change = pct(avg, prev)
-                if abs(change) >= 5 { s += AttributedString(" (\(change > 0 ? "up" : "down") \(abs(change))%)") }
-            }
-            s += w.steps.goalDays > 0
-                ? AttributedString(", with your goal met on ") + bold("\(w.steps.goalDays) of \(w.steps.daysWithData)") + AttributedString(" days")
-                : AttributedString(", under your \(Fmt.compact(stepGoal)) goal")
-            activity.append(s)
-        }
-        let n = w.workouts.count
-        activity.append(n > 0
-            ? bold("\(n) workout\(n == 1 ? "" : "s")") + AttributedString(" logged (\(Fmt.duration(minutes: w.workouts.minutes)))")
-            : AttributedString(activity.isEmpty ? "No workouts logged yet" : "no workouts logged yet"))
-        sentences.append(activity.dropFirst().reduce(activity[0]) { $0 + AttributedString("; ") + $1 } + AttributedString("."))
-
-        var heart: [(lead: String, value: String?)] = []
-        if let avg = w.restingHr.avg, let prev = w.restingHr.prev {
-            let d = avg - prev
-            heart.append(abs(d) < 1 ? ("resting heart rate is steady", nil) : ("resting heart rate is ", "\(d < 0 ? "down" : "up") \(Fmt.number(abs(d), 1)) bpm"))
-        }
-        if let avg = w.hrv.avg, let prev = w.hrv.prev, prev != 0 {
-            let c = pct(avg, prev)
-            heart.append(abs(c) < 3 ? ("HRV is holding steady", nil) : ("HRV is ", "\(c > 0 ? "up" : "down") \(abs(c))%"))
-        }
-        if let avg = w.recovery.avg { heart.append(("recovery averages ", "\(Fmt.number(avg))%")) }
-        if !heart.isEmpty {
-            var s = AttributedString()
-            for (i, h) in heart.enumerated() {
-                if i > 0 { s += AttributedString(i == heart.count - 1 ? " and " : ", ") }
-                s += AttributedString(i == 0 ? h.lead.prefix(1).uppercased() + h.lead.dropFirst() : h.lead)
-                if let v = h.value { s += bold(v) }
-            }
-            sentences.append(s + AttributedString("."))
-        }
-
-        if w.sleep.avg == nil && w.steps.avg == nil && n == 0 && heart.isEmpty { return AttributedString("Nothing recorded yet this week.") }
-        return sentences.dropFirst().reduce(sentences[0]) { $0 + AttributedString(" ") + $1 }
     }
 }

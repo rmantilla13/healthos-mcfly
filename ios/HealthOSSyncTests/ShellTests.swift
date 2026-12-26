@@ -113,20 +113,6 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(meta["activity"], AppPage.body.title)
     }
 
-    /// Profile → Cards says where each card shows by the page's name: there's no Today or Trends tab any more.
-    func testCardPlacesNameThePages() {
-        XCTAssertEqual(CardPlace.home.label, "Home")
-        XCTAssertEqual(CardPlace.sleep.label, "Sleep")
-        XCTAssertEqual(CardPlace(.vitals).label, "Vitals")
-        XCTAssertEqual(CardPlace.bodyActivity.label, "Body · Activity")
-        XCTAssertEqual(CardPlace.nutritionOverview.label, "Nutrition · Overview")
-        XCTAssertEqual(CardPlace(.sleep, tab: "overview").label, "Sleep · Overview")
-        // Each opens where it says.
-        XCTAssertEqual(CardPlace.bodyActivity.route, .activity)
-        XCTAssertEqual(CardPlace.home.route, .home)
-        XCTAssertEqual(CardPlace.nutritionOverview.route, AppRoute(.nutrition, query: ["tab": "overview"]))
-    }
-
     // MARK: Links
 
     /// Every page the web has (Page in shared/types.ts) opens here, by its id: insights, patterns and flags name them.
@@ -362,7 +348,7 @@ final class ShellTests: XCTestCase {
         try await HostedAccessibility.whileOnScreen(AppShell().environment(d).environment(AppModel()), presented: true) { read in
             @MainActor func sheetUp() async throws -> Bool {
                 for _ in 0..<30 {
-                    if read().contains(where: { $0.accessibilityLabel == "Connect AI key" }) { return true }
+                    if read().contains(where: { $0.accessibilityLabel == "Your OpenAI key" }) { return true }
                     try await Task.sleep(for: .milliseconds(100))
                 }
                 return false
@@ -407,7 +393,7 @@ final class ShellTests: XCTestCase {
     // MARK: Over the app
 
     /// The welcome is over everything, as the web shows it instead of the dashboard: a new account's whenever the
-    /// server says its onboarding isn't done, and its steps again from #/welcome (Profile's Edit preferences). Not on a
+    /// server says its onboarding isn't done, and its steps again from #/welcome. Not on a
     /// server older than onboarding, and never while signed out.
     func testTheWelcomeShowsOverTheApp() throws {
         let d = Dashboard()

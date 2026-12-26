@@ -205,35 +205,6 @@ final class DuoLayoutTests: XCTestCase {
                                               maxWidth: 560).margins.trailing, 16 + 77)
     }
 
-    func testFloatingEdge() async throws {
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: nil), .trailing)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: .trailing), .trailing)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: .leading), .leading)
-        // Never centred: the control sits at one end of its row.
-        let row = CGSize(width: 382, height: 46)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.place(CGSize(width: 157, height: 46), in: row, edge: .trailing).maxX, 382)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.place(CGSize(width: 157, height: 46), in: row, edge: .leading).minX, 0)
-        // Clear of an active occlusion by the smallest move, and below an active horizontal fold it meets.
-        let control = CGRect(x: 225, y: 600, width: 157, height: 46)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [CGRect(x: 360, y: 590, width: 40, height: 40)], fold: nil),
-                       CGSize(width: -22, height: 0), "left, the smallest move")
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [CGRect(x: 0, y: 640, width: 466, height: 40)], fold: nil),
-                       CGSize(width: 0, height: -6))
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [], fold: CGRect(x: 0, y: 590, width: 669, height: 20)),
-                       CGSize(width: 0, height: 10))
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [], fold: nil), .zero)
-        // Drawn: the pill's row with the bar leading, then trailing, then none.
-        let probe = DuoProbe()
-        let view = Color.clear.safeAreaInset(edge: .bottom) { DuoFloatingRow { probe.view("pill").frame(width: 120, height: 44) } }
-        let host = try await DuoHost(view.environment(probe), as: .innerLandscape(bar: .leading))
-        defer { host.close() }
-        XCTAssertEqual(probe.frames["pill"]?.minX, 84, "bottom-leading beside a leading bar")
-        try await host.set(.innerLandscape())
-        XCTAssertEqual(probe.frames["pill"]?.maxX, 867, "bottom-trailing")
-        try await host.set(.innerPortrait())
-        XCTAssertEqual(probe.frames["pill"]?.maxX, 669, "bottom-trailing with no bar")
-    }
-
     func testTableWindow() {
         XCTAssertEqual(DuoBand.compact.tableWindow(scopeHeight: 600), 360, "every iPhone and the outer display: as today")
         XCTAssertEqual(DuoBand.medium.tableWindow(scopeHeight: 661), 297, "the centred inner sheet: 45% of 661")

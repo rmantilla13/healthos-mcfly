@@ -26,7 +26,7 @@ enum AppPage: String, CaseIterable, Hashable {
         case .profile: "Profile"
         case .admin: "Admin"
         case .welcome: "Welcome"
-        case .insights: "Insights"
+        case .insights: "Weekly digest"
         }
     }
 
@@ -129,7 +129,7 @@ struct AppRoute: Hashable {
     static let integrations = AppRoute(.integrations)
     static let profile = AppRoute(.profile)
     static let admin = AppRoute(.admin)
-    /// The welcome's steps again, to edit them (Profile's Edit preferences, Body's "Change my representation"):
+    /// The welcome's steps again, to edit them (the web's #/welcome):
     /// `open(.welcome)` shows them over the app.
     static let welcome = AppRoute(.welcome)
     static let insights = AppRoute(.insights)

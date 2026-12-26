@@ -5,7 +5,7 @@ import XCTest
 /// Body/BodyCards.swift, Nutrition/NutritionCards.swift). The first test holds for every table; each page's own test
 /// says what it shows now, and changes with that page.
 final class CardPlacesTests: XCTestCase {
-    private let tables: [(CardPage, [String: CardPlace])] = [
+    private let tables: [(CardPage, [String: AppPage])] = [
         (.home, HomeCards.places), (.sleep, SleepCards.places), (.body, BodyCards.places), (.nutrition, NutritionCards.places),
     ]
 
@@ -16,7 +16,7 @@ final class CardPlacesTests: XCTestCase {
                 let card = Cards.card(id)
                 XCTAssertNotNil(card, "\(id) is in shared/cards.ts")
                 XCTAssertEqual(card?.page, page, "\(id) is in its own page's table")
-                XCTAssertEqual(place.page, id == "body.heart" ? .vitals : page.appPage, "\(id) shows on its own page, or on Vitals, which shares Body's choices")
+                XCTAssertEqual(place, id == "body.heart" ? .vitals : page.appPage, "\(id) shows on its own page, or on Vitals, which shares Body's choices")
                 XCTAssertTrue(seen.insert(id).inserted, "\(id) is placed once")
                 XCTAssertEqual(card?.place, place)
             }
@@ -36,11 +36,11 @@ final class CardPlacesTests: XCTestCase {
     }
 
     func testSleepPlaces() {
-        XCTAssertEqual(Cards.ids(in: .sleep), ["sleep.total", "sleep.score", "sleep.efficiency", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
+        XCTAssertEqual(Cards.ids(on: .sleep), ["sleep.total", "sleep.score", "sleep.efficiency", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
     }
 
     func testNutritionPlaces() {
-        XCTAssertEqual(Cards.ids(in: .nutritionOverview),
+        XCTAssertEqual(Cards.ids(on: .nutrition),
                        ["nutrition.energy", "nutrition.protein", "nutrition.water", "nutrition.logged", "nutrition.macros", "nutrition.insights"])
     }
 }

@@ -59,7 +59,6 @@
 		2B4F60CD20006362FD346492 /* DuoScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 801627E7EFFF363DCDAFC156 /* DuoScope.swift */; };
 		2B51353BCB3C78544D6A25B6 /* Buttons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A475462832EEEBDED73A035 /* Buttons.swift */; };
 		2DD594C1536BD0FE47DD01A1 /* UsualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281B7F7AAAAC9D48F54885AF /* UsualTests.swift */; };
-		2E26E53B101E9F1EC3364F1A /* DuoFloatingRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7CBE523D13B586A2996AE05 /* DuoFloatingRow.swift */; };
 		2E90E85018EFD42FE9D4E5C7 /* food-log-day.json in Resources */ = {isa = PBXBuildFile; fileRef = 8A5BF7BF824C173C4D551A7F /* food-log-day.json */; };
 		2E9B7BA3225E1B7D0D48A6B7 /* ProfileDuoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DD5514DB5B9C08CAF2C50CC /* ProfileDuoTests.swift */; };
 		2F75236E4859281559350DA4 /* ComingSoon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BC88596901D40FC8978D296 /* ComingSoon.swift */; };
@@ -87,7 +86,6 @@
 		4235342A47A876C689995E06 /* NutritionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2F0A99D2A54D83358903BC /* NutritionTests.swift */; };
 		42F76A9AA8571EC93462B091 /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41A8AD9A4AD86ED9C50DB81 /* Navigation.swift */; };
 		430F35D95CF72B7FBB141375 /* VitalsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31168D0477EE9D1FE83A3078 /* VitalsScreen.swift */; };
-		43DFD663A8146CAF6B4CC5DC /* PageIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2D4DC272C98EBF51B099683 /* PageIntro.swift */; };
 		44697F18A5FD064ED5475E74 /* DuoScrollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A924DDC5C89C88A002CD3029 /* DuoScrollTests.swift */; };
 		44A5C2011D28476A534774B9 /* NutritionScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557B903874008E25C2245C9B /* NutritionScreenTests.swift */; };
 		45AE7C4484A901ADCFE8B2C7 /* ProfilePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052005D09276C20A065FB40A /* ProfilePhoto.swift */; };
@@ -558,7 +556,6 @@
 		B479E2FF3ECF8F9266A6F82C /* Config.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Config.swift; sourceTree = "<group>"; };
 		B63368731867F315CA71390B /* BodyDuoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyDuoTests.swift; sourceTree = "<group>"; };
 		B66C2DCF08A70AA6497729E8 /* CycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleTests.swift; sourceTree = "<group>"; };
-		B7CBE523D13B586A2996AE05 /* DuoFloatingRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoFloatingRow.swift; sourceTree = "<group>"; };
 		B84FCCF208C7F611230E7BD0 /* AccountLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountLink.swift; sourceTree = "<group>"; };
 		B87E652F9774B39E3612FFE5 /* JournalAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalAPI.swift; sourceTree = "<group>"; };
 		B9E342D4A559387310772537 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -617,7 +614,6 @@
 		DF8A8324B757217A34F583AE /* LabsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabsTests.swift; sourceTree = "<group>"; };
 		E1080B46A2122D62513147F8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E18A44ECB690B1C371A5C801 /* DuoGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoGrid.swift; sourceTree = "<group>"; };
-		E2D4DC272C98EBF51B099683 /* PageIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageIntro.swift; sourceTree = "<group>"; };
 		E358FB3B094C355EF5842496 /* AppShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShell.swift; sourceTree = "<group>"; };
 		E41724C15163CEA8C0CA9108 /* FoodOverTime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodOverTime.swift; sourceTree = "<group>"; };
 		E4DB1E2E14F34114199728A1 /* sleep-summary.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sleep-summary.json"; sourceTree = "<group>"; };
@@ -927,7 +923,6 @@
 				316AC8D7649BE5581C8EEE9F /* ChartPageControls.swift */,
 				75B40DEA45C3FC6610DFF261 /* ChoiceCard.swift */,
 				F9116BC920255BA32496395C /* HiddenHere.swift */,
-				E2D4DC272C98EBF51B099683 /* PageIntro.swift */,
 				60529205C3C4DFBD18DCE426 /* Panel.swift */,
 				4D432B8A7F33BB5B4B4BCC2F /* RowIcon.swift */,
 				509E5458B1A6201B625AD7CC /* SafariView.swift */,
@@ -1132,7 +1127,6 @@
 			children = (
 				4CE2734A02279BFA5F9CB9D3 /* DuoBarEdge.swift */,
 				DDB91204D781C18E913F6AFA /* DuoDisplay.swift */,
-				B7CBE523D13B586A2996AE05 /* DuoFloatingRow.swift */,
 				E18A44ECB690B1C371A5C801 /* DuoGrid.swift */,
 				AB6E19D7D2BCE0CB4918F121 /* DuoKeyboard.swift */,
 				81FCEE53785F95FF5C36A0E4 /* DuoPage.swift */,
@@ -1554,7 +1548,6 @@
 				B8624973B34C47A0B6DC3CCB /* DigestNotifications.swift in Sources */,
 				14401AF7A6909B6133ABD8FD /* DuoBarEdge.swift in Sources */,
 				FB556006852C10C79FE02479 /* DuoDisplay.swift in Sources */,
-				2E26E53B101E9F1EC3364F1A /* DuoFloatingRow.swift in Sources */,
 				F8C4A1908BE0628DAA492E80 /* DuoGrid.swift in Sources */,
 				410148F5D004F614271E0489 /* DuoKeyboard.swift in Sources */,
 				E5278D3B05ED45E9589FA9D7 /* DuoPage.swift in Sources */,
@@ -1638,7 +1631,6 @@
 				A8E90BA0314AB9F45DA7EB7F /* OnboardingView.swift in Sources */,
 				83237E4B98AFB4EADAFE2C65 /* OnboardingWords.swift in Sources */,
 				D33A036C49D9404B6F35327C /* PageBar.swift in Sources */,
-				43DFD663A8146CAF6B4CC5DC /* PageIntro.swift in Sources */,
 				EB538B134110AD734A21BEA4 /* Panel.swift in Sources */,
 				D2A4DEF302D46FF9F64E4E6B /* PeerConstants.swift in Sources */,
 				D1993B83FEE1477B04462835 /* PeersModel.swift in Sources */,

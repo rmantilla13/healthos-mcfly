@@ -36,6 +36,12 @@ final class PortraitsTests: XCTestCase {
         var steps: [String] = []
     }
 
+    /// A made-up portrait, larger than any thumbnail.
+    private static let figure = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 1200)).pngData { ctx in
+        UIColor(white: 0.6, alpha: 1).setFill()
+        ctx.cgContext.fillEllipse(in: CGRect(x: 150, y: 60, width: 300, height: 1080))
+    }
+
     private func cutout() -> PhotoCutout {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -382,7 +388,7 @@ final class PortraitsTests: XCTestCase {
             }
             return all
         }
-        let figure = try XCTUnwrap(UIImage(named: "DigitalMan", in: Bundle(for: Dashboard.self), with: nil)?.pngData())
+        let figure = Self.figure
         let log = Log()
         let list = try settledList()
         let m = await model(log, list: list, image: { _ in figure })
@@ -622,7 +628,7 @@ final class PortraitsTests: XCTestCase {
     /// The studio in each state, and the photo in each, draw light and dark, at the default and the largest text size.
     /// With HOS_SNAPSHOTS set, each is saved there to look at.
     func testEachStateDraws() async throws {
-        let figure = try XCTUnwrap(UIImage(named: "DigitalMan", in: Bundle(for: Dashboard.self), with: nil)?.pngData())
+        let figure = Self.figure
         let list = try studioList()
         let log = Log()
         let full = await model(log, list: list, image: { _ in figure })

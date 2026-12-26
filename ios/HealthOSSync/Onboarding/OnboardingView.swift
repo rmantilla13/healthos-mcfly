@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The welcome (src/pages/Onboarding.tsx): a new account's three steps, or the same steps again from Body's figure
+/// The welcome (src/pages/Onboarding.tsx): a new account's three steps, or the same steps again from #/welcome
 /// (`.edit`). The shell shows it full screen whenever `dashboard.onboarding` says (Shell/Welcome.swift): for a new
 /// account, after any sign-in, until it's done; it goes with a sign-out.
 ///

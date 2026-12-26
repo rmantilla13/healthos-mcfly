@@ -82,15 +82,6 @@ struct DuoTestContent: View {
             }
         }
         .background(Palette.page.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            DuoFloatingRow {
-                Button("Floating") {}
-                    .buttonStyle(.btnPrimary)
-                    .accessibilityIdentifier("duoTest.floating")
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-        }
         .sheet(isPresented: $sheetOpen) { DuoTestSheet() }
         .sheet(isPresented: $bareSheetOpen) { DuoBareSheet() }
     }

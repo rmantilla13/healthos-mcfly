@@ -150,6 +150,8 @@ struct PageTabs: View {
                     WrapLayout(spacing: 24, lineSpacing: 0) { words }.fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // A tab is pressed up to 8 pt past its word, which mustn't reach the fold.
+                .padding(.trailing, fold.splits ? 8 : 0)
             } else {
                 // Elsewhere they're as they were: one row that scrolls sideways when it doesn't fit.
                 ScrollView(.horizontal, showsIndicators: false) {

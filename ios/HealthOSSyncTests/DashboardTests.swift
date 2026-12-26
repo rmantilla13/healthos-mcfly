@@ -77,21 +77,6 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(again.timeline?.events.count, s.timeline?.events.count)
     }
 
-    func testWeekSummaryReadsLikeTheWeb() {
-        let w = WeekSummary(
-            start: "2026-10-12", end: "2026-10-16", days: 5,
-            sleep: .init(avg: 7.4, prev: 7.0),
-            steps: .init(avg: 10_067.8, prev: 8_377.2, goalDays: 3, daysWithData: 5),
-            workouts: .init(count: 6, minutes: 340),
-            hrv: .init(avg: 72.5, prev: 71.2),
-            restingHr: .init(avg: 51.6, prev: 53.6),
-            recovery: .init(avg: 64.26, prev: 66.8))
-        XCTAssertEqual(
-            String(WeekText.body(w, stepGoal: 10_000).characters),
-            "You're sleeping 7h 24m a night, 24 min more than last week. Steps average 10,070 a day (up 20%), with your goal met on 3 of 5 days; 6 workouts logged (5h 40m). Resting heart rate is down 2.0 bpm, HRV is holding steady and recovery averages 64%.")
-        XCTAssertEqual(WeekText.title(w), "Week so far · Mon–Fri")
-    }
-
     func testFormattingMatchesTheWeb() {
         XCTAssertEqual(Fmt.hoursMinutes(7.4), "7h 24m")
         XCTAssertEqual(Fmt.duration(minutes: 45), "45m")
@@ -247,19 +232,6 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(points.reversed().rolling(days: 7).map(\.value), [80, 81, 82, 70, 71], "sorted first")
     }
 
-    func testWeeklySumsStartOnMonday() {
-        // Sun 4th, Mon 5th .. Sun 18th, then Wed 21st.
-        let points = [Point(date: "2026-10-04", value: 100)]
-            + (0..<14).map { Point(date: Day.add("2026-10-05", $0), value: Double($0 + 1)) }
-            + [Point(date: "2026-10-21", value: 5)]
-        let weeks = points.weeklySums(weeks: 4, ending: "2026-10-22")
-        XCTAssertEqual(weeks.map(\.date), ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19"])
-        XCTAssertEqual(weeks.map(\.value), [100, 28, 77, 5])
-        // Weeks with nothing are there, at 0.
-        XCTAssertEqual(points.weeklySums(weeks: 2, ending: "2026-11-02").map(\.value), [0, 0])
-        XCTAssertEqual(points.weeklySums(weeks: 1, ending: "2026-10-05").map(\.date), ["2026-10-05"])
-    }
-
     func testTemperatureDeltasAndSleepClocks() {
         XCTAssertEqual(Units.metric.tempDelta(0.4).signed(1), "+0.4 °C")
         XCTAssertEqual(Units.imperial.tempDelta(0.5).signed(1), "+0.9 °F") // a delta: ×9/5, no +32
@@ -274,9 +246,6 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(Fmt.eveningClock(minutesAfter18: 592.5), "03:53")
         XCTAssertEqual(Fmt.clock(minutesOfDay: 405), "06:45")
 
-        XCTAssertEqual(Fmt.signedMinutes(24), "+24 min")
-        XCTAssertEqual(Fmt.signedMinutes(-63.6), "−1h 04m")
-        XCTAssertEqual(Fmt.signedMinutes(0.3), "0 min")
     }
 
     func testLongRangesAverageByWeek() {
@@ -370,26 +339,10 @@ final class CardHidingTests: XCTestCase {
         XCTAssertEqual(pages.map { $0[1]! }, CardPage.allCases.map(\.label))
     }
 
-    func testNutritionOverviewClosesUpAroundHiddenCards() {
-        // Everything shown: energy, protein, water, logged as two rows of two, then macros and insights.
-        let all = Cards.nutritionOverview(mode: .all, hidden: [])
-        XCTAssertEqual(Cards.rows(all.row, max: 2), [["nutrition.energy", "nutrition.protein"], ["nutrition.water", "nutrition.logged"]])
-        // Hiding protein leaves three: the last one takes the whole row, no hole.
-        let noProtein = Cards.nutritionOverview(mode: .all, hidden: ["nutrition.protein"])
-        XCTAssertEqual(Cards.rows(noProtein.row, max: 2), [["nutrition.energy", "nutrition.water"], ["nutrition.logged"]])
-        // Calories hidden by the setting: energy never shows, so it doesn't count toward "all hidden".
-        let noEnergy = Cards.nutritionOverview(mode: .noEnergy, hidden: ["nutrition.protein", "nutrition.water", "nutrition.logged", "nutrition.macros", "nutrition.insights"])
-        XCTAssertTrue(noEnergy.allHidden)
-        XCTAssertFalse(Cards.nutritionOverview(mode: .all, hidden: ["nutrition.protein", "nutrition.water", "nutrition.logged", "nutrition.macros", "nutrition.insights"]).allHidden)
-    }
-
     func testHiddenCardsLeaveTheRestInOrder() throws {
         let hidden: Set<String> = ["home.spo2", "home.load", "sleep.total", "future.card"]
         XCTAssertEqual(Cards.visible(Cards.todayGrid, hidden: hidden), ["home.readiness", "home.hrv", "home.sleep", "home.activity"])
         XCTAssertEqual(Cards.visible(Cards.todayGrid, hidden: []), Cards.todayGrid)
-        XCTAssertFalse(Cards.allHidden(in: .home, hidden: hidden))
-        XCTAssertTrue(Cards.allHidden(in: .home, hidden: Set(Cards.ids(in: .home))))
-        XCTAssertFalse(Cards.allHidden(in: CardPlace(.insights), hidden: Set(Cards.all.map(\.id))), "nothing to hide there, so no note")
 
         // The status's list, unknown ids ignored.
         let d = try dashboard(hidden: ["home.hrv", "future.card"])
@@ -406,25 +359,6 @@ final class CardHidingTests: XCTestCase {
         XCTAssertTrue(Cards.all.allSatisfy { d.cardShown($0.id) })
         XCTAssertFalse(Dashboard().cardsAvailable, "nor before the status has loaded")
         XCTAssertTrue(try dashboard(hidden: []).cardsAvailable)
-    }
-
-    func testTheGridReflowsWithNoHoles() {
-        XCTAssertEqual(Cards.rows([String](), max: 2), [])
-        XCTAssertEqual(Cards.rows(["a"], max: 2), [["a"]], "one card takes the whole row")
-        XCTAssertEqual(Cards.rows(["a", "b"], max: 2), [["a", "b"]])
-        XCTAssertEqual(Cards.rows(["a", "b", "c"], max: 2), [["a", "b"], ["c"]], "an odd last card spans both columns")
-        XCTAssertEqual(Cards.rows(["a", "b", "c", "d"], max: 2), [["a", "b"], ["c", "d"]])
-        XCTAssertEqual(Cards.rows(["a", "b", "c", "d", "e"], max: 2), [["a", "b"], ["c", "d"], ["e"]])
-        XCTAssertEqual(Cards.rows(Cards.todayGrid, max: 2), [["home.readiness", "home.spo2"], ["home.hrv", "home.sleep"], ["home.load", "home.activity"]])
-        // Blood oxygen hidden: the cards after it move up and Activity spans the last row.
-        XCTAssertEqual(Cards.rows(Cards.visible(Cards.todayGrid, hidden: ["home.spo2"]), max: 2),
-                       [["home.readiness", "home.hrv"], ["home.sleep", "home.load"], ["home.activity"]])
-        // The web's fillColumns: as few rows as fit, as even as they go.
-        XCTAssertEqual(Cards.fillColumns(0, max: 3), 1)
-        XCTAssertEqual(Cards.fillColumns(4, max: 3), 2, "2 × 2, not 3 + 1")
-        XCTAssertEqual(Cards.fillColumns(5, max: 3), 3)
-        XCTAssertEqual(Cards.fillColumns(6, max: 4), 3)
-        XCTAssertEqual(Cards.rows(["a", "b", "c", "d"], max: 3), [["a", "b"], ["c", "d"]])
     }
 
     func testTheSettingsBodies() throws {
@@ -533,8 +467,7 @@ final class CardHidingTests: XCTestCase {
     }
 }
 
-/// The cards review's fixes: the Settings row and Show all count the same cards, and the Nutrition overview's cards
-/// per setting (the web's rule, ready for its screen).
+/// The cards review's fixes: the Settings row and Show all count the same cards.
 final class CardHidingReviewTests: XCTestCase {
     func testTheRowAndShowAllCountTheSameCards() throws {
         // Hidden on the web with Nutrition on, then Nutrition turned off; plus a newer server's card.
@@ -549,27 +482,4 @@ final class CardHidingReviewTests: XCTestCase {
         XCTAssertEqual(Cards.hiddenOffered(Set(Cards.all.map(\.id)), nutrition: false).count, 25)
     }
 
-    func testNutritionOverviewCardsFollowTheSetting() {
-        let ids = ["nutrition.energy", "nutrition.protein", "nutrition.water", "nutrition.logged", "nutrition.macros", "nutrition.insights"]
-        XCTAssertEqual(Cards.all.filter { $0.page == .nutrition }.map(\.id), ids, "every Nutrition card is on the overview")
-
-        let all = Cards.nutritionOverview(mode: .all, hidden: [])
-        XCTAssertEqual(all, .init(row: Array(ids[0..<4]), pair: ["nutrition.macros", "nutrition.insights"], allHidden: false))
-        XCTAssertEqual(Cards.nutritionOverview(mode: .noEnergy, hidden: []).row, ["nutrition.protein", "nutrition.water", "nutrition.logged"],
-                       "no Energy card while calories are hidden")
-
-        // Everything but Energy hidden: with calories hidden Energy never appears, so the page is all hidden (web 3efedb7).
-        let allButEnergy = Set(ids.dropFirst())
-        XCTAssertEqual(Cards.nutritionOverview(mode: .noEnergy, hidden: allButEnergy), .init(row: [], pair: [], allHidden: true))
-        XCTAssertEqual(Cards.nutritionOverview(mode: .all, hidden: allButEnergy), .init(row: ["nutrition.energy"], pair: [], allHidden: false))
-        XCTAssertTrue(Cards.nutritionOverview(mode: .all, hidden: Set(ids)).allHidden)
-
-        // Hiding one leaves the rest in order, and the pair keeps the one left.
-        XCTAssertEqual(Cards.nutritionOverview(mode: .all, hidden: ["nutrition.water", "nutrition.insights", "future.card"]),
-                       .init(row: ["nutrition.energy", "nutrition.protein", "nutrition.logged"], pair: ["nutrition.macros"], allHidden: false))
-
-        // No amounts: only Days logged can go, and the page keeps its note, so it's never all hidden.
-        XCTAssertEqual(Cards.nutritionOverview(mode: .none, hidden: []), .init(row: ["nutrition.logged"], pair: [], allHidden: false))
-        XCTAssertEqual(Cards.nutritionOverview(mode: .none, hidden: Set(ids)), .init(row: [], pair: [], allHidden: false))
-    }
 }

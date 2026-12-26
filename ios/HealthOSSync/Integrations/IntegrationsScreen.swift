@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Integrations page (src/pages/Integrations.tsx), under More and in the account menu: where the readings come from,
+/// The Integrations page (src/pages/Integrations.tsx), under More: where the readings come from,
 /// a row a source (WHOOP, Apple Health, a WHOOP strap with NOOP, Fitbit / Google Health), each with one button that
 /// opens its sheet (SourceSheets.swift); then, on a local server for its owner, the demo data. `query` is the web's
 /// (?whoop= after WHOOP's sign-in), applied again when the same link opens the page while it's up.
