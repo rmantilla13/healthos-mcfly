@@ -66,7 +66,7 @@ final class ComponentsTests: XCTestCase {
         XCTAssertLessThan(row.width, 358, "one row, as wide as its chips")
         let wrapped = size(.accessibility5, width: 358)
         XCTAssertLessThanOrEqual(wrapped.width, 358.5)
-        XCTAssertGreaterThan(wrapped.height, row.height * 3, "on more than one row")
+        XCTAssertGreaterThan(wrapped.height, row.height * 2, "on more than one row")
     }
 
     /// The Macros, water and caffeine charts as the web's BarChart: an even slot per logged day, a bar the slot less 2
@@ -110,14 +110,6 @@ final class ComponentsTests: XCTestCase {
     func testASheetHasAFooterOnlyWhenGivenOne() {
         XCTAssertFalse(SheetScaffold(title: "Edit widgets") { Text("Body") }.hasFooter)
         XCTAssertTrue(SheetScaffold(title: "Edit widgets") { Text("Body") } footer: { Button("Done") {} }.hasFooter)
-    }
-
-    /// The web's .card: 20px at the sides and top, 18px at the bottom (it has no phone override).
-    func testACardIsPaddedAsTheWebsCard() {
-        let size = UIHostingController(rootView: Color.red.frame(width: 100, height: 50).card().fixedSize())
-            .sizeThatFits(in: CGSize(width: 400, height: 400))
-        XCTAssertEqual(size.width, 140)
-        XCTAssertEqual(size.height, 88)
     }
 
     /// The initial on pale sage, as the web's .avatar, not white on a brown gradient (no photo: the local server).

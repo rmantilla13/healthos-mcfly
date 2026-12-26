@@ -19,9 +19,7 @@ typealias TickFormat = (Double, Double) -> String
         let room = max(1, min(6, Int((width - 50) / 84)))
         let days = ChartMath.dayTicks(from: from, span: span, room: room, step: step).map { Day.add(from, $0) }
         AxisMarks(values: days.map { Fmt.chartDate($0) }) { value in
-            AxisValueLabel(anchor: anchor(value.index, of: days.count)) {
-                Text(label(value.index, days)).font(.axis).foregroundStyle(Palette.muted)
-            }
+            AxisValueLabel(anchor: anchor(value.index, of: days.count)) { Text(label(value.index, days)).font(.axis).foregroundStyle(Palette.muted) }
         }
     }
 

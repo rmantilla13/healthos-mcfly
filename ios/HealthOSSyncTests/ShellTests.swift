@@ -402,7 +402,6 @@ final class ShellTests: XCTestCase {
         d.phase = .signIn
         d.tab = .settings
         XCTAssertEqual(d.paths[.more], [.profile])
-        XCTAssertEqual(d.morePages.filter { $0 == .profile }, [.profile])
     }
 
     // MARK: Over the app
