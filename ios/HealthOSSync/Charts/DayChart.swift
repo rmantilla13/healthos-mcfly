@@ -135,9 +135,9 @@ struct DayChart: View {
         .chartYScale(domain: floor...top)
         .chartYAxis { ValueAxis(ticks: ticks, format: write).marks }
         .chartXAxis {
-            AxisMarks(values: hours) { v in
+            AxisMarks(preset: .aligned, values: hours) { v in
                 let h = hours[min(v.index, hours.count - 1)]
-                AxisValueLabel(anchor: h == 0 ? .topLeading : h == 24 ? .topTrailing : .top) { Text(DayMath.hourLabel(h)).font(.axis).foregroundStyle(Palette.muted) }
+                AxisValueLabel(anchor: h == 24 ? .topTrailing : .top) { Text(DayMath.hourLabel(h)).font(.axis).foregroundStyle(Palette.muted) }
             }
         }
         .chartScrub(Binding(get: { nil }, set: { (x: Double?) in

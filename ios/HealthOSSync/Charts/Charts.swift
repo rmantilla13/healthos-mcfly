@@ -20,17 +20,17 @@ typealias TickFormat = (Double, Double) -> String
     @AxisContentBuilder var marks: some AxisContent {
         let room = max(1, min(6, Int((width - 50) / 84)))
         let days = ChartMath.dayTicks(from: from, span: span, room: room, step: step).map { Day.add(from, $0) }
-        AxisMarks(values: days.map { Fmt.chartDate($0) }) { value in
+        // Only `aligned` puts a label's middle under its day: the usual preset starts it there, whatever the anchor.
+        AxisMarks(preset: .aligned, values: days.map { Fmt.chartDate($0) }) { value in
             AxisValueLabel(anchor: anchor(value.index, of: days.count)) {
                 Text(label(value.index, days)).font(.axis).foregroundStyle(Palette.muted)
             }
         }
     }
 
-    /// The first and last labels stay inside the chart: under their bar when it's far enough in, or else from the edge.
+    /// The last label stays inside the chart: under its bar when that's far enough in, or else up to the edge.
     private func anchor(_ i: Int, of count: Int) -> UnitPoint {
         if count < 2 || bars && (width - 50) / CGFloat(span / step + 1) / 2 >= 20 { return .top }
-        if i == 0 { return .topLeading }
         return i == count - 1 && span <= ChartMath.long ? .topTrailing : .top
     }
 

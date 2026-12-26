@@ -187,7 +187,7 @@ private struct NightChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: named.map(\.at)) { v in
+            AxisMarks(preset: .aligned, values: named.map(\.at)) { v in
                 AxisValueLabel(anchor: .top) { Text(DayMath.hourLabel(named[safe: v.index]?.hour ?? 0)).font(.axis).foregroundStyle(Palette.muted) }
             }
         }

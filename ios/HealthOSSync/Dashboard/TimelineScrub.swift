@@ -236,15 +236,17 @@ struct TimelinePanel: View {
         .chartYScale(domain: 0...40)
         .chartYAxis(.hidden)
         .chartXAxis {
-            AxisMarks(values: [0.0, 360, 720, 1080, 1440]) { v in
-                AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == 4 ? .topTrailing : .top) {
-                    Text(DayMath.hourLabel(v.index * 6)).font(.axis).foregroundStyle(Palette.muted)
-                }
+            // The ends' labels stay inside the panel; the others stand under their hour.
+            AxisMarks(values: [0.0, 1440]) { v in
+                AxisValueLabel(anchor: v.index == 0 ? .topLeading : .topTrailing) { hour(v.index * 24) }
             }
+            AxisMarks(preset: .aligned, values: [360.0, 720, 1080]) { v in AxisValueLabel { hour(v.index * 6 + 6) } }
         }
         .chartScrub(Binding(get: { nil }, set: { (at: Double?) in if let at { pick(Int((at / 5).rounded()) * 5, most: most) } }))
         .frame(height: 62)
     }
+
+    private func hour(_ h: Int) -> some View { Text(DayMath.hourLabel(h)).font(.axis).foregroundStyle(Palette.muted) }
 
     /// Plotted as the Double `chartScrub` reads back: a chart of Ints answers nil when asked for one.
     private func at(_ minute: Int) -> PlottableValue<Double> { .value("Time", Double(minute)) }
