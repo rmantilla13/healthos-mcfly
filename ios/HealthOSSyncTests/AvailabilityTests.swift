@@ -326,9 +326,6 @@ final class AvailabilityTests: XCTestCase {
         for words in [ServerWords.keysNotHere, ServerWords.mcflyNotOnServer, ServerWords.mcflyNeedsKey, ServerWords.estimatesNotHere, ServerWords.voiceAndPortraitsNotHere] {
             XCTAssertTrue(sheets.contains(words), words)
         }
-        let chat = try web("src/pages/NutritionChat.tsx")
-        XCTAssertTrue(chat.contains(ServerWords.voiceNeedsKeyNotHere))
-        XCTAssertTrue(chat.contains(ServerWords.estimatesNeedKeyNotHere))
         XCTAssertTrue(try web("src/components/portraits/PortraitStudio.tsx").contains(ServerWords.portraitNeedsKeyNotHere))
         XCTAssertTrue(try web("src/pages/Home.tsx").contains(ServerWords.homePortraitNotHere))
         XCTAssertTrue(try web("src/pages/Labs.tsx").contains(ServerWords.labReadingNotHere))

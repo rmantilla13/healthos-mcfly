@@ -76,11 +76,8 @@ struct FoodOverTimePage: View {
     var body: some View {
         DuoScroll {
             VStack(alignment: .leading, spacing: 14) {
-                DuoPair {
-                    tabs
-                } second: {
-                    RangeFilters(days: Binding(get: { FoodOverTimeView.days(dashboard.rangeDays) }, set: { dashboard.rangeDays = $0 }))
-                }
+                tabs
+                RangeFilters(days: Binding(get: { FoodOverTimeView.days(dashboard.rangeDays) }, set: { dashboard.rangeDays = $0 }))
                 if let shown = data.data ?? nil {
                     if let error = data.error { Loading(error: error, what: "all of this range") { data.again += 1 } }
                     content(shown).refreshing(data.loading)
@@ -168,7 +165,7 @@ struct FoodOverTimePage: View {
                 }
             }
             Text(day.map { words($0, data) } ?? (mean == nil ? "So far today" : "Average of \(whole.count) logged \(whole.count == 1 ? "day" : "days")"))
-                .font(.app(.small)).foregroundStyle(Palette.muted).frame(minHeight: 24)
+                .font(.app(.small)).foregroundStyle(Palette.muted).padding(.bottom, 12)
             StackedBars(points: s.bars, format: s.written, tick: Self.tick, label: "\(s.name), \(byWeek ? "week by week" : "day by day")", height: 124, from: bar(data.start, data), to: bar(data.end, data),
                         cursor: $day, periodLabel: byWeek ? ChartMath.weekLabel : Fmt.longDate, goal: data.targets?[s.key].map { $0 / FoodText.perUnit(s.key, s.units) }, partial: data.today, stepDays: byWeek ? 7 : 1)
         }
@@ -254,8 +251,9 @@ struct DaysLogged: View {
     static func cells(_ data: NutritionData) -> [Cell] {
         let on = Set(data.days.map(\.date))
         let before = Fmt.daysBetween(Point.weekStart(data.start), data.start)
-        return FoodMath.dates(from: data.start, to: data.end).enumerated().map { i, date in
-            Cell(date: date, week: (i + before) / 7, weekday: (i + before) % 7, on: on.contains(date))
+        return (0...max(0, Fmt.daysBetween(data.start, data.end))).map { i in
+            let date = Day.add(data.start, i)
+            return Cell(date: date, week: (i + before) / 7, weekday: (i + before) % 7, on: on.contains(date))
         }
     }
 
@@ -335,14 +333,9 @@ private struct WhichApp: View {
         if apps.count > 1 {
             Panel("Which app counts") {
                 ProfileField("When two apps have the same day, use", hint: "Food apps copy each other's logs, so healthOS counts one a day and never adds them up.") {
-                    Picker("When two apps have the same day, use", selection: Binding(get: { data.app ?? "" }, set: save)) {
-                        Text("The one with the most in it").tag("")
-                        ForEach(apps, id: \.self) { Text($0).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(minHeight: 44)
-                    .disabled(saving)
+                    MenuField(label: "When two apps have the same day, use", value: Binding(get: { data.app ?? "" }, set: save),
+                              options: [("", "The one with the most in it")] + apps.map { ($0, $0) })
+                        .disabled(saving)
                 }
                 Problem(error)
             }

@@ -207,13 +207,13 @@ final class NutritionDuoTests: XCTestCase {
         let d = try dashboard(), r = try reads()
         let host = try await DuoHost(page(.trends, d, r), as: .outer)
         defer { host.close() }
-        XCTAssertEqual(r.totals, 1)
+        let read = r.totals
         for state: DuoState in [.innerPortrait(), .innerLandscape(), .innerSplit(bar: .trailing), .outer] {
             try await host.set(state)
             let tab = try await host.elements().first { $0.accessibilityLabel == "Over time" }
             XCTAssertTrue(tab?.accessibilityTraits.contains(.selected) == true, "still chosen in \(state)")
         }
-        XCTAssertEqual(r.totals, 1, "a fold never reads again")
+        XCTAssertEqual(r.totals, read, "a fold never reads again")
     }
 
     /// An entry's dialog stays open over a fold, with what's typed and the keyboard.

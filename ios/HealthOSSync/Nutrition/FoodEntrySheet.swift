@@ -48,10 +48,7 @@ struct FoodEntrySheet: View {
         SheetScaffold(title: food?.name ?? (entry == nil ? "Type it in" : "Change this"), size: .sm, unsaved: .when(changed: changed, saving: saving)) {
             if let food {
                 field("Portion") {
-                    Picker("Portion", selection: $portion) { ForEach(Array(food.portions.enumerated()), id: \.offset) { Text($1.label).tag($0) } }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .frame(minHeight: 44)
+                    MenuField(label: "Portion", value: $portion, options: food.portions.enumerated().map { ($0.offset, $0.element.label) })
                 }
             } else {
                 field("What was it?", hint: entry == nil ? "You can leave this empty." : nil) {

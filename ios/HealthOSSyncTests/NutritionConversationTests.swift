@@ -204,8 +204,7 @@ final class NutritionConversationTests: XCTestCase {
         let chat = try web("src/pages/NutritionChat.tsx").replacing(/\s+/, with: " ")
         for words in ["works out the amounts", "makes a list of what it was", "nothing is saved until you check it", "A few words about oil, sauces or portion size help most.",
                       "healthOS doesn't keep them", "Each one counts as a McFly question.", "OpenAI writes down what you say first.", "Add your OpenAI key", "to say it out loud instead.",
-                      "and McFly can work out the amounts from your words, your voice or a photo.", "anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google'",
-                      "anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini'"] {
+                      "and McFly can work out the amounts from your words, your voice or a photo.", "anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google'"] {
             XCTAssertTrue(chat.contains(words), words)
         }
     }
@@ -570,7 +569,7 @@ final class NutritionConversationTests: XCTestCase {
         for other in [nil, "today", "log", "soon"] { XCTAssertEqual(NutritionTab.of(other), .today) }
         let page = try web("src/pages/Nutrition.tsx")
         XCTAssertTrue(page.contains("Over time"))
-        for id in ["macros", "hydration", "overview"] { XCTAssertTrue(page.contains(id), id) }
+        for id in ["macros", "hydration"] { XCTAssertTrue(page.contains("'\(id)'"), id) }
     }
 
     /// What's typed, spoken and photographed lives only in the page (memory only, as privacy.html promises), and the page

@@ -231,22 +231,6 @@ extension FoodEntry {
     var isWater: Bool { values.count == 1 && values["water_ml"] != nil }
 }
 
-/// The totals Home's food cards share with Nutrition: the days of a range, and an amount in the page's own words.
-enum FoodMath {
-    /// What GET /api/nutrition's days can hold (NUTRIENTS in server/nutrition.ts), in the order they're shown.
-    static let order = FoodText.amounts.map(\.key).filter { $0 != "caffeine_mg" && $0 != "water_ml" }
-
-    static func name(_ nutrient: String) -> String { FoodText.name(nutrient) }
-
-    static func amount(_ nutrient: String, _ value: Double) -> String { FoodText.written(nutrient, value, .metric) }
-
-    /// Every day from `start` to `end`.
-    static func dates(from start: String, to end: String) -> [String] {
-        let count = Fmt.daysBetween(start, end) + 1
-        return count > 0 ? (0..<count).map { Day.add(start, $0) } : []
-    }
-}
-
 /// An amount a person can type: never calories in "no_energy", none at all in "none" (typedKeys in FoodLog.tsx).
 struct FoodField: Identifiable, Equatable {
     let key: String

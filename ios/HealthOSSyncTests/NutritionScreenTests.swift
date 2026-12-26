@@ -186,7 +186,6 @@ final class NutritionScreenTests: XCTestCase {
 
     func testTheDaysLoggedAreEveryDayOfTheRange() throws {
         let data = try fixture("nutrition-all")
-        XCTAssertEqual(FoodMath.dates(from: data.start, to: data.end).count, 14)
         let cells = DaysLogged.cells(data)
         XCTAssertEqual(cells.count, 14)
         XCTAssertEqual(cells.filter(\.on).count, 12)

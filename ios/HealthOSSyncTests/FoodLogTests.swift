@@ -241,9 +241,7 @@ final class FoodLogTests: XCTestCase {
         XCTAssertEqual([0, 0.03, 0.05, 0.5, 5.96, 6, 9.96, 12.4, 1240].map(FoodText.number), ["0", "<0.1", "0.1", "0.5", "6", "6", "10", "12", "1,240"])
         XCTAssertEqual(FoodText.written("alcohol_drinks", 1.0 / 30, .metric), "<0.1\u{a0}drinks")
         XCTAssertEqual(FoodText.written("alcohol_drinks", 1, .metric), "1\u{a0}drink")
-        // Home's totals say it the same way.
-        XCTAssertEqual(FoodMath.amount("fat_g", 0.02), "<0.1\u{a0}g")
-        XCTAssertEqual(FoodMath.amount("sodium_mg", 2476), "2,476\u{a0}mg")
+        XCTAssertEqual(FoodText.written("sodium_mg", 2476, .metric), "2,476\u{a0}mg")
     }
 
     // MARK: The photo for an estimate

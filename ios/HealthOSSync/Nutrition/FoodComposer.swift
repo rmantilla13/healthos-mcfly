@@ -48,16 +48,22 @@ private struct Composer: View {
         let waiting = model.estimating || model.searching
         Panel("What did you have?", note: AddFood.forDay(day.date, today: day.today)) {
             VStack(alignment: .leading, spacing: 8) {
-                TextField("What did you have?", text: Binding(get: { model.text }, set: { new in
-                    guard new != model.text else { return }
-                    model.text = NutritionChat.prefix(new, utf16: NutritionChat.maxDescription)
-                    model.found = nil
-                }), prompt: Text(canEstimate ? "Two eggs on toast and a coffee" : "Greek yogurt, or the number under a barcode").foregroundStyle(Palette.muted), axis: .vertical)
-                    .lineLimit(2...8)
-                    .keepsFocus("composer", in: model)
-                    .inputBox()
-                    .disabled(model.estimating)
-                    .accessibilityIdentifier("nutritionComposer")
+                let example = canEstimate ? "Two eggs on toast and a coffee" : "Greek yogurt, or the number under a barcode"
+                // The example is a view of its own: a field's prompt is cut off at one line.
+                ZStack(alignment: .topLeading) {
+                    if model.text.isEmpty { Text(example).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false).accessibilityHidden(true) }
+                    TextField("What did you have?", text: Binding(get: { model.text }, set: { new in
+                        guard new != model.text else { return }
+                        model.text = NutritionChat.prefix(new, utf16: NutritionChat.maxDescription)
+                        model.found = nil
+                    }), prompt: Text(""), axis: .vertical)
+                        .lineLimit(2...8)
+                        .keepsFocus("composer", in: model)
+                        .accessibilityHint(example)
+                        .accessibilityIdentifier("nutritionComposer")
+                }
+                .inputBox()
+                .disabled(model.estimating)
                 if let photo = model.photo {
                     HStack(spacing: 12) {
                         Image(uiImage: photo.preview).resizable().scaledToFill().frame(width: 72, height: 72)
@@ -114,6 +120,7 @@ private struct Composer: View {
         Button(estimates ? (model.estimating ? "Working it out" : mode.showsAmounts ? "Estimate" : "Make the list") : model.searching ? "Searching" : barcode ? "Look it up" : "Search foods") {
             if estimates {
                 model.focus = nil
+                voice?.clearError()
                 Task { await model.estimate(words, model.photo?.jpeg, at: model.when(dashboard.timeZone), dashboard) }
             } else {
                 search(words, barcode: barcode)
@@ -126,6 +133,7 @@ private struct Composer: View {
 
     private func search(_ words: String, barcode: Bool) {
         model.focus = nil
+        voice?.clearError()
         Task { await model.search(words, barcode: barcode, dashboard) }
     }
 
