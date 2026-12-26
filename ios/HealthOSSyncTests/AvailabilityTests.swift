@@ -323,7 +323,7 @@ final class AvailabilityTests: XCTestCase {
             return text
         }
         let sheets = try web("src/components/ai/AiSheets.tsx")
-        for words in [ServerWords.keysNotHere, ServerWords.mcflyNotOnServer] {
+        for words in [ServerWords.keysNotHere, ServerWords.mcflyNotOnServer, ServerWords.mcflyNeedsKey] {
             XCTAssertTrue(sheets.contains(words), words)
         }
         XCTAssertTrue(try web("src/components/portraits/PortraitStudio.tsx").contains(ServerWords.portraitNeedsKeyNotHere))
