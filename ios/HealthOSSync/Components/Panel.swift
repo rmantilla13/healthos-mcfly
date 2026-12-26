@@ -8,10 +8,13 @@ struct Panel<Action: View, Content: View>: View {
     var note: String?
     /// The title opens more about it: a small chevron after it says so.
     var onOpen: (() -> Void)?
+    /// Inside another panel: no surface of its own.
+    var bare = false
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
 
-    init(_ title: String? = nil, note: String? = nil, onOpen: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) {
+    init(_ title: String? = nil, note: String? = nil, onOpen: (() -> Void)? = nil, bare: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder action: () -> Action) {
+        self.bare = bare
         self.title = title
         self.note = note
         self.onOpen = onOpen
@@ -20,6 +23,10 @@ struct Panel<Action: View, Content: View>: View {
     }
 
     var body: some View {
+        if bare { block } else { block.card() }
+    }
+
+    private var block: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let title {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -47,7 +54,7 @@ struct Panel<Action: View, Content: View>: View {
             }
             content
         }
-        .card()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -81,6 +88,11 @@ struct Chevron: View {
 /// The hairline between rows.
 struct Hairline: View {
     var body: some View { Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true) }
+}
+
+extension View {
+    /// Fades while newer numbers are on their way (.is-refreshing).
+    func refreshing(_ on: Bool) -> some View { opacity(on ? 0.6 : 1).animation(.easeOut(duration: 0.2).delay(on ? 0.15 : 0), value: on) }
 }
 
 /// One line of a list: a name with a note under it, and what's at its far end. With `open` the whole row opens
@@ -157,12 +169,17 @@ struct RowPress: ButtonStyle {
 
 /// A message in the page: `tone` colours it, and the words always say what the colour means.
 struct Notice<Action: View>: View {
-    let text: String
+    let text: Text
     var tone: Tone?
     var icon: String?
     @ViewBuilder var action: Action
 
     init(_ text: String, tone: Tone? = nil, icon: String? = nil, @ViewBuilder action: () -> Action) {
+        self.init(Text(verbatim: text), tone: tone, icon: icon, action: action)
+    }
+
+    /// With links in its words, say.
+    init(_ text: Text, tone: Tone? = nil, icon: String? = nil, @ViewBuilder action: () -> Action) {
         self.text = text
         self.tone = tone
         self.icon = icon
@@ -176,13 +193,13 @@ struct Notice<Action: View>: View {
             ViewThatFits(in: .horizontal) {
                 if Action.self != EmptyView.self {
                     HStack(spacing: 12) {
-                        Text(text).fixedSize()
+                        text.fixedSize()
                         Spacer(minLength: 0)
                         action
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    text.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     action
                 }
             }

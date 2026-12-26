@@ -79,8 +79,8 @@ final class CardVisibilityTests: XCTestCase {
         XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: true), ["home.hrv", "sleep.rhr"])
         // On an older server every hidden card it knows counts. home.week isn't one of them: it came with the optional
         // cards, so that server never stores it, and Settings doesn't offer it there.
-        XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: false), ["home.hrv", "home.food", "sleep.rhr"],
-                       "every hidden card on an older server, in the registry's order")
+        XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: false), ["home.hrv", "sleep.rhr"],
+                       "every hidden card this app still shows, in the registry's order")
         XCTAssertEqual(Cards.hiddenOffered(["home.week", "home.load"], nutrition: false, optionalCards: true), [], "All shown, and no Show all")
     }
 
@@ -97,10 +97,11 @@ final class CardVisibilityTests: XCTestCase {
         // It answers 400 to a change to any other card, and the switch would flip back with that error.
         XCTAssertEqual(olderServerCards.count, 33)
         let offered = Cards.pages(nutrition: true, optionalCards: false).flatMap(\.cards).map(\.id)
-        XCTAssertEqual(offered.count, 33)
-        XCTAssertEqual(Set(offered), Set(olderServerCards))
+        // Less the parts this app no longer has (testWhatThisAppNoLongerShowsIsWhatTheWebLeavesOut).
+        XCTAssertEqual(Set(offered), Set(olderServerCards.filter { Cards.place(of: $0) != nil }))
+        XCTAssertEqual(offered.count, Set(offered).count)
         XCTAssertEqual(Set(Cards.all.map(\.id)).subtracting(olderServerCards), Cards.newerThanOlderServers, "the newer ones, and only those")
-        XCTAssertEqual(Cards.pages(nutrition: true).flatMap(\.cards).count, 41, "a current server is offered every card")
+        XCTAssertEqual(Cards.pages(nutrition: true).flatMap(\.cards).count, 36, "a current server is offered every card this app shows")
 
         // There the sleep score still hides sleep efficiency too, as before it had its card, and keeps that server's name.
         let d = try dashboard(hidden: ["sleep.score"], shown: nil)
@@ -261,8 +262,6 @@ final class CardVisibilityTests: XCTestCase {
 }
 
 extension Cards {
-    /// A sample list for the card-visibility tests (here, DashboardTests and HomeFigureTests) to filter: the grid this app
-    /// had before it took the web's Home, four signal cards and the two optional ones. Home itself lays out
-    /// `HomeCards.signals` and `HomeCards.optionalRow`.
+    /// A sample list for the card tests (here and in DashboardTests) to filter: four of Home's parts and two optional ones.
     static let todayGrid = ["home.readiness", "home.spo2", "home.hrv", "home.sleep", "home.load", "home.activity"]
 }

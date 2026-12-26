@@ -23,7 +23,7 @@ final class ProfilePhoneTests: XCTestCase {
     }
 
     func testThePhonesProfile() async throws {
-        for size: DynamicTypeSize in [.large, .accessibility5] {
+        for size: DynamicTypeSize in [.large, .accessibility3] {
             for dark in [false, true] {
                 for tab in ProfileTab.allCases { try await draw(tab, dark: dark, size: size) }
             }

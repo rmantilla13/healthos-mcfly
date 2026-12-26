@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
@@ -8,6 +9,13 @@ final class NutritionScreenTests: XCTestCase {
     private func fixture(_ name: String) throws -> NutritionData {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
         return try JSONDecoder().decode(NutritionData.self, from: Data(contentsOf: url))
+    }
+
+    /// The composer's example takes two lines at large text: its box grows, however little room the page offers.
+    func testABoxNeverPressesItsWords() {
+        let box = UIHostingController(rootView: Text("Two eggs on toast\nand a coffee").inputBox())
+        XCTAssertEqual(box.sizeThatFits(in: CGSize(width: 300, height: 20)).height, box.sizeThatFits(in: CGSize(width: 300, height: 900)).height)
+        XCTAssertGreaterThan(box.sizeThatFits(in: CGSize(width: 300, height: 20)).height, 50)
     }
 
     func testDecodesTheReplyInEachMode() throws {
@@ -90,7 +98,7 @@ final class NutritionScreenTests: XCTestCase {
         XCTAssertEqual(NutritionChoice.all.map(\.text), [
             "Calories, protein, carbs, fat, fiber, sugar, sodium and drinks.",
             "The same, with no calories anywhere, Ask McFly included.",
-            "No calories or nutrient amounts: only what you logged, and when.",
+            "Only what you logged, and when.",
         ])
     }
 
@@ -101,80 +109,138 @@ final class NutritionScreenTests: XCTestCase {
         XCTAssertNil(s.settings?.nutritionTargets)
     }
 
-    func testTheWeekIsCalendarDaysAndAGapStaysAGap() throws {
+    // MARK: What each choice shows
+
+    /// Calories and amounts only where the person's choice says so: what can be typed, a day's totals, its shares, the
+    /// lanes over time and the words of an estimate. Checked against a reply with everything in it, as if the server had
+    /// let it through.
+    func testEachChoiceShowsOnlyItsAmounts() throws {
+        let data = try fixture("nutrition-all"), date = data.today
+        let rows: [(mode: NutritionMode, typed: Int, main: [String], alsoAny: Bool, lanes: [String], share: String, rough: String?)] = [
+            (.all, 5, ["energy_kcal", "protein_g", "carbs_g", "fat_g"], true, FoodSeries.lanes, "Where the calories come from",
+             "These are rough, often a third off on calories. You can change them here, or any time after."),
+            (.noEnergy, 4, ["protein_g", "carbs_g", "fat_g"], true, FoodSeries.lanes.filter { $0 != "energy_kcal" }, "Protein, carbs and fat by weight",
+             "These are rough. You can change them here, or any time after."),
+            (.none, 0, [], false, [], "", nil),
+        ]
+        for row in rows {
+            XCTAssertEqual(FoodField.typed(row.mode).count, row.typed, "\(row.mode)")
+            let t = FoodTotals(data, date: date, mode: row.mode)
+            XCTAssertEqual(t.main, row.main, "\(row.mode)")
+            XCTAssertEqual(t.alsoWords(.metric) != nil, row.alsoAny, "\(row.mode)")
+            XCTAssertTrue(Set(t.amounts.keys).isSubset(of: Set(FoodText.amounts.map(\.key).filter(row.mode.shows))), "\(row.mode)")
+            XCTAssertEqual(t.parts.isEmpty, row.mode == .none, "\(row.mode)")
+            if row.mode != .none { XCTAssertEqual(FoodTotals.shareTitle(row.mode), row.share) }
+            let lanes = FoodSeries.lanes.filter { !FoodSeries($0, data, mode: row.mode, units: .metric).points.isEmpty }
+            XCTAssertTrue(Set(lanes).isSubset(of: Set(row.lanes)), "\(row.mode): \(lanes)")
+            XCTAssertEqual(lanes.isEmpty, row.mode == .none, "\(row.mode)")
+            XCTAssertEqual(EstimateReview.rough(row.mode), row.rough)
+        }
+        let page = try web("src/pages/Nutrition.tsx")
+        XCTAssertTrue(page.contains("Where the calories come from") && page.contains("Protein, carbs and fat by weight"))
+    }
+
+    // MARK: A day
+
+    func testSharesAreOfTheCaloriesOrOfTheWeight() throws {
         let data = try fixture("nutrition-all")
-        let week = FoodMath.dates(to: data.end, count: 7)
-        XCTAssertEqual(week, ["2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18", "2026-10-19"])
-        XCTAssertEqual(FoodMath.dates(from: data.start, to: data.end).count, 14)
-        let energy = FoodMath.series("energy_kcal", week, data.days)
-        // Oct 15 had nothing logged: nil, not 0.
-        XCTAssertNil(energy.first { $0.date == "2026-10-15" }?.value)
-        XCTAssertEqual(energy.compactMap(\.value).count, 6)
-        XCTAssertEqual(FoodMath.last(energy)?.date, "2026-10-19")
-        XCTAssertNil(FoodMath.last([.init(date: "2026-10-19", value: nil)]))
-        let water = FoodMath.series(data.water, week)
-        XCTAssertNil(water.first { $0.date == "2026-10-14" }?.value)
+        // 125 g protein, 210 g carbs, 90 g fat: at 4, 4 and 9 kcal a gram, then by weight.
+        func percents(_ mode: NutritionMode) -> [Int] { FoodTotals(data, date: data.today, mode: mode).parts.map { Int(($0.share * 100).rounded()) } }
+        XCTAssertEqual(percents(.all), [23, 39, 38])
+        XCTAssertEqual(percents(.noEnergy), [29, 49, 21])
+        let empty = FoodTotals(data, date: "2026-10-15", mode: .all)
+        XCTAssertNil(empty.day)
+        XCTAssertTrue(empty.main.isEmpty && empty.parts.isEmpty, "a day with nothing logged is nothing, never zeros")
     }
 
-    func testTheProteinChangeComparesLoggedDaysOnly() {
-        func days(_ values: [Double?]) -> [FoodMath.DayValue] { values.enumerated().map { .init(date: Day.add("2026-10-01", $0.offset), value: $0.element) } }
-        XCTAssertEqual(FoodMath.change(days([100, 110, nil, 120, nil, nil, nil]), days([90, 90, 90, nil, nil, nil, nil])), 20)
-        XCTAssertNil(FoodMath.change(days([100, 110, nil, nil, nil, nil, nil]), days([90, 90, 90, 90, 90, 90, 90])), "two logged days aren't a week")
-        XCTAssertNil(FoodMath.change(days([100, 100, 100]), days([90, 90, nil])))
-        XCTAssertEqual(FoodMath.changeText(20), "+20 g a day vs the week before")
-        XCTAssertEqual(FoodMath.changeText(-12.4), "−12 g a day vs the week before")
-        XCTAssertEqual(FoodMath.changeText(0.6), "About the same as the week before")
+    // MARK: Over time
+
+    private func data(_ days: [(String, [String: Double])], start: String, end: String) throws -> NutritionData {
+        let json: [String: Any] = ["enabled": true, "numbers": "all", "today": end, "start": start, "end": end, "apps": ["X"], "app": NSNull(),
+                                   "days": days.map { ["date": $0.0, "app": "X", "values": $0.1, "otherApps": []] as [String: Any] }]
+        return try JSONDecoder().decode(NutritionData.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    func testWaterReadsAsGlassesAndAmounts() {
-        XCTAssertEqual(FoodMath.glasses(1000), 4)
-        XCTAssertEqual(FoodMath.glasses(1100), 4.5)
-        XCTAssertEqual(FoodMath.glasses(1180), 4.5)
-        XCTAssertEqual(FoodMath.glassesText(1500), "6")
-        XCTAssertEqual(FoodMath.glassesText(1625), "6.5")
-        XCTAssertEqual(FoodMath.water(750, units: .metric), "750 mL")
-        XCTAssertEqual(FoodMath.water(1750, units: .metric), "1.8 L")
-        XCTAssertEqual(FoodMath.water(2000, units: .imperial), "68 fl oz")
-        XCTAssertEqual(FoodMath.glassSize(.imperial), "8.5 fl oz")
-        XCTAssertEqual(FoodMath.amount("alcohol_drinks", 1), "1 drink")
-        XCTAssertEqual(FoodMath.amount("alcohol_drinks", 2), "2 drinks")
-        XCTAssertEqual(FoodMath.amount("energy_kcal", 2150), "2,150 kcal")
-        XCTAssertEqual(FoodMath.amount("sodium_mg", 2476), "2,476 mg")
+    /// Averaged over only the days with a drink, a week with one night out would read as drinking every day.
+    func testADayLoggedWithoutAlcoholCountsAsNone() throws {
+        let some = try data([("2026-10-13", ["protein_g": 100, "alcohol_drinks": 3]), ("2026-10-14", ["protein_g": 80]), ("2026-10-16", ["energy_kcal": 2000])],
+                            start: "2026-10-13", end: "2026-10-19")
+        let alcohol = FoodSeries("alcohol_drinks", some, mode: .all, units: .metric).points
+        XCTAssertEqual(alcohol.map(\.value), [3, 0, 0], "the day with nothing logged at all stays out")
+        XCTAssertEqual(alcohol.average, 1)
+        // Every other amount averages the days it was logged.
+        XCTAssertEqual(FoodSeries("protein_g", some, mode: .all, units: .metric).points.average, 90)
+        // Someone who never logs any isn't told they had none.
+        let never = try data([("2026-10-13", ["protein_g": 100]), ("2026-10-14", ["protein_g": 80, "alcohol_drinks": 0])], start: "2026-10-13", end: "2026-10-19")
+        XCTAssertEqual(FoodSeries("alcohol_drinks", never, mode: .all, units: .metric).points.map(\.value), [0], "only the day that says so")
     }
 
-    func testMacroBalanceIsAShareOfGramsOfWhatWasLogged() throws {
-        let day = try XCTUnwrap(try fixture("nutrition-all").days.last)
-        let parts = FoodMath.parts(day)
-        XCTAssertEqual(parts.map(\.key), ["protein_g", "carbs_g", "fat_g"])
-        XCTAssertEqual(parts.map(\.grams), [125, 210, 90])
-        XCTAssertEqual(parts.map(\.percent), [29, 49, 21])
-        let noFat = FoodDay(date: "2026-10-19", app: "X", values: ["protein_g": 30, "carbs_g": 90], otherApps: [])
-        XCTAssertEqual(FoodMath.parts(noFat).map(\.percent), [25, 75])
-        XCTAssertTrue(FoodMath.parts(FoodDay(date: "2026-10-19", app: "X", values: ["energy_kcal": 900], otherApps: [])).isEmpty)
-    }
-
-    func testNoAmountsMeansNoMacrosOrHydration() {
-        // The web's views: Today, Trends, Macros, Hydration, Log; with no amounts, Today, Trends and Log.
-        XCTAssertEqual(NutritionTab.visible(.none), [.today, .trends, .log])
-        XCTAssertEqual(NutritionTab.visible(.noEnergy), [.today, .trends, .macros, .hydration, .log])
-        XCTAssertEqual(NutritionTab.visible(.all), [.today, .trends, .macros, .hydration, .log])
-        // A server without the food log (404): no Today or Log.
-        XCTAssertEqual(NutritionTab.visible(.all, logging: false), [.trends, .macros, .hydration])
-        XCTAssertEqual(NutritionTab.visible(.none, logging: false), [.trends])
-    }
-
-    func testTheAverageDayCountsOnlyTheDaysEachWasLogged() throws {
-        // AverageCard in src/pages/Nutrition.tsx: a day without a nutrient doesn't count as zero.
-        let days = [FoodDay(date: "2026-10-17", app: "X", values: ["protein_g": 100, "fiber_g": 20], otherApps: []),
-                    FoodDay(date: "2026-10-18", app: "X", values: ["protein_g": 120], otherApps: []),
-                    FoodDay(date: "2026-10-19", app: "X", values: ["protein_g": 110, "carbs_g": 200], otherApps: [])]
-        let avg = FoodAverageCard.averages(days)
-        XCTAssertEqual(avg["protein_g"], 110)
-        XCTAssertEqual(avg["fiber_g"], 20)
-        XCTAssertEqual(avg["carbs_g"], 200)
-        XCTAssertNil(avg["fat_g"])
+    func testLongRangesAreAnAverageDayInEachWeek() throws {
+        let start = "2026-07-06"
+        let days = (0..<100).map { (Day.add(start, $0), ["protein_g": $0 < 7 ? 70.0 : 100]) }
+        let long = try data(days.map { $0 }, start: start, end: Day.add(start, 99))
+        XCTAssertTrue(FoodSeries.byWeek(long))
+        let bars = FoodSeries("protein_g", long, mode: .all, units: .metric).bars
+        XCTAssertEqual(bars.first, Point(date: "2026-07-06", value: 70))
+        XCTAssertEqual(bars.dropFirst().first?.value, 100)
+        XCTAssertFalse(FoodSeries.byWeek(try data([], start: start, end: Day.add(start, 89))))
+        // Water is in the person's own unit, from every app.
         let all = try fixture("nutrition-all")
-        XCTAssertEqual(FoodAverageCard.averages(all.days).keys.sorted(), FoodMath.order.filter { n in all.days.contains { $0.values[n] != nil } }.sorted())
-        XCTAssertNil(FoodAverageCard.averages(try fixture("nutrition-no-energy").days)["energy_kcal"], "never energy in no_energy")
+        let ounces = FoodSeries("water_ml", all, mode: .all, units: .imperial)
+        XCTAssertEqual(ounces.points.count, all.water.count)
+        XCTAssertEqual(try XCTUnwrap(ounces.points.first?.value), all.water[0].value / 29.5735, accuracy: 0.001)
+        XCTAssertEqual(ounces.written(8), "8\u{a0}fl oz")
+    }
+
+    func testTheDaysLoggedAreEveryDayOfTheRange() throws {
+        let data = try fixture("nutrition-all")
+        let cells = DaysLogged.cells(data)
+        XCTAssertEqual(cells.count, 14)
+        XCTAssertEqual(cells.filter(\.on).count, 12)
+        XCTAssertFalse(try XCTUnwrap(cells.first { $0.date == "2026-10-15" }).on)
+        // October 6, 2026 is a Tuesday: the second column of the first week.
+        XCTAssertEqual([cells[0].week, cells[0].weekday], [0, 1])
+        XCTAssertEqual([cells[6].week, cells[6].weekday], [1, 0])
+        // A year's months, every other one.
+        let year = DaysLogged.cells(try self.data([], start: "2025-10-20", end: "2026-10-19"))
+        XCTAssertEqual(DaysLogged.months(year).map(\.date), ["2025-12-01", "2026-02-01", "2026-04-01", "2026-06-01", "2026-08-01", "2026-10-01"])
+    }
+
+    // MARK: Words
+
+    /// No scores, nothing left to eat, no praise and no blame, anywhere on the page; and its words are the web's.
+    func testThePagesWords() throws {
+        let app = try ["Dashboard/NutritionScreen", "Nutrition/FoodDayView", "Nutrition/FoodComposer", "Nutrition/FoodEntrySheet", "Nutrition/FoodOverTime", "Nutrition/EstimateReview",
+                       "Nutrition/NutritionChatModel", "Nutrition/FoodDayModel"].map { try web("ios/HealthOSSync/\($0).swift") }.joined()
+        for word in ["remaining", " left to", "over your", "under your", "Good job", "Great", "cheat", "burn", "Tone.watch", "Tone.error", "Palette.watch", "Palette.error"] {
+            XCTAssertFalse(app.contains(word), word)
+        }
+        let page = try ["src/pages/Nutrition.tsx", "src/pages/NutritionChat.tsx", "src/pages/FoodLog.tsx"].map(web).joined().replacing(/\s+/, with: " ")
+        for words in ["What did you have?", "Two eggs on toast and a coffee", "Greek yogurt, or the number under a barcode", "Working it out", "Make the list", "Estimate", "Look it up",
+                      "Search foods", "Remove the photo", "The photo you chose", "Know the amounts?", "Type them in", "Check this before it's saved", "Something wrong?",
+                      "The coffee had no milk", "Estimate again", "Together", "Discard", "Log again", "Nothing found. Try fewer words, or other ones.",
+                      "Type in the amounts from its label instead.", "Search for the food by name instead.", "healthOS's server sends them your search, never your name.",
+                      "What you logged", "Nothing logged here", "What you add shows here. Choose an entry to change or delete it.", "So far today", "The whole day",
+                      "No amounts came with what was logged.", "This adds up what you log. There's nothing yet.", "Nothing was logged that day.", "Choose which", "None logged.",
+                      "logged here, to change or delete", "Type it in", "Change this", "You can leave this empty.", "What was it?", "How many",
+                      "The amounts for this food aren't known.", "Add to the log", "Save changes", "Delete entry", "It goes from this day's log and its totals. You can't undo this.",
+                      "Only you can see what you log.", "Change what shows, set your own targets, or turn Nutrition off", "Your target", "An average day in each week",
+                      "Protein, carbs and fat", "What tends to go together", "That doesn't show that one causes the other", "Which app counts",
+                      "When two apps have the same day, use", "The one with the most in it", "Food apps copy each other's logs, so healthOS counts one a day and never adds them up.",
+                      "Nothing logged in these days", "Log something", "Keep track of what you eat and drink", "How much do you want to see?", "It stays yours", "Only you see it",
+                      "Never on the Family board, and never in the admin screens.", "Off until you choose", "McFly sees what you see", "No scores and no targets",
+                      "You can set a target of your own. healthOS never suggests one."] {
+            XCTAssertTrue(app.contains(words), "here: \(words)")
+            XCTAssertTrue(page.contains(words), "the web: \(words)")
+        }
+        // The iPhone's own part keeps its privacy words.
+        XCTAssertEqual(FoodDayPage.healthWords(.noEnergy), "Food you log on this iPhone is saved to Apple Health too, with only the amounts you see. healthOS doesn't count it twice.")
+        XCTAssertEqual(FoodDayPage.healthWords(.none), "You chose to see no amounts, so what you log here isn't saved to Apple Health.")
+    }
+
+    private func web(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else { throw XCTSkip("\(path) isn't next to the app") }
+        return text
     }
 }

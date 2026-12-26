@@ -155,7 +155,9 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(protein.change("", from: nil, .metric), .none)
         XCTAssertEqual(protein.change("", from: 90, .metric), .to(nil), "blank clears it")
         XCTAssertEqual(protein.change("120", from: 90, .metric), .to(120))
-        for text in ["5", "501", "12.5", "x"] { XCTAssertEqual(protein.change(text, from: 90, .metric), .bad, text) }
+        for text in ["5", "501", "12.5", "50.5", "1.5", "x"] { XCTAssertEqual(protein.change(text, from: 90, .metric), .bad, text) }
+        XCTAssertEqual(water.change("1,200", from: 2000, .metric), .to(1200))
+        XCTAssertEqual(water.change("1.5", from: 2000, .metric), .bad, "asked about, not 15")
         // One that reads the same isn't sent, whatever the server keeps after the point.
         XCTAssertEqual(water.text(2000, .imperial), "68")
         XCTAssertEqual(water.change("68", from: 2000, .imperial), .none)

@@ -11,7 +11,7 @@ struct CardChoices: View {
     /// The page's parts in the two groups: the ones it shows by default, then the extras. Nutrition's only with it on. A
     /// server older than optional cards has no extras, and knows only its own cards.
     static func groups(_ page: CardPage, nutrition: Bool, optionalCards: Bool) -> (onPage: [DashboardCard], more: [DashboardCard]) {
-        let cards = (Cards.pages(nutrition: nutrition, optionalCards: optionalCards).first { $0.page == page }?.cards ?? []).filter { !Cards.gone.contains($0.id) }
+        let cards = Cards.pages(nutrition: nutrition, optionalCards: optionalCards).first { $0.page == page }?.cards ?? []
         let extra = { (c: DashboardCard) in optionalCards && c.optional }
         return (cards.filter { !extra($0) }, cards.filter(extra))
     }
@@ -52,10 +52,4 @@ struct CardChoices: View {
             }
         }
     }
-}
-
-extension Cards {
-    /// Nothing on any page is behind these any more (CardChoices.tsx ON_THE_IPHONE), so they're no longer offered. "Show
-    /// all" leaves them as they're stored.
-    static let gone: Set<String> = ["home.food", "body.story", "body.metrics", "body.energy", "body.workout"]
 }

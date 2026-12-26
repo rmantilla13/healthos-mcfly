@@ -1,9 +1,7 @@
 import SwiftUI
 
-// Lab results (shared/labs.ts, GET /api/labs), and their words and bar (src/components/LabRange.tsx), shared by the
-// Blood records page (slice L, whose folder this is) and Body's "Key biomarkers" card (slice I). Keep these signatures:
-// LabsData and its parts, `LabWords.statusLabel/statusHint/rangeLabel/rangeText/number`, `LabRangeBar(result:compact:)`
-// and `dashboard.labs()`. Nothing here judges a result: a status only says where a number sits against a range.
+// Blood results (shared/labs.ts, GET /api/labs), their words (src/components/LabRange.tsx) and their calls, for the Blood
+// records page and Body's blood tests. Nothing here judges a result: a status only says where a number sits on a range.
 
 /// Where a result sits against its range. Never a verdict: "below the range", not "low" or "bad".
 enum LabStatus: String, Codable {
@@ -148,23 +146,90 @@ struct LabsData: Codable, Equatable {
     @Lossy var count: Int?
     @LossyArray var markers: [LabMarker]
     @LossyArray var panels: [LabPanel]
+}
 
-    /// The latest results, most recently collected first (Body's card shows six): a stable sort keeps the catalogue's
-    /// order within a day, as BiomarkersCard.tsx does.
-    func latest(_ count: Int) -> [LabMarker] {
-        Array(markers.enumerated().sorted { a, b in
-            a.element.latest.collected != b.element.latest.collected ? a.element.latest.collected > b.element.latest.collected : a.offset < b.offset
-        }.map(\.element).prefix(count))
+/// An original lab report, kept in the person's account (LabDocument): what it is, not what's in it.
+struct LabDocument: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let mime: String
+    let size: Int
+    let uploadedAt: Double
+    /// When its results were read, if ever.
+    var readAt: Double?
+
+    var icon: String { mime == "application/pdf" ? "doc.text" : "photo" }
+
+    /// "PDF, 1.2 MB, added Dec 3, 2026, results read Dec 4, 2026"
+    var about: String {
+        let type = ["application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP"][mime]
+        let kb = Double(size) / 1024
+        let weight = kb < 1024 ? "\(max(1, Int(kb.rounded()))) KB" : "\(Fmt.number(kb / 1024, 1)) MB"
+        func day(_ ms: Double) -> String { LabWords.date(Day.of(Date(timeIntervalSince1970: ms / 1000))) }
+        return [type, weight, "added \(day(uploadedAt))", readAt.map { "results read \(day($0))" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
+/// A row Claude read from a report: a draft to check (LabDraft). No `collected` when the report showed no date, or, with
+/// `dateDropped`, when the one read couldn't be used.
+struct LabDraft: Codable, Equatable {
+    var collected: String?
+    let name: String
+    let valueText: String
+    var unit: String?
+    var refText: String?
+    var lab: String?
+    var panel: String?
+    var dateDropped: Bool?
+}
+
+struct LabExtract: Decodable, Equatable {
+    @LossyArray var rows: [LabDraft]
+    var note: String?
+}
+
 extension APIClient {
+    private struct Documents: Decodable { @LossyArray var documents: [LabDocument] }
+    private struct Saved: Decodable { let document: LabDocument }
+    private struct Added: Decodable { let added: Int }
+
     /// GET /api/labs. It's older than this branch, so every server with accounts has it.
     func labs() async throws -> LabsData { try await get("/labs") }
+
+    func labDocuments() async throws -> [LabDocument] { (try await get("/labs/documents") as Documents).documents }
+
+    /// A kept report itself, held in memory only.
+    func labDocument(_ id: String) async throws -> Data { try await request("/labs/documents/\(id)", timeout: 120) }
+
+    /// Keeps a report, as its own bytes. Reading it is a separate request, made only when the person asks.
+    func keepReport(_ file: LabFile) async throws -> LabDocument {
+        // Headers carry Latin-1 only: the name goes URI-encoded, and the server decodes it.
+        let name = file.name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "Lab%20report"
+        let data = try await request("/labs/documents", method: "POST", body: file.data, contentType: file.mime, headers: ["X-Filename": name], timeout: 180)
+        return try JSONDecoder().decode(Saved.self, from: data).document
+    }
+
+    func deleteReport(_ id: String) async throws { _ = try await request("/labs/documents/\(id)", method: "DELETE", body: Data("{}".utf8)) }
+
+    /// Claude reads a kept report: a draft for the person to check, nothing saved.
+    func readReport(_ id: String) async throws -> LabExtract {
+        let data = try await request("/labs/extract", query: [URLQueryItem(name: "document", value: id)], method: "POST", body: Data("{}".utf8), timeout: 180)
+        return try JSONDecoder().decode(LabExtract.self, from: data)
+    }
+
+    func addLabs(_ rows: [[String: String]], source: String) async throws -> Int {
+        (try await sendJSON("POST", "/labs", ["results": rows, "source": source]) as Added).added
+    }
+
+    func changeLab(_ id: String, _ row: [String: String]) async throws {
+        _ = try await request("/labs/\(id)", method: "PATCH", body: try JSONSerialization.data(withJSONObject: row))
+    }
+
+    func deleteLab(_ id: String) async throws { _ = try await request("/labs/\(id)", method: "DELETE", body: Data("{}".utf8)) }
 }
 
 extension Dashboard {
-    /// Every lab result (the Blood records page, Body's Key biomarkers card).
+    /// Every blood result (Blood records, Body's blood tests).
     func labs() async throws -> LabsData { try await fetch { try await $0.labs() } }
 }
 
@@ -223,98 +288,125 @@ enum LabWords {
         }
     }
 
-    /// Up to three significant figures, without trailing zeros: 4.5, 0.45, 1,245 (labNumber).
-    static func number(_ v: Double) -> String {
-        let a = abs(v)
-        let digits = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3
-        return v.formatted(.number.precision(.fractionLength(0...digits)))
-    }
-
     /// A number as JavaScript writes it in a template: 5, 4.5.
     private static func plain(_ v: Double) -> String {
         v == v.rounded() && abs(v) < 1e15 ? String(Int(v)) : String(v)
     }
-}
 
-/// The web's lab colours (styles.css, "Lab tests"): the shaded range, the result's mark, and the status chips.
-enum LabColors {
-    static let band: Themed<CSSColor> = Themed(0xCDEBC4, 0x2A5426)
-    static let dot: Themed<CSSColor> = Themed(0x0B0B0B, 0xF0EFEC)
-    static let out: Themed<CSSColor> = Themed(0xC4521F, 0xF08A5D)
-    static let withinBg: Themed<CSSColor> = Themed(0xDFF3D8, 0x1D3A1B)
-    static let withinInk: Themed<CSSColor> = Themed(0x1F6B1F, 0x8FDC85)
-    static let outBg: Themed<CSSColor> = Themed(0xFFE4D4, 0x432617)
-    static let outInk: Themed<CSSColor> = Themed(0x9A3F17, 0xF4A97F)
-    static let noneBg: Themed<CSSColor> = Themed(0xEFEFEC, 0x262625)
+    // MARK: Written for the page (LabRange.tsx)
 
-    /// By the CSS's names, for the test that reads styles.css.
-    static let all: [String: Themed<CSSColor>] = [
-        "lab-band": band, "lab-dot": dot, "lab-out": out, "lab-within-bg": withinBg, "lab-within-ink": withinInk,
-        "lab-out-bg": outBg, "lab-out-ink": outInk, "lab-none-bg": noneBg,
-    ]
-}
+    static func isOut(_ r: LabResult) -> Bool { r.status == .below || r.status == .above }
 
-/// A result against its range (LabRangeBar): a track, the range shaded on it, and the result as a dot, hollow when it was
-/// printed with "<" or ">", in the out colour outside the range. One-sided ranges ("<200", ">39") shade from zero or to
-/// the end; a result far outside sits at the edge. Decorative: the range and status are always written beside it.
-/// Without a range it draws nothing, or, `compact` (Body's card, in a row of them), an empty track's space.
-struct LabRangeBar: View {
-    let result: LabResult
-    var compact = false
+    /// The server rounds a marker's values to four figures: this writes them whole, without the noise subtracting adds.
+    static func number(_ v: Double) -> String { v.formatted(.number.precision(.significantDigits(1...4))) }
 
-    /// Where the band and the dot sit along the track, 0 to 1; nil without a range to draw.
-    static func layout(_ result: LabResult) -> (bandFrom: Double, bandTo: Double, dot: Double?)? {
-        guard let range = result.range, range.low != nil || range.high != nil else { return nil }
-        let lo: Double, hi: Double, from: Double, to: Double
-        if let low = range.low, let high = range.high {
-            let pad = nonZero((high - low) * 0.6) ?? nonZero(abs(high) * 0.2) ?? 1
-            lo = max(low >= 0 ? 0 : -.infinity, low - pad)
-            hi = high + pad
-            (from, to) = (low, high)
-        } else if let high = range.high {
-            lo = 0
-            hi = nonZero(high * 1.6) ?? 1
-            (from, to) = (0, high)
-        } else {
-            let low = range.low ?? 0
-            lo = 0
-            hi = nonZero(low * 2) ?? 1
-            (from, to) = (low, hi)
-        }
-        func t(_ v: Double) -> Double { min(1, max(0, (v - lo) / (nonZero(hi - lo) ?? 1))) }
-        return (t(from), t(to), result.value.map(t))
+    static func printed(_ r: LabResult) -> String { r.unit.isEmpty ? r.valueText : "\(r.valueText) \(r.unit)" }
+
+    /// "Dec 3, 2026", always with its year: tests are often a year apart.
+    static func date(_ day: String) -> String { Fmt.day(day, "MMMdyyyy") }
+
+    /// "Dec 3, 2026 at Quest"
+    static func from(_ collected: String, _ lab: String) -> String { date(collected) + (lab.isEmpty ? "" : " at \(lab)") }
+    static func from(_ r: LabResult) -> String { from(r.collected, r.lab) }
+
+    static func count(_ n: Int, _ word: String) -> String { "\(Fmt.number(Double(n))) \(word)\(n == 1 ? "" : "s")" }
+
+    /// "Up 12 since March": the latest result next to the test before it. Only two exact numbers on one scale are
+    /// subtracted; anything else ("<0.3", a word, a unit that can't be converted) says what the last one was instead.
+    static func sinceLast(_ m: LabMarker, today: String) -> String {
+        guard let last = m.history.last(where: { $0.collected < m.latest.collected }) else { return "First test" }
+        let sameMonth = last.collected.prefix(7) == m.latest.collected.prefix(7), sameYear = last.collected.prefix(4) == today.prefix(4)
+        let when = Fmt.day(last.collected, (sameMonth ? "MMMd" : "MMMM") + (sameYear ? "" : "yyyy"))
+        func value(_ r: LabResult) -> Double? { m.points.first { $0.id == r.id }?.value }
+        guard let before = value(last), let now = value(m.latest) else { return "Was \(printed(last)) \(sameMonth ? "on" : "in") \(when)" }
+        // One converted from another unit has decimals no lab printed: as many as the latest result has.
+        let places = unitKey(last.unit) == unitKey(m.latest.unit) ? 9 : decimals(m.latest.valueText, m.latest.value ?? 0)
+        let scale = pow(10, Double(places)), change = ((now - before) * scale).rounded() / scale
+        return change == 0 ? "No change since \(when)" : "\(change > 0 ? "Up" : "Down") \(number(abs(change))) since \(when)"
     }
 
-    private static func nonZero(_ v: Double) -> Double? { v == 0 || v.isNaN ? nil : v }
+    /// How many decimals a result was printed with: "5.0 H" has one, "1,250" none (decimalsOf). `value`: the number it was read as.
+    static func decimals(_ text: String, _ value: Double) -> Int {
+        guard let m = text.firstMatch(of: /(\d[\d.,]*)?[.,](\d+)/) else { return 0 }
+        return Double("\((m.1 ?? "").filter(\.isNumber)).\(m.2)") == abs(value) ? m.2.count : 0
+    }
 
-    @Environment(\.colorScheme) private var scheme
+    /// One spelling per unit: "µg/dL", "mcg/dL" and "ug/dl" are the same (unitKey).
+    static func unitKey(_ unit: String) -> String {
+        var k = unit.lowercased().filter { !$0.isWhitespace }
+        for (from, to) in [("µ", "u"), ("μ", "u"), ("mcg", "ug"), ("²", "2"), ("^2", "2"), ("³", "3")] { k = k.replacingOccurrences(of: from, with: to) }
+        if k.hasPrefix("x") { k.removeFirst() }
+        k = k.replacing(/10[e*]/) { _ in "10^" }.replacing(/10\((\d+)\)/) { "10^\($0.1)" }
+        return sameUnit[k] ?? k
+    }
 
-    var body: some View {
-        if let at = Self.layout(result) {
-            GeometryReader { geo in
-                let w = geo.size.width
-                let out = result.status == .below || result.status == .above
-                let mark = (out ? LabColors.out : LabColors.dot).color
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.mark).frame(height: 2)
-                    Capsule().fill(LabColors.band.color).frame(width: max(0, (at.bandTo - at.bandFrom) * w), height: 6)
-                        .offset(x: at.bandFrom * w)
-                    if let dot = at.dot {
-                        Circle()
-                            .fill(result.qualifier != nil ? Palette.surface : mark)
-                            .overlay { if result.qualifier != nil { Circle().strokeBorder(mark, lineWidth: 2) } }
-                            .frame(width: 10, height: 10)
-                            .background(Circle().fill(Palette.surface).padding(-2))
-                            .offset(x: dot * w - 5)
-                    }
-                }
-                .frame(height: 10)
-            }
-            .frame(maxWidth: compact ? .infinity : 170)
-            .frame(height: 10)
-            .accessibilityHidden(true)
-        } else if compact {
-            Color.clear.frame(height: 10).accessibilityHidden(true)
+    private static let sameUnit = [
+        "k/ul": "10^3/ul", "thou/ul": "10^3/ul", "10^3/mm3": "10^3/ul", "10^9/l": "10^3/ul", "m/ul": "10^6/ul", "mil/ul": "10^6/ul", "10^6/mm3": "10^6/ul",
+        "10^12/l": "10^6/ul", "uiu/ml": "miu/l", "uu/ml": "miu/l", "mu/l": "miu/l", "ug/l": "ng/ml", "ng/l": "pg/ml", "iu/l": "u/l", "ml/min/1.73": "ml/min/1.73m2",
+    ]
+
+    /// Why some of a marker's results aren't on its chart, one sentence for each reason (undrawnReasons).
+    static func undrawn(_ m: LabMarker) -> [String] {
+        let rest = m.history.filter { h in !m.points.contains { $0.id == h.id } }
+        let words = rest.filter { $0.value == nil }.count, bounded = rest.filter { $0.value != nil && $0.qualifier != nil }.count, units = rest.count - words - bounded
+        func are(_ n: Int) -> String { n == 1 ? "One result is" : "\(n) results are" }
+        func notDrawn(_ n: Int) -> String { n == 1 ? "it isn't drawn" : "they aren't drawn" }
+        var out: [String] = []
+        if bounded > 0 { out.append("\(are(bounded)) printed with < or >, so \(bounded == 1 ? "it has" : "they have") no exact value to draw.") }
+        if words > 0 { out.append("\(are(words)) \(words == 1 ? "a word, not a number" : "words, not numbers"), so \(notDrawn(words)).") }
+        if units > 0 { out.append("\(are(units)) in a unit that can't be put on the same scale as the latest result\(m.latest.unit.isEmpty ? "" : " (\(m.latest.unit))"), so \(notDrawn(units)).") }
+        return out
+    }
+}
+
+/// The page's lists, in its order (Labs.tsx).
+extension LabsData {
+    struct Group: Identifiable {
+        let id: String
+        let markers: [LabMarker]
+        var latest: LabResult { markers[0].latest }
+    }
+
+    struct Test: Identifiable {
+        let id: String
+        let panels: [LabPanel]
+        var results: Int { panels.reduce(0) { $0 + $1.results.count } }
+    }
+
+    var out: [LabMarker] { markers.filter { LabWords.isOut($0.latest) } }
+
+    /// The markers under the test each came from, newest first, then by panel, with what was on none at the end.
+    func groups(_ markers: [LabMarker]) -> [Group] {
+        Self.grouped(markers) { "\(LabWords.from($0.latest))\n\($0.latest.panel)" }.map { Group(id: $0.id, markers: $0.items) }.enumerated().sorted { x, y in
+            let a = x.element.latest, b = y.element.latest
+            if a.collected != b.collected { return a.collected > b.collected }
+            if a.panel.isEmpty != b.panel.isEmpty { return b.panel.isEmpty }
+            let order = a.panel.localizedCompare(b.panel)
+            return order == .orderedSame ? x.offset < y.offset : order == .orderedAscending
+        }.map(\.element)
+    }
+
+    /// Every test, as one day at one lab.
+    var tests: [Test] { Self.grouped(panels) { LabWords.from($0.collected, $0.lab) }.map { Test(id: $0.id, panels: $0.items) } }
+
+    /// When one test is behind them all, it's named once.
+    var oneTest: String? {
+        guard let first = markers.first.map({ LabWords.from($0.latest) }), markers.allSatisfy({ LabWords.from($0.latest) == first }) else { return nil }
+        return first
+    }
+
+    var finding: String {
+        if !out.isEmpty { return "\(out.count) of \(LabWords.count(markers.count, "marker")) \(out.count == 1 ? "is outside its" : "are outside their") range" }
+        return markers.contains { $0.latest.status != nil } ? "Nothing is outside its range" : "Latest results"
+    }
+
+    private static func grouped<T>(_ items: [T], by key: (T) -> String) -> [(id: String, items: [T])] {
+        var order: [String] = [], groups: [String: [T]] = [:]
+        for item in items {
+            let k = key(item)
+            if groups[k] == nil { order.append(k) }
+            groups[k, default: []].append(item)
         }
+        return order.map { ($0, groups[$0]!) }
     }
 }

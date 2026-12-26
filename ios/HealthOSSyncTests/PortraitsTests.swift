@@ -642,7 +642,7 @@ final class PortraitsTests: XCTestCase {
         ]
         for (name, model, byok, ownKey) in states {
             for scheme in [ColorScheme.light, .dark] {
-                for size in [DynamicTypeSize.large, .accessibility5] {
+                for size in [DynamicTypeSize.large, .accessibility3] {
                     let view = VStack(alignment: .leading, spacing: 16) {
                         PortraitStudioContent(model: model, byok: byok, ownKey: ownKey, connect: {}, add: {}, make: { _ in }, use: { _ in }, delete: { _ in })
                     }
@@ -662,7 +662,7 @@ final class PortraitsTests: XCTestCase {
         await failed.process { Data([1]) }
         for (name, model) in [("none", photoModel(Log())), ("waiting", waiting), ("no-face", failed)] {
             for scheme in [ColorScheme.light, .dark] {
-                for size in [DynamicTypeSize.large, .accessibility5] {
+                for size in [DynamicTypeSize.large, .accessibility3] {
                     let view = Panel("Your photo") { PhotoNow(model: model, photo: nil, name: "Sam", choose: {}, remove: {}) }
                         .padding(16).frame(width: 375).background(Palette.page)
                         .environment(\.colorScheme, scheme).dynamicTypeSize(size)

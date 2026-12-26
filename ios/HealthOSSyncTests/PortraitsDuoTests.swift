@@ -8,13 +8,7 @@ import XCTest
 ///
 /// PNGs go to TEST_RUNNER_DUO_SHOTS (`studio-<state>-<light|dark>[-<size>].png`).
 @MainActor
-final class PortraitsDuoTests: XCTestCase {
-    private func fixture(_ name: String) throws -> Data {
-        let url = Bundle(for: Self.self).url(forResource: name, withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).json")
-        return try XCTUnwrap(try? Data(contentsOf: url), "missing fixture \(name).json")
-    }
-
+final class PortraitsDuoTests: MadeUpCase {
     private static func picture() -> Data {
         UIGraphicsImageRenderer(size: CGSize(width: 300, height: 450)).pngData { ctx in
             UIColor(white: 0.6, alpha: 1).setFill()
@@ -41,7 +35,7 @@ final class PortraitsDuoTests: XCTestCase {
 
     /// The studio with portraits-studio.json's photos and portraits, none being made.
     private func studio() async throws -> some View {
-        let full = try JSONDecoder().decode(PortraitList.self, from: fixture("portraits-studio"))
+        let full = try JSONDecoder().decode(PortraitList.self, from: MadeUp.fixture("portraits-studio"))
         let list = PortraitList(portraits: full.portraits.filter { $0.status != "pending" }, chosen: full.chosen, canGenerate: true)
         let model = PortraitStudioModel(service: service(Reads(), list: list))
         await model.read()
@@ -58,21 +52,6 @@ final class PortraitsDuoTests: XCTestCase {
     }
 
     // MARK: State across a fold (P4, P14)
-
-    private final class NoServer: URLProtocol {
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func startLoading() {
-            let response = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"error":"Not found"}"#.utf8))
-            client?.urlProtocolDidFinishLoading(self)
-        }
-        override func stopLoading() {}
-    }
-
-    override func setUp() async throws { APIClient.answering(with: [NoServer.self]) }
-    override func tearDown() async throws { APIClient.answering(with: []) }
 
     /// Profile reads the list once on showing, and a fold (one column to two panes, and back) reads nothing more.
     func testAFoldDoesNotReadTheListAgain() async throws {

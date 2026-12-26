@@ -120,6 +120,7 @@ extension View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
+            .fixedSize(horizontal: false, vertical: true) // a tight page would press it to 44 and its words would spill out
             .background(Palette.surface, in: shape)
             .overlay(shape.strokeBorder(problem ? Palette.error : Palette.mark))
     }

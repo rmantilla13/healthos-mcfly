@@ -84,7 +84,7 @@ final class SharedModelsTests: XCTestCase {
         LabResult(valueText: text ?? value.map { String($0) } ?? "Negative", value: value, qualifier: qualifier, unit: "mmol/L", range: range, status: status)
     }
 
-    func testLabsDecodeAndTheLatestComeFirst() throws {
+    func testLabsDecode() throws {
         let data = try decode(LabsData.self, """
         {"today":"2026-10-26","demo":true,"count":3,"markers":[
           {"key":"ldl","name":"LDL cholesterol","group":"Lipids","otherUnits":0,"points":[{"id":"1","date":"2026-01-02","value":3.1}],
@@ -100,7 +100,6 @@ final class SharedModelsTests: XCTestCase {
         """)
         XCTAssertEqual(data.markers.map(\.key), ["ldl", "tsh"], "one that can't be read is left out")
         XCTAssertEqual(data.demo, true)
-        XCTAssertEqual(data.latest(6).map(\.key), ["tsh", "ldl"], "the most recently collected first")
         XCTAssertEqual(LabWords.statusLabel(data.markers[1].latest), "Above typical range")
         XCTAssertEqual(LabWords.rangeLabel(data.markers[1].latest), "0.4-4.0 (typical adult, adults)")
     }
@@ -128,9 +127,6 @@ final class SharedModelsTests: XCTestCase {
         XCTAssertEqual(LabWords.rangeText(3.5, 5), "3.5–5")
         XCTAssertEqual(LabWords.rangeText(nil, 199), "≤ 199")
         XCTAssertEqual(LabWords.rangeText(40, nil), "≥ 40")
-        XCTAssertEqual(LabWords.number(4.5), 4.5.formatted(.number.precision(.fractionLength(0...2))))
-        XCTAssertEqual(LabWords.number(0.4567), 0.457.formatted(.number.precision(.fractionLength(0...3))))
-        XCTAssertEqual(LabWords.number(1245.6), 1246.0.formatted(.number.precision(.fractionLength(0))))
         // The web's own words, so the copies can't drift.
         if let labs = try? web("shared/labs.ts") {
             for line in ["return `${where} ${r.range?.kind === 'typical' ? 'typical range' : 'range'}`;", "return 'No range printed';",
@@ -139,39 +135,6 @@ final class SharedModelsTests: XCTestCase {
                          "return `Printed as ${r.valueText}, which could fall on either side of the range.`;"] {
                 XCTAssertTrue(labs.contains(line), line)
             }
-        }
-    }
-
-    /// The bar (LabRangeBar.tsx): the band padded on both sides, one-sided ranges from zero, a far result at the edge.
-    func testTheLabBarPlacesTheResultAsTheWebDoes() throws {
-        let both = try XCTUnwrap(LabRangeBar.layout(result(value: 5, range: LabRange(low: 4, high: 6, text: ""), status: .within)))
-        // pad = 2 × 0.6 = 1.2: from 2.8 to 7.2.
-        XCTAssertEqual(both.bandFrom, (4 - 2.8) / 4.4, accuracy: 0.001)
-        XCTAssertEqual(both.bandTo, (6 - 2.8) / 4.4, accuracy: 0.001)
-        XCTAssertEqual(both.dot ?? -1, 0.5, accuracy: 0.001)
-        let below = try XCTUnwrap(LabRangeBar.layout(result(value: 100, range: LabRange(low: nil, high: 200, text: "<200"), status: .within)))
-        XCTAssertEqual(below.bandFrom, 0)
-        XCTAssertEqual(below.bandTo, 200 / 320, accuracy: 0.001)
-        let far = try XCTUnwrap(LabRangeBar.layout(result(value: 900, range: LabRange(low: 40, high: nil, text: ">40"), status: .above)))
-        XCTAssertEqual(far.bandTo, 1)
-        XCTAssertEqual(far.dot, 1, "a result far outside sits at the edge")
-        XCTAssertNil(LabRangeBar.layout(result(value: 1, range: nil, status: nil)))
-    }
-
-    /// The lab colours are the web's, light and dark (styles.css's "Lab tests" block, which the theme test doesn't read).
-    func testTheLabColoursAreTheWebs() throws {
-        let css = try web("src/styles.css")
-        let block = try XCTUnwrap(css.range(of: "/* ---------- Lab tests").map { String(css[$0.lowerBound...].prefix(1400)) })
-        let parts = block.components(separatedBy: "@media (prefers-color-scheme: dark)")
-        XCTAssertEqual(parts.count, 2)
-        func values(_ text: String) -> [String: String] {
-            Dictionary(text.matches(of: /--(lab-[a-z-]+): (#[0-9a-f]{6});/).map { (String($0.1), String($0.2)) }) { a, _ in a }
-        }
-        let light = values(parts[0]), dark = values(parts[1])
-        XCTAssertEqual(Set(light.keys), Set(LabColors.all.keys))
-        for (name, token) in LabColors.all {
-            XCTAssertEqual(token.light.description, light[name], name)
-            XCTAssertEqual(token.dark.description, dark[name], name)
         }
     }
 
@@ -256,12 +219,10 @@ final class SharedModelsTests: XCTestCase {
 
     /// The chart pages' ranges are the web's (RANGES and DAY_RANGE in Detail.tsx).
     func testTheChartRangesAreTheWebs() throws {
-        let detail = try web("src/pages/Detail.tsx")
-        let block = try XCTUnwrap(detail.range(of: "export const RANGES = [").map { String(detail[$0.upperBound...].prefix { $0 != ";" }) })
-        let ranges = block.matches(of: /\{ days: (\d+), label: '([^']+)' \}/).map { ChartRange(days: Int($0.1)!, label: String($0.2)) }
+        let ui = try web("src/ui/ui.tsx")
+        let block = try XCTUnwrap(ui.range(of: "const RANGES = [").map { String(ui[$0.upperBound...].prefix { $0 != "]" }) })
+        let ranges = block.matches(of: /value: (\d+), label: '([^']+)'/).map { ChartRange(days: Int($0.1)!, label: String($0.2)) }
         XCTAssertEqual(ranges, ChartRange.standard)
-        XCTAssertTrue(detail.contains("export const DAY_RANGE = { days: DAY, label: '\(ChartRange.day.label)' };"))
-        XCTAssertTrue(detail.contains("export const DAY = \(ChartRange.day.days);"))
         XCTAssertEqual(Dashboard().rangeDays, 30, "useRange's first range")
     }
 }

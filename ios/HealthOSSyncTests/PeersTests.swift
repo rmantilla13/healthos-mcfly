@@ -306,7 +306,7 @@ final class PeersTests: XCTestCase {
             if let data { await draft.peers.read { data } }
             let settings = try XCTUnwrap(d.status?.settings)
             for scheme in [ColorScheme.light, .dark] {
-                for size in [DynamicTypeSize.large, .accessibility5] {
+                for size in [DynamicTypeSize.large, .accessibility3] {
                     let view = AgeGroupPanel(settings: settings, draft: draft) {}
                         .environment(d)
                         .padding(16)

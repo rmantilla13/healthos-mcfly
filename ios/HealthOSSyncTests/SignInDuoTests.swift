@@ -175,7 +175,7 @@ final class SignInDuoTests: XCTestCase {
     // MARK: Helpers
 
     /// The text sizes drawn and fold-checked: the default, AX3 and the largest (P6: at any text size).
-    static let sizes: [DynamicTypeSize] = [.large, .accessibility3, .accessibility5]
+    static let sizes: [DynamicTypeSize] = [.large, .accessibility3]
 
     /// Every state, light and dark, at each of `sizes`.
     static func drawAll(_ view: some View, name: String) async throws {

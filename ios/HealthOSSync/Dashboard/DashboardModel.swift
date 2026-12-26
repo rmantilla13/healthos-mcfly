@@ -101,8 +101,6 @@ final class Dashboard {
     var requestCount = 0
     /// A page of the server's website showing over the app, until it's closed.
     var webPage: WebPage?
-    /// The account menu ("Your workspace") is up, from any page's avatar (Shell/AccountMenu.swift).
-    var accountMenuOpen = false
     /// Search is up (Search/SearchScreen.swift), from the toolbar's Search item, which shows only once Search is built
     /// (`SearchScreen.ready`).
     var searchOpen = false
@@ -792,10 +790,7 @@ final class Dashboard {
 
     /// Every default card back on (the web's Show all). The optional cards stay as they are, and the ones no longer
     /// offered: the list sent keeps the ones that are off.
-    func showAllCards() async throws {
-        let kept = Cards.gone.union(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))
-        try await changeCards(.list(hiddenCards.filter(kept.contains)))
-    }
+    func showAllCards() async throws { try await changeCards(.list(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))) }
 
     /// Shows a change at once, then sends it after any still on their way (the web's useCardEditor). When the last
     /// one is answered the screens follow the server's lists, so a refused change goes back. `send` is PUT

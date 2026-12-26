@@ -213,7 +213,7 @@ struct PagePartsPanel: View {
         let nutrition = settings.nutrition == true
         let pages = Cards.pages(nutrition: nutrition, optionalCards: dashboard.optionalCards).map(\.page)
         let page = pages.contains(draft.page) ? draft.page : .home
-        let hidden = Cards.hiddenOffered(Set(dashboard.hiddenCards), nutrition: nutrition, optionalCards: dashboard.optionalCards).filter { !Cards.gone.contains($0) }
+        let hidden = Cards.hiddenOffered(Set(dashboard.hiddenCards), nutrition: nutrition, optionalCards: dashboard.optionalCards)
         Panel("What each page shows") {
             ProfileFine("Turning a part off only hides it. Your data stays.")
             Segmented("Page", value: Binding(get: { page }, set: { draft.page = $0 }), options: pages.map { .init(value: $0, label: $0.label) })
