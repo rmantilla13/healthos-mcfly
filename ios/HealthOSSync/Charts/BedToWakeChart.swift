@@ -51,7 +51,8 @@ struct BedToWakeChart: View {
         let half = TimeInterval(stepDays) * 43_200
         let picked = cursor?.wrappedValue ?? own
         return Chart {
-            ForEach(nights, id: \.date) { n in
+            // A longer range's nights stay up while a shorter one's are on their way: only those on the axis are drawn.
+            ForEach(nights.filter { $0.date >= start && $0.date <= end }, id: \.date) { n in
                 BarMark(x: .value("Night", Fmt.chartDate(n.date)), yStart: .value("Bedtime", -n.bed), yEnd: .value("Wake-up", -n.wake), width: .fixed(bar))
                     .foregroundStyle(Palette.accent)
                     .cornerRadius(min(4, bar / 2))

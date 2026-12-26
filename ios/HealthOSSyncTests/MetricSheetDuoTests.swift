@@ -19,6 +19,11 @@ import XCTest
 /// down, as the web's `-2` references are.
 @MainActor
 final class MetricSheetDuoTests: XCTestCase {
+    // On iOS 27.1 a sheet sits in a stack whose bar the system stands upright. A drawn sheet isn't presented, so there the
+    // bar would lie across its top and take 41 points: these draw it without, as on 27.0.
+    override func setUp() { UserDefaults.standard.set("off", forKey: "duoSheetStack") }
+    override func tearDown() { UserDefaults.standard.removeObject(forKey: "duoSheetStack") }
+
     private func fixture(_ name: String) throws -> MetricSheetData {
         try JSONDecoder().decode(MetricSheetData.self, from: try fixtureData(name))
     }
