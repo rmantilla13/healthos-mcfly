@@ -8,9 +8,13 @@ extension APIClient {
     /// Everything logged by hand on one day, in place of what was (POST /api/cycle/day). No fields clears the day.
     func logCycleDay(_ date: String, _ fields: CycleFields) async throws {
         struct Done: Decodable {}
+        let _: Done = try await sendJSON("POST", "/cycle/day", Self.cycleDay(date, fields))
+    }
+
+    static func cycleDay(_ date: String, _ fields: CycleFields) throws -> [String: Any] {
         var body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(fields)) as? [String: Any] ?? [:]
         body["date"] = date
-        let _: Done = try await sendJSON("POST", "/cycle/day", body)
+        return body
     }
 }
 

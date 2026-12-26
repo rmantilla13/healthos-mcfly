@@ -9,8 +9,7 @@ struct CycleScreen: View {
 
     var body: some View {
         PhaseGate {
-            // One person's, on one server, as Vitals.
-            CyclePage().id(VitalsScreen.identity(server: Config.serverURL(), user: dashboard.status?.user?.id ?? dashboard.account?.id))
+            CyclePage().id(dashboard.owner)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.page)
