@@ -266,7 +266,9 @@ final class MetricSheetDuoTests: XCTestCase {
             if let saved { UserDefaults.standard.set(saved, forKey: "serverURL") } else { UserDefaults.standard.removeObject(forKey: "serverURL") }
             MetricSheetStub.reset(month: nil)
         }
-        try await body(Dashboard())
+        let dashboard = Dashboard()
+        dashboard.signedIn()
+        try await body(dashboard)
     }
 
     private func waitForAnswers(_ count: Int) async throws {

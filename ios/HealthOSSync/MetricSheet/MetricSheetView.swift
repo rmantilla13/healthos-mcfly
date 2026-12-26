@@ -122,7 +122,7 @@ struct MetricSheetContent: View {
         if range != .day {
             if sheet.ranges.count > 1 { ranges.sheetOneSide() }
         } else if sheet.ranges.count < 2 {
-            days.frame(maxWidth: .infinity, alignment: .trailing)
+            days
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 24) {
@@ -131,7 +131,7 @@ struct MetricSheetContent: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     ranges.sheetOneSide()
-                    days.frame(maxWidth: .infinity, alignment: .trailing)
+                    days
                 }
             }
         }

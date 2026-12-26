@@ -5,12 +5,12 @@ import XCTest
 /// Scrubbing a day on Home's timeline (Dashboard/TimelineScrub.swift): the web's src/charts/scrub.ts, and the words of
 /// src/components/home/Timeline.tsx.
 @MainActor
-final class TimelineScrubTests: MadeUpCase {
+final class TimelineScrubTests: XCTestCase {
     private typealias S = TimelineScrub
 
     /// Readings to 9 AM: 100 steps an hour from 6 AM, a heart rate every hour but 7 AM.
     private func day(_ date: String = MadeUp.today, asOf: Int? = 9, total: DaySeries.Total? = nil) -> DayData {
-        let steps = (0..<24).map { h in (6...(asOf ?? 0)).contains(h) ? 100.0 : nil } as [Double?]
+        let steps = (0..<24).map { h in h >= 6 && h <= (asOf ?? -1) ? 100.0 : nil } as [Double?]
         let heart = (0..<24).map { h in h <= (asOf ?? -1) && h != 7 ? Double(50 + h) : nil } as [Double?]
         return DayData(date: date, today: MadeUp.today, asOf: asOf, metrics: [
             "steps": DaySeries(hours: steps, typical: (0..<24).map { Double($0 * 100) }, total: total),
@@ -80,12 +80,17 @@ final class TimelineScrubTests: MadeUpCase {
             XCTAssertTrue(app.contains(words), words)
         }
     }
+}
 
+/// The timeline drawn on the iPhone Duo's two displays.
+@MainActor
+final class TimelineDuoTests: MadeUpCase {
     /// Now, and a past day shown because the one asked for has nothing.
     func testItDraws() async throws {
         let d = try dashboard()
         let timeline = Summary.Timeline(date: MadeUp.today, events: [
-            event("sleep", "2026-10-15T23:10:00-05:00", "2026-10-16T06:28:00-05:00", "Sleep"), event("workout", "2026-10-16T07:05:00-05:00", "2026-10-16T07:50:00-05:00", "Morning run"),
+            TimelineEvent(id: "a", kind: "sleep", title: "Sleep", start: "2026-10-15T23:10:00-05:00", end: "2026-10-16T06:28:00-05:00", detail: "6h 50m"),
+            TimelineEvent(id: "b", kind: "workout", title: "Morning run", start: "2026-10-16T07:05:00-05:00", end: "2026-10-16T07:50:00-05:00", detail: nil),
         ])
         for state in [DuoState.outer, .innerPortrait()] {
             for (dark, size) in [(false, DynamicTypeSize.large), (true, .large), (false, .accessibility5)] {
