@@ -29,7 +29,7 @@ typealias TickFormat = (Double, Double) -> String
 
     /// The first and last labels stay inside the chart: under their bar when it's far enough in, or else from the edge.
     private func anchor(_ i: Int, of count: Int) -> UnitPoint {
-        if count < 2 || bars && (width - 50) / CGFloat(span / step + 1) / 2 >= 24 { return .top }
+        if count < 2 || bars && (width - 50) / CGFloat(span / step + 1) / 2 >= 20 { return .top }
         if i == 0 { return .topLeading }
         return i == count - 1 && span <= ChartMath.long ? .topTrailing : .top
     }
