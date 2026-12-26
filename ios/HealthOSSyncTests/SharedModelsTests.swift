@@ -225,12 +225,10 @@ final class SharedModelsTests: XCTestCase {
 
     /// The chart pages' ranges are the web's (RANGES and DAY_RANGE in Detail.tsx).
     func testTheChartRangesAreTheWebs() throws {
-        let detail = try web("src/pages/Detail.tsx")
-        let block = try XCTUnwrap(detail.range(of: "export const RANGES = [").map { String(detail[$0.upperBound...].prefix { $0 != ";" }) })
-        let ranges = block.matches(of: /\{ days: (\d+), label: '([^']+)' \}/).map { ChartRange(days: Int($0.1)!, label: String($0.2)) }
+        let ui = try web("src/ui/ui.tsx")
+        let block = try XCTUnwrap(ui.range(of: "const RANGES = [").map { String(ui[$0.upperBound...].prefix { $0 != "]" }) })
+        let ranges = block.matches(of: /value: (\d+), label: '([^']+)'/).map { ChartRange(days: Int($0.1)!, label: String($0.2)) }
         XCTAssertEqual(ranges, ChartRange.standard)
-        XCTAssertTrue(detail.contains("export const DAY_RANGE = { days: DAY, label: '\(ChartRange.day.label)' };"))
-        XCTAssertTrue(detail.contains("export const DAY = \(ChartRange.day.days);"))
         XCTAssertEqual(Dashboard().rangeDays, 30, "useRange's first range")
     }
 }

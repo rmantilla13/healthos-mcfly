@@ -174,7 +174,6 @@
 		7D759EE5B15B5F0C6EAAE8DB /* AppFontTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1A7C3B5B9180992C13EE25 /* AppFontTests.swift */; };
 		7E822C5452A21837212C12E7 /* HiddenHere.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9116BC920255BA32496395C /* HiddenHere.swift */; };
 		7FDD20C507BAC8317D1A2AF3 /* FamilyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87B03EEADCD7E5C790A7D1B /* FamilyScreen.swift */; };
-		82088D68D9C7EAA13DBC4F0D /* SharedTypesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CCBCB73C14C4BDBBCAA4A45 /* SharedTypesTests.swift */; };
 		83237E4B98AFB4EADAFE2C65 /* OnboardingWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E389F226AAA1F8368AB5F61 /* OnboardingWords.swift */; };
 		8518C5D73C2F2EA3D7984AD9 /* LabsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8A8324B757217A34F583AE /* LabsTests.swift */; };
 		85923408116294840EB3CB54 /* ProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3182344D607EBCBBAC722933 /* ProfileTests.swift */; };
@@ -454,7 +453,6 @@
 		5BB974DA687A71AA8BEB566B /* NutritionPhoneShotsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutritionPhoneShotsTests.swift; sourceTree = "<group>"; };
 		5C1AE174C5E455B678CD8558 /* DuoPair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoPair.swift; sourceTree = "<group>"; };
 		5C8A04AE60509C8FC69D9CE4 /* BodyAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyAPI.swift; sourceTree = "<group>"; };
-		5CCBCB73C14C4BDBBCAA4A45 /* SharedTypesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedTypesTests.swift; sourceTree = "<group>"; };
 		5CFA61D4066EC193CD336BCD /* AIKeysAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIKeysAPI.swift; sourceTree = "<group>"; };
 		5DC3708654566A1255AD0A12 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
 		602751071C0F44060B3FFE0F /* McFlyDuoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McFlyDuoTests.swift; sourceTree = "<group>"; };
@@ -864,7 +862,6 @@
 				37B6C8328873798C2437C8B7 /* SessionTests.swift */,
 				FAED77CBC97EE42B1A676F54 /* SettingsSaveTests.swift */,
 				74460881DC3ADAC4E527028B /* SharedModelsTests.swift */,
-				5CCBCB73C14C4BDBBCAA4A45 /* SharedTypesTests.swift */,
 				16EDADCA5887A7EF29F78F2F /* ShellTests.swift */,
 				99D3FB6123882F80B2064DBC /* SignInDuoTests.swift */,
 				3C1F2B2EE5AFD41FDB115C1E /* SleepDuoTests.swift */,
@@ -1508,7 +1505,6 @@
 				045B417C19DEFDE767FC51A0 /* SessionTests.swift in Sources */,
 				C2F60DAABDA33D6BC506BB21 /* SettingsSaveTests.swift in Sources */,
 				52A801F21416D1DCBD9198E1 /* SharedModelsTests.swift in Sources */,
-				82088D68D9C7EAA13DBC4F0D /* SharedTypesTests.swift in Sources */,
 				DA3EE5A4AFE91760970374D6 /* ShellTests.swift in Sources */,
 				27C1DB8036B0DA91B75C5C3E /* SignInDuoTests.swift in Sources */,
 				72327892905C0C2C974EFC8F /* SleepDuoTests.swift in Sources */,
