@@ -56,42 +56,47 @@ final class FamilyBoardTests: XCTestCase {
         XCTAssertTrue(off.members.isEmpty)
     }
 
-    func testYouComeFirstAndTheGroupLineNamesYou() throws {
+    func testYouComeFirst() throws {
         let b = try board()
         XCTAssertEqual(b.members.filter(\.isYou).map(\.id), ["u1"])
         XCTAssertTrue(b.members.first?.isYou ?? false, "the server puts you first")
-        XCTAssertEqual(FamilyText.title(b.members[0]), "Sam (you)")
-        XCTAssertEqual(FamilyText.title(b.members[1]), "Ana")
-        XCTAssertEqual(FamilyText.groupLine(b.members), "Off their usual: you · All good: Ana")
-
-        let check = try member(#"{"id":"u9","name":"Zoe","isYou":false,"today":"2026-10-17","status":"check","reasons":["hrv","sleep"]}"#)
-        XCTAssertEqual(FamilyText.groupLine([check] + b.members), "Check in: Zoe · Off their usual: you · All good: Ana")
-        XCTAssertNil(FamilyText.groupLine([b.members[2], b.members[3]]), "phone-only and quiet say nothing there")
-        XCTAssertEqual(FamilyText.reasons(check), "HRV lower than usual · Short night")
+        XCTAssertEqual(b.members.map(FamilyText.name), ["Sam", "Ana", "Leo", "Maria"])
     }
 
-    func testStatusWordingMatchesTheWeb() throws {
-        let b = try board()
-        XCTAssertEqual(b.members.map(FamilyText.status), ["Off your usual", "All good", nil, "No new data since Tue"])
-        XCTAssertEqual(FamilyText.dot("good"), Palette.accent)
-        XCTAssertEqual(FamilyText.dot("check"), Palette.watch)
-        XCTAssertNil(FamilyText.dot("quiet"))
-
+    func testHowTheyStandReadsLikeTheWeb() throws {
+        XCTAssertEqual(try board().members.map(FamilyText.standing),
+                       ["Recovery below your usual", "Within their usual", "Heart readings need a watch or WHOOP", "Last data was 5 days ago"])
+        func standing(_ rest: String, you: Bool = false) throws -> String? {
+            FamilyText.standing(try member(#"{"id":"a","name":"Ana","isYou":\#(you),"today":"2026-10-17",\#(rest)}"#))
+        }
         // Fresh phone data, but nothing from a watch or WHOOP since Monday.
-        let phoneOnly = try member(#"{"id":"a","name":"Ana","isYou":false,"today":"2026-10-17","status":"quiet","latestDataDate":"2026-10-17","quietSince":"2026-10-12"}"#)
-        XCTAssertEqual(FamilyText.status(phoneOnly), "No watch or WHOOP data since Mon")
-        let never = try member(#"{"id":"b","name":"Bo","isYou":false,"today":"2026-10-17","status":"quiet","latestDataDate":null,"quietSince":null}"#)
-        XCTAssertEqual(FamilyText.status(never), "No data yet")
-        let learningYou = try member(#"{"id":"c","name":"Sam","isYou":true,"today":"2026-10-17","status":"learning"}"#)
-        XCTAssertEqual(FamilyText.status(learningYou), "Getting to know your usual")
-        let learning = try member(#"{"id":"d","name":"Leo","isYou":false,"today":"2026-10-17","status":"learning"}"#)
-        XCTAssertEqual(FamilyText.status(learning), "Getting to know their usual")
-        let check = try member(#"{"id":"e","name":"Leo","isYou":false,"today":"2026-10-17","status":"check"}"#)
-        XCTAssertEqual(FamilyText.status(check), "Check in")
+        XCTAssertEqual(try standing(#""status":"quiet","latestDataDate":"2026-10-17","quietSince":"2026-10-12""#), "Last watch or WHOOP data was 5 days ago")
+        XCTAssertEqual(try standing(#""status":"quiet","latestDataDate":"2026-10-16","quietSince":"2026-10-16""#), "Last data was yesterday")
+        XCTAssertEqual(try standing(#""status":"quiet","latestDataDate":null,"quietSince":null"#), "No data yet")
+        XCTAssertEqual(try standing(#""status":"learning""#), "No usual yet")
+        XCTAssertEqual(try standing(#""status":"good""#, you: true), "Within your usual")
+        XCTAssertEqual(try standing(#""status":"off","reasons":["resting_hr"]"#), "Resting heart rate above their usual")
+        XCTAssertEqual(try standing(#""status":"check","reasons":["hrv","resting_hr","sleep"]"#, you: true),
+                       "Heart rate variability and sleep below and resting heart rate above your usual")
+    }
 
-        XCTAssertEqual(FamilyText.since("2026-10-17", today: "2026-10-17"), "today")
-        XCTAssertEqual(FamilyText.since("2026-10-16", today: "2026-10-17"), "yesterday")
-        XCTAssertEqual(FamilyText.since("2026-10-01", today: "2026-10-17"), "Oct 1")
+    /// The web's own words, next to the app: a change there shows here.
+    func testTheWordsAreTheWebsOwn() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard let web = try? String(contentsOf: url.appendingPathComponent("src/pages/Family.tsx"), encoding: .utf8),
+              let app = try? String(contentsOf: url.appendingPathComponent("ios/HealthOSSync/Dashboard/FamilyScreen.swift"), encoding: .utf8) else { throw XCTSkip("the sources aren't next to the app") }
+        for words in ["No one else is sharing yet", "Other people with an account here show up once they share.", "Invite someone",
+                      "Each person is compared only with their own last 30 days. A reading outside someone's usual can be a reason to check in with them.",
+                      "Everyone chooses what they share. ", "Change what you share", "This person isn't on the Family board right now.", "Everyone",
+                      "Heart readings need a watch or WHOOP", "No data yet", "the night before last", "None for last night", "None yet today",
+                      "So far today, since waking", "So far today", ", usually about ", "Active energy", "Time in bed", "Last 30 days",
+                      "Nothing recorded in the last 30 days", "This is what the others on the board can see. ", "own average over the 30 days before. ",
+                      "Open your full dashboard", "Family is off", "You don't see anyone, and nobody sees you.",
+                      "Everyone who shares sees each other's sleep last night, recovery or heart rate variability, steps today, resting heart rate and training load, the last 30 days of each, and how they compare with their usual.",
+                      "Turn on sharing", "Couldn't check for changes. ", "Period", "Follicular phase", "Luteal phase", "Demo data"] {
+            XCTAssertTrue(web.contains(words), "web: \(words)")
+            XCTAssertTrue(app.contains(words), "app: \(words)")
+        }
     }
 
     func testAnUnknownStatusOrFieldDoesNotBreakTheBoard() throws {
@@ -101,17 +106,20 @@ final class FamilyBoardTests: XCTestCase {
          "sleep":"unexpected","avatar":"soon","steps":{"value":1200,"source":"apple","asOfHour":8,"usualByNow":2950},"somethingNew":true}
         """#)
         XCTAssertEqual(odd.status, "resting", "kept as a string")
-        XCTAssertNil(FamilyText.status(odd), "no pill for a status the app doesn't know")
+        XCTAssertNil(FamilyText.standing(odd), "nothing for a status the app doesn't know")
         XCTAssertEqual(odd.devices, ["whoop", "ring"])
-        XCTAssertEqual(FamilyText.devicesLine(odd, boardToday: "2026-10-17"), "WHOOP")
-        XCTAssertEqual(FamilyText.reasons(odd), "Short night")
+        XCTAssertEqual(FamilyText.fresh(odd, today: "2026-10-17"), "WHOOP")
+        XCTAssertEqual(FamilyText.outside(odd), ["sleep"])
         XCTAssertNil(FamilyText.phase(odd.cyclePhase), "only period, follicular or luteal, ever")
         XCTAssertNil(odd.sleep)
         XCTAssertNil(odd.avatar)
-        XCTAssertNil(FamilyText.readinessValue(odd))
-        XCTAssertEqual(FamilyText.readinessLabel(odd), "Recovery")
-        XCTAssertEqual(FamilyText.readinessNote(odd), "None in the last few days")
-        XCTAssertEqual(FamilyText.stepsNote(odd), "by 09:00 · usually ~3K", "2,950 rounds half up to 3,000, as on the web")
+        let r = FamilyReading.of(odd)
+        XCTAssertEqual(r.map(\.name), ["Sleep", "Recovery", "Resting heart rate", "Steps"])
+        XCTAssertNil(r[1].value, "a kind the app doesn't know isn't shown as another")
+        XCTAssertEqual(r[3].note, "So far, by \(SheetFormat.hourLabel(9)), usually about 3,000", "2,950 rounds half up to 3,000, as on the web")
+        // Off, for a reason only a newer app knows.
+        let newer = try member(#"{"id":"n","name":"N","isYou":false,"today":"2026-10-17","status":"off","reasons":["stress"]}"#)
+        XCTAssertEqual(FamilyText.standing(newer), "Outside their usual")
 
         // A member without an id drops only itself.
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("family")) as? [String: Any])
@@ -124,47 +132,38 @@ final class FamilyBoardTests: XCTestCase {
         XCTAssertEqual(b.members.map(\.id), ["u1", "u2", "u3", "u4"])
     }
 
-    func testTileNotesReadLikeTheWeb() throws {
+    func testTheRowReadsLikeTheWeb() throws {
         let b = try board()
         let (sam, ana, leo, maria) = (b.members[0], b.members[1], b.members[2], b.members[3])
-
-        XCTAssertEqual(FamilyText.devicesLine(sam, boardToday: "2026-10-17"), "WHOOP + iPhone")
-        XCTAssertEqual(FamilyText.devicesLine(maria, boardToday: "2026-10-17"), "Apple Watch · their Sun")
-        XCTAssertEqual(FamilyText.devicesLine(try member(#"{"id":"n","name":"New","isYou":false,"today":"2026-10-17","devices":[]}"#), boardToday: "2026-10-17"), "No devices yet")
-
-        XCTAssertEqual(FamilyText.sleepNote(sam), "−1h 06m vs usual")
-        XCTAssertEqual(FamilyText.sleepNote(ana), "+12m vs usual")
-        XCTAssertEqual(FamilyText.sleepNote(leo), "in bed")
-        XCTAssertEqual(FamilyText.sleepNote(maria), "No sleep data for last night")
-        let earlier = try member(#"{"id":"s","name":"S","isYou":false,"today":"2026-10-17","sleep":{"hours":7.1,"date":"2026-10-16","usual":7.0,"inBed":false}}"#)
-        XCTAssertEqual(FamilyText.sleepNote(earlier), "the night before · about usual")
-
-        XCTAssertEqual(b.members.map(FamilyText.readinessLabel), ["Recovery", "HRV", "HRV", "HRV"])
-        XCTAssertEqual(FamilyText.readinessValue(sam), "41%")
-        XCTAssertEqual(FamilyText.readinessValue(ana), "48 ms")
-        XCTAssertEqual(FamilyText.readinessNote(sam), "usual 68%")
-        XCTAssertEqual(FamilyText.readinessNote(ana), "+7% vs usual · SDNN")
-        XCTAssertEqual(FamilyText.readinessNote(leo), "Needs a watch or WHOOP")
-        XCTAssertEqual(FamilyText.readinessNote(maria), "None in the last few days")
-        let newHrv = try member(#"{"id":"h","name":"H","isYou":false,"today":"2026-10-17","devices":["whoop"],"readiness":{"kind":"hrv","metric":"hrv_rmssd","value":60,"date":"2026-10-17","usual":null}}"#)
-        XCTAssertEqual(FamilyText.readinessNote(newHrv), "RMSSD")
-
-        XCTAssertEqual(FamilyText.stepsNote(sam), "WHOOP, since waking")
-        XCTAssertEqual(FamilyText.stepsNote(ana), "by 16:00")
-        XCTAssertEqual(FamilyText.stepsNote(leo), "by 17:00 · usually ~7.4K")
-        XCTAssertEqual(FamilyText.stepsNote(maria), "None yet today")
-        let noHours = try member(#"{"id":"t","name":"T","isYou":false,"today":"2026-10-17","steps":{"value":300,"source":"apple","asOfHour":null,"usualByNow":null}}"#)
-        XCTAssertEqual(FamilyText.stepsNote(noHours), "today")
-
-        XCTAssertEqual(FamilyText.reasons(sam), "Recovery lower than usual")
-        XCTAssertNil(FamilyText.reasons(ana))
+        XCTAssertEqual(FamilyText.fresh(sam, today: "2026-10-17"), "WHOOP and iPhone, last data today")
+        XCTAssertEqual(FamilyText.fresh(leo, today: "2026-10-17"), "iPhone, last data today", "its own small i")
+        XCTAssertEqual(FamilyText.fresh(maria, today: "2026-10-17"), "Apple Watch. It's Sunday there", "quiet: the line above says when")
+        XCTAssertEqual(FamilyText.fresh(try member(#"{"id":"n","name":"New","isYou":false,"today":"2026-10-17","devices":[]}"#), today: "2026-10-17"), "")
         XCTAssertEqual(FamilyText.phase(ana.cyclePhase), "Luteal phase")
-        XCTAssertEqual(FamilyText.phase("period"), "Period")
+        XCTAssertNil(FamilyText.phase(sam.cyclePhase))
         XCTAssertEqual(FamilyText.initial("ana"), "A")
         XCTAssertEqual(FamilyText.initial(""), "·")
 
-        let spoken = FamilyText.accessibilitySummary(maria, boardToday: "2026-10-17")
-        XCTAssertEqual(spoken, "Maria. Apple Watch · their Sun. No new data since Tue. Sleep none, No sleep data for last night. HRV none, None in the last few days. Steps none, None yet today. Resting heart rate 59 bpm · Tue")
+        func row(_ m: FamilyMember) -> [String] { FamilyReading.of(m).map { "\($0.name)|\($0.said($0.value))|\($0.note)|\($0.outside)" } }
+        XCTAssertEqual(row(sam), ["Sleep|6h 24m|Usual 7h 30m|false", "Recovery|41%|Usual 68%|true", "Resting heart rate|57 bpm|Usual 55 bpm|false",
+                                  "Steps|5,234|So far today, since waking|false", "Strain|6.1 of 21|So far today|false"])
+        XCTAssertEqual(row(ana), ["Sleep|7h 12m|Usual 7h 00m|false", "Heart rate variability|48 ms|Usual 45 ms|false", "Resting heart rate|52 bpm|Usual 56 bpm|false",
+                                  "Steps|8,120|So far, by \(SheetFormat.hourLabel(16))|false", "Active energy|380 kcal|So far today|false"])
+        XCTAssertEqual(row(leo), ["Time in bed|7h 54m|From the iPhone|false", "Heart rate variability|—||false", "Resting heart rate|—||false",
+                                  "Steps|9,800|So far, by \(SheetFormat.hourLabel(17)), usually about 7,400|false", "Active energy|260 kcal|So far today|false"])
+        XCTAssertEqual(FamilyReading.of(leo).prefix(4).filter(\.known).map(\.name), ["Time in bed", "Steps"], "one with nothing in the 30 days isn't shown")
+        // Nothing today: the last of the 30 days, with its day, and no usual to go with it.
+        XCTAssertEqual(row(maria), ["Sleep|—|None for last night|false", "Heart rate variability|41 ms|5 days ago|false", "Resting heart rate|59 bpm|5 days ago|false",
+                                    "Steps|—|None yet today|false"])
+
+        func sleep(_ json: String, history: String = "") throws -> String {
+            FamilyReading.of(try member(#"{"id":"s","name":"S","isYou":false,"today":"2026-10-17","sleep":\#(json)\#(history)}"#))[0].note
+        }
+        XCTAssertEqual(try sleep(#"{"hours":7.1,"date":"2026-10-16","usual":7.0,"inBed":false}"#), "The night before last, usual 7h 00m")
+        XCTAssertEqual(try sleep(#"{"hours":8.6,"date":"2026-10-17","usual":null,"inBed":true}"#), "In bed, from the iPhone", "the phone filled in for a watch")
+        XCTAssertEqual(try sleep(#"{"hours":7,"date":"2026-10-17","usual":null,"inBed":false}"#), "")
+        let noHours = try member(#"{"id":"t","name":"T","isYou":false,"today":"2026-10-17","steps":{"value":300,"source":"apple","asOfHour":null,"usualByNow":null}}"#)
+        XCTAssertEqual(FamilyReading.of(noHours)[3].note, "So far today")
     }
 
     // MARK: The last 30 days
@@ -209,23 +208,17 @@ final class FamilyBoardTests: XCTestCase {
         XCTAssertEqual(maria.history?.steps, [])
     }
 
-    func testAnOlderServerKeepsTheTileAsItWas() throws {
+    func testAnOlderServerStillShowsTheRow() throws {
         let b = try olderBoard()
         XCTAssertEqual(b.members.map(\.name), ["Sam", "Ana", "Leo", "Maria"])
         for m in b.members {
             XCTAssertNil(m.history)
-            for metric in [FamilyChartData.Metric.sleep, .readiness, .steps, .restingHr] {
-                XCTAssertNil(FamilyCharts.spark(metric, m), "no small charts without history")
-            }
-            XCTAssertTrue(FamilyCharts.page(m).isEmpty, "and no page to open")
+            XCTAssertTrue(FamilyReading.of(m).allSatisfy(\.points.isEmpty), "nothing to chart without history")
         }
-        let sam = b.members[0]
-        XCTAssertEqual(sam.restingHr?.status, "normal")
-        XCTAssertNil(sam.restingHr?.value)
-        // Wording stays as before: no resting heart rate figure, so VoiceOver doesn't read one either.
-        XCTAssertEqual(FamilyText.readinessNote(sam), "usual 68%")
-        let spoken = FamilyText.accessibilitySummary(b.members[3], boardToday: "2026-10-17")
-        XCTAssertEqual(spoken, "Maria. Apple Watch · their Sun. No new data since Tue. Sleep none, No sleep data for last night. HRV none, None in the last few days. Steps none, None yet today")
+        XCTAssertEqual(b.members[0].restingHr?.status, "normal")
+        // A verdict without its number isn't a reading.
+        XCTAssertEqual(FamilyReading.of(b.members[0]).filter(\.known).map(\.name), ["Sleep", "Recovery", "Steps"])
+        XCTAssertTrue(FamilyReading.of(b.members[3]).filter(\.known).isEmpty)
     }
 
     func testOddHistoryDropsOnlyTheOddPart() throws {
@@ -238,13 +231,13 @@ final class FamilyBoardTests: XCTestCase {
         let h = try XCTUnwrap(m.history, "one odd part doesn't lose the rest")
         XCTAssertNil(h.sleep)
         XCTAssertEqual(h.readiness?.kind, "readiness_v3", "kept as a string")
-        XCTAssertNil(FamilyText.readinessHistory(m), "but not drawn: the app doesn't know that kind")
         XCTAssertEqual(h.steps.map(\.date), ["2026-10-17", "17 Oct"], "unreadable points drop themselves")
-        XCTAssertEqual(FamilyCharts.clean(h.steps).map(\.date), ["2026-10-17"], "and a date that isn't a day never reaches a chart")
+        XCTAssertEqual(FamilyReading.clean(h.steps).map(\.date), ["2026-10-17"], "and a date that isn't a day never reaches a chart")
         XCTAssertEqual(h.restingHr, [])
         XCTAssertNil(h.load, "no kind: nothing to say what it is")
-        XCTAssertEqual(FamilyText.readinessLabel(m), "HRV")
-        XCTAssertEqual(FamilyCharts.page(m).map(\.id), ["sleep", "readiness", "steps", "restingHr"])
+        let r = FamilyReading.of(m)
+        XCTAssertEqual(r.map(\.name), ["Sleep", "Heart rate variability", "Resting heart rate", "Steps"])
+        XCTAssertTrue(r[1].points.isEmpty, "not drawn: the app doesn't know that kind")
 
         let noInBed = try member(#"{"id":"y","name":"Y","isYou":false,"today":"2026-10-17","history":{"sleep":{"points":[{"date":"2026-10-17","value":7}]}}}"#)
         XCTAssertEqual(noInBed.history?.sleep?.inBed, false)
@@ -253,172 +246,45 @@ final class FamilyBoardTests: XCTestCase {
         XCTAssertNil(notAnObject.history)
         // A day that can't be read (lenient decoding allows "") never crashes the date maths.
         let noToday = try member(#"{"id":"w","name":"W","isYou":false,"today":"","history":{"restingHr":[{"date":"2026-10-12","value":60},{"date":"2026-10-13","value":61}]}}"#)
-        XCTAssertEqual(FamilyText.restingNote(noToday), "bpm")
-        XCTAssertEqual(FamilyCharts.spark(.restingHr, noToday)?.points.count, 2)
-        _ = FamilyCharts.window(noToday)
+        XCTAssertEqual(FamilyReading.of(noToday)[2].points.count, 2)
+        XCTAssertEqual(FamilyReading.of(noToday)[2].note, "2026-10-13")
     }
 
-    func testSparksShowTheirLastSevenDays() throws {
-        let b = try board()
-        let (sam, ana, leo, maria) = (b.members[0], b.members[1], b.members[2], b.members[3])
-
-        let sleep = try XCTUnwrap(FamilyCharts.spark(.sleep, sam))
-        XCTAssertEqual(sleep.kind, .bars)
-        XCTAssertEqual(sleep.points.map(\.date), ["2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"])
-        XCTAssertEqual(sleep.domain, 0...8.1, "bars from zero")
-        let readiness = try XCTUnwrap(FamilyCharts.spark(.readiness, sam))
-        XCTAssertEqual(readiness.kind, .line)
-        XCTAssertEqual(readiness.points.count, 7)
-        XCTAssertEqual(readiness.domain.lowerBound, 41 - 7.75, accuracy: 0.001, "a quarter of the 41–72 span below")
-        XCTAssertEqual(readiness.domain.upperBound, 72 + 7.75, accuracy: 0.001)
-        XCTAssertEqual(FamilyCharts.spark(.steps, sam)?.points.count, 4)
-        XCTAssertEqual(FamilyCharts.spark(.restingHr, sam)?.points.map(\.value), [54, 56, 55, 57], "Oct 10 is eight days back")
-
-        XCTAssertNil(FamilyCharts.spark(.steps, ana), "one day isn't a chart")
-        XCTAssertEqual(FamilyCharts.spark(.restingHr, ana)?.domain, 51...54, "a flat-ish run still gets room")
-        XCTAssertNil(FamilyCharts.spark(.readiness, leo), "phone only: nothing to draw")
-        XCTAssertNil(FamilyCharts.spark(.restingHr, leo))
-        XCTAssertEqual(FamilyCharts.spark(.steps, leo)?.points.count, 7)
-
-        // Maria's today is a day ahead of the board's: her week is hers, so Oct 11 is out.
-        XCTAssertEqual(FamilyCharts.spark(.sleep, maria)?.points.map(\.date), ["2026-10-12", "2026-10-13"])
-        XCTAssertEqual(FamilyCharts.week(maria.history?.sleep?.points ?? [], today: "2026-10-17").map(\.date), ["2026-10-11", "2026-10-12", "2026-10-13"])
-        XCTAssertNil(FamilyCharts.spark(.steps, maria))
-    }
-
-    func testRestingHeartRateReadsLikeTheWeb() throws {
-        let b = try board()
-        let (sam, ana, leo, maria) = (b.members[0], b.members[1], b.members[2], b.members[3])
-        XCTAssertEqual(FamilyText.restingValue(sam), "57")
-        XCTAssertEqual(FamilyText.restingNote(sam), "bpm · about usual")
-        XCTAssertEqual(FamilyText.restingNote(ana), "bpm · below usual 56")
-        XCTAssertNil(FamilyText.restingValue(leo))
-        XCTAssertEqual(FamilyText.restingNote(leo), "None lately")
-        XCTAssertEqual(FamilyText.restingValue(maria), "59", "the latest of the 30 days")
-        XCTAssertEqual(FamilyText.restingNote(maria), "bpm · Tue", "not recent: say when")
-
-        let high = try member(#"{"id":"h","name":"H","isYou":false,"today":"2026-10-17","restingHr":{"status":"high","date":"2026-10-17","value":64,"usual":55},"history":{}}"#)
-        XCTAssertEqual(FamilyText.restingNote(high), "bpm · above usual 55")
-        let noUsual = try member(#"{"id":"n","name":"N","isYou":false,"today":"2026-10-17","restingHr":{"status":"normal","date":"2026-10-17","value":60,"usual":null},"history":{}}"#)
-        XCTAssertEqual(FamilyText.restingNote(noUsual), "bpm")
-        let fresh = try member(#"{"id":"f","name":"F","isYou":false,"today":"2026-10-17","restingHr":null,"history":{"restingHr":[{"date":"2026-10-16","value":58}]}}"#)
-        XCTAssertEqual(FamilyText.restingNote(fresh), "bpm · no usual yet", "too new to have a usual")
-        XCTAssertEqual(FamilyText.restingValue(fresh), "58")
-
-        XCTAssertEqual(FamilyText.accessibilitySummary(sam, boardToday: "2026-10-17").components(separatedBy: ". ").last, "Resting heart rate 57 bpm · about usual")
-        XCTAssertEqual(FamilyText.accessibilitySummary(leo, boardToday: "2026-10-17").components(separatedBy: ". ").last, "Resting heart rate none, None lately")
-    }
-
-    func testReadinessLabelFallsBackToTheThirtyDays() throws {
+    func testRecoveryOrVariabilityFallsBackToTheThirtyDays() throws {
         // No reading today: the 30 days say which it is, before the devices do.
-        let whoop = try member(#"{"id":"r","name":"R","isYou":false,"today":"2026-10-17","devices":["watch"],"readiness":null,"history":{"readiness":{"kind":"recovery","points":[]}}}"#)
-        XCTAssertEqual(FamilyText.readinessLabel(whoop), "Recovery")
-        XCTAssertEqual(FamilyText.readinessFormat(whoop, 63), "63%")
-        let hrv = try member(#"{"id":"s","name":"S","isYou":false,"today":"2026-10-17","devices":["whoop"],"readiness":null,"history":{"readiness":{"kind":"hrv_rmssd","points":[]}}}"#)
-        XCTAssertEqual(FamilyText.readinessLabel(hrv), "HRV")
-        XCTAssertEqual(FamilyText.readinessFormat(hrv, 61.4), "61 ms")
-        let neither = try member(#"{"id":"t","name":"T","isYou":false,"today":"2026-10-17","devices":["whoop"],"readiness":null,"history":{"readiness":null}}"#)
-        XCTAssertEqual(FamilyText.readinessLabel(neither), "Recovery")
+        func name(_ devices: String, _ readiness: String) throws -> String {
+            FamilyReading.of(try member(#"{"id":"r","name":"R","isYou":false,"today":"2026-10-17","devices":["\#(devices)"],"readiness":null,"history":{"readiness":\#(readiness)}}"#))[1].name
+        }
+        XCTAssertEqual(try name("watch", #"{"kind":"recovery","points":[]}"#), "Recovery")
+        XCTAssertEqual(try name("whoop", #"{"kind":"hrv_rmssd","points":[]}"#), "Heart rate variability")
+        XCTAssertEqual(try name("whoop", "null"), "Recovery")
+        XCTAssertEqual(try name("watch", "null"), "Heart rate variability")
     }
 
-    func testThePersonPageChartsEachAgainstTheirOwnUsual() throws {
+    func testThePersonPagesTableHoldsEveryLane() throws {
         let b = try board()
-        let (sam, ana, leo, maria) = (b.members[0], b.members[1], b.members[2], b.members[3])
-
-        let charts = FamilyCharts.page(sam)
-        XCTAssertEqual(charts.map(\.id), ["sleep", "readiness", "steps", "restingHr", "load"])
-        let (sleep, readiness, steps, resting, load) = (charts[0], charts[1], charts[2], charts[3], charts[4])
-
-        XCTAssertEqual(sleep.title, "Sleep")
-        XCTAssertEqual(sleep.value, "6h 24m")
-        XCTAssertEqual(sleep.note, "usual 7h 30m")
-        XCTAssertEqual(sleep.kind, .bars)
-        XCTAssertEqual(sleep.points.count, 10, "all 30 days, not just the week")
-        XCTAssertEqual(try XCTUnwrap(sleep.median), 7.3, accuracy: 0.0001, "even count: the mean of the middle two")
-        XCTAssertNil(sleep.usual)
-        XCTAssertEqual(sleep.label, "Sam's sleep per night, median 7h 18m")
-        XCTAssertEqual(sleep.axis(8), "8h")
-
-        XCTAssertEqual(readiness.title, "WHOOP recovery")
-        XCTAssertEqual(readiness.value, "41%")
-        XCTAssertEqual(readiness.note, "usual 68%")
-        XCTAssertEqual(readiness.kind, .line)
-        XCTAssertNil(readiness.median, "lines carry the usual, not a median")
-        XCTAssertEqual(readiness.usual, 68)
-        XCTAssertTrue(readiness.domain.contains(68) && readiness.domain.contains(41), "the usual line is never off the chart")
-        XCTAssertEqual(readiness.format(60), "60%")
-
-        XCTAssertEqual(steps.value, "5,234")
-        XCTAssertEqual(steps.note, "today so far")
-        XCTAssertNil(steps.median, "four days: too few for a typical level")
-        XCTAssertEqual(steps.format(8200), "8,200 steps")
-        XCTAssertEqual(steps.axis(12_000), "12K")
-
-        XCTAssertEqual(resting.title, "Resting heart rate")
-        XCTAssertEqual(resting.value, "57 bpm")
-        XCTAssertEqual(resting.note, "usual 55 bpm")
-        XCTAssertEqual(resting.usual, 55)
-        XCTAssertEqual(FamilyCharts.segments(resting.points), [0, 0, 1, 1, 1], "the line breaks over Oct 12–14")
-        XCTAssertEqual(resting.axis(55), "55")
-        XCTAssertEqual(resting.axis(55.5), "55.5")
-
-        XCTAssertEqual(load.title, "Day strain")
-        XCTAssertEqual(load.value, "6.1")
-        XCTAssertEqual(load.note, "WHOOP, 0–21")
-
-        let anaCharts = FamilyCharts.page(ana)
-        XCTAssertEqual(anaCharts[1].title, "Heart rate variability")
-        XCTAssertEqual(anaCharts[1].value, "48 ms")
-        XCTAssertEqual(anaCharts[1].note, "usual 45 ms")
-        XCTAssertEqual(anaCharts[0].note, "usual 7h 00m")
-        XCTAssertEqual(anaCharts[3].note, "usual 56 bpm")
-        XCTAssertEqual(anaCharts[4].title, "Active energy")
-        XCTAssertEqual(anaCharts[4].value, "380 kcal")
-        XCTAssertEqual(anaCharts[4].note, "Apple Watch or iPhone")
-
-        let leoCharts = FamilyCharts.page(leo)
-        XCTAssertEqual(leoCharts[0].title, "Time in bed")
-        XCTAssertEqual(leoCharts[0].note, "from the iPhone")
-        XCTAssertEqual(leoCharts[1].value, "—")
-        XCTAssertNil(leoCharts[1].note)
-        XCTAssertTrue(leoCharts[1].points.isEmpty)
-        XCTAssertEqual(leoCharts[3].value, "—")
-        XCTAssertEqual(leoCharts[2].median, 9100, "seven days: the middle one")
-
-        XCTAssertEqual(FamilyCharts.page(maria).map(\.id), ["sleep", "readiness", "steps", "restingHr"], "no load: no load chart")
-        XCTAssertEqual(FamilyCharts.page(maria)[3].value, "59 bpm")
-
-        // Last night came from the phone while the chart holds watch nights: say why it's missing.
-        let phoneNight = try member(#"{"id":"p","name":"P","isYou":false,"today":"2026-10-17","sleep":{"hours":8.6,"date":"2026-10-17","usual":null,"inBed":true},"history":{"sleep":{"inBed":false,"points":[]}}}"#)
-        XCTAssertEqual(FamilyCharts.page(phoneNight)[0].note, "last night in bed (phone), not in the chart")
-        XCTAssertEqual(FamilyCharts.page(phoneNight)[0].title, "Sleep")
+        let sam = FamilyReading.of(b.members[0]).filter { !$0.points.isEmpty }
+        XCTAssertEqual(sam.map(\.total), [false, false, false, true, true], "levels are lines, the day's totals bars")
+        let table = FamilyReading.table(sam, today: "2026-10-17")
+        XCTAssertEqual(table.columns, ["Day", "Sleep", "Recovery", "Resting heart rate", "Steps", "Strain"])
+        XCTAssertEqual(table.rows.count, 10, "every day any of them has")
+        XCTAssertEqual(table.rows.last, [Fmt.day("2026-10-17", "EEEMMMd"), "6h 24m", "41%", "57 bpm", "5,234 so far", "6.1 of 21 so far"])
+        XCTAssertEqual(table.rows.first, [Fmt.day("2026-10-08", "EEEMMMd"), "7h 12m", "", "", "", ""])
+        XCTAssertEqual(FamilyReading.of(b.members[2]).filter { !$0.points.isEmpty }.map(\.name), ["Time in bed", "Steps", "Active energy"])
+        XCTAssertEqual(sam[0].tick(8, 2), "8h")
+        XCTAssertEqual(sam[1].tick(50, 25), "50%")
+        XCTAssertEqual(sam[3].tick(12_000, 4000), "12K")
     }
 
-    func testThePersonPageWindowIsTheirThirtyDays() throws {
+    func testThePersonPagesFoot() throws {
         let b = try board()
-        let sam = b.members[0], maria = b.members[3]
-        let half: TimeInterval = 12 * 3600
-        let window = FamilyCharts.window(sam)
-        XCTAssertEqual(window.lowerBound, Fmt.chartDate("2026-09-18").addingTimeInterval(-half))
-        XCTAssertEqual(window.upperBound, Fmt.chartDate("2026-10-17").addingTimeInterval(half))
-        XCTAssertEqual(FamilyCharts.window(maria).upperBound, Fmt.chartDate("2026-10-18").addingTimeInterval(half), "to her today, not the board's")
-        XCTAssertEqual(FamilyCharts.window(maria).lowerBound, Fmt.chartDate("2026-09-19").addingTimeInterval(-half))
-
-        XCTAssertEqual(FamilyText.pageDevicesLine(sam, boardToday: "2026-10-17"), "WHOOP + iPhone · last 30 days")
-        XCTAssertEqual(FamilyText.pageDevicesLine(maria, boardToday: "2026-10-17"), "Apple Watch · their Sun · last 30 days")
-        XCTAssertEqual(String(FamilyText.pageFoot(sam).characters), "Dashed lines are the median of these 30 days; “usual” lines are your average of the 30 days before the latest reading. Open your full dashboard")
-        XCTAssertEqual(String(FamilyText.pageFoot(maria).characters), "Dashed lines are the median of these 30 days; “usual” lines are their average of the 30 days before the latest reading. Only what they share is here.")
-    }
-
-    func testMedianAndRunsMatchTheWebCharts() {
-        let p = { (d: String, v: Double) in Point(date: d, value: v) }
-        XCTAssertNil(FamilyCharts.median([p("2026-10-01", 1), p("2026-10-02", 2), p("2026-10-03", 3), p("2026-10-04", 4)]))
-        XCTAssertEqual(FamilyCharts.median([p("2026-10-01", 5), p("2026-10-02", 1), p("2026-10-03", 4), p("2026-10-04", 2), p("2026-10-05", 3)]), 3)
-        let runs = [p("2026-10-01", 1), p("2026-10-04", 1), p("2026-10-08", 1), p("2026-10-09", 1), p("2026-10-20", 1)]
-        let segments = FamilyCharts.segments(runs)
-        XCTAssertEqual(segments, [0, 0, 1, 1, 2], "3 days apart joins; 4 breaks")
-        XCTAssertEqual(runs.indices.map { FamilyCharts.isAlone($0, in: segments) }, [false, false, false, false, true])
-        XCTAssertEqual(FamilyCharts.padded([], by: 0.15), 0...1)
+        XCTAssertEqual(String(FamilyText.foot(b.members[0]).characters),
+                       "This is what the others on the board can see. Usual is your own average over the 30 days before. Open your full dashboard")
+        XCTAssertEqual(String(FamilyText.foot(b.members[1]).characters), "Only what Ana shares is here. Usual is their own average over the 30 days before. ")
+        XCTAssertEqual(String(FamilyText.foot(b.members[3]).characters), "Only what Maria shares is here. ", "nothing compared with a usual")
+        // A name is only a name, whatever is typed in it.
+        let odd = try member(#"{"id":"o","name":"[x](healthos://admin)","isYou":false,"today":"2026-10-17"}"#)
+        XCTAssertTrue(FamilyText.foot(odd).runs.allSatisfy { $0.link == nil })
     }
 
     func testStatusCarriesTheFamilySettings() throws {
@@ -634,25 +500,18 @@ final class FamilyStateTests: XCTestCase {
         XCTAssertEqual(describe(d.familyDisplay), "needsAccounts")
     }
 
-    func testTheTileSharesOnlyWhatSettingsDescribes() throws {
-        // Settings: "last night's sleep, recovery or HRV, today's steps, resting heart rate and training load, the last
-        // 30 days of each". With the 30-day board, resting heart rate is a figure of its own, as on the web.
-        func member(_ json: String) throws -> FamilyMember { try JSONDecoder().decode(FamilyMember.self, from: Data(json.utf8)) }
-        let sam = try board().members[0]
-        XCTAssertEqual(sam.restingHr?.status, "normal")
-        XCTAssertTrue(FamilyText.accessibilitySummary(sam, boardToday: "2026-10-17").contains("Resting heart rate 57 bpm"))
-        // From an older server (no history, no value): only as a reason next to Off or Check in, as that web did.
-        let low = try member(#"{"id":"l","name":"L","isYou":false,"today":"2026-10-17","status":"good","reasons":[],"restingHr":{"status":"low","date":"2026-10-17"}}"#)
-        XCTAssertFalse(FamilyText.accessibilitySummary(low, boardToday: "2026-10-17").contains("Resting heart rate"))
-        let quiet = try member(#"{"id":"q","name":"Q","isYou":false,"today":"2026-10-17","status":"quiet","quietSince":"2026-10-14","reasons":[],"restingHr":{"status":"high","date":"2026-10-15"}}"#)
-        XCTAssertFalse(FamilyText.accessibilitySummary(quiet, boardToday: "2026-10-17").contains("Resting heart rate"))
-        let up = try member(#"{"id":"r","name":"R","isYou":false,"today":"2026-10-17","status":"off","reasons":["resting_hr"],"restingHr":{"status":"high","date":"2026-10-17"}}"#)
-        let spoken = FamilyText.accessibilitySummary(up, boardToday: "2026-10-17")
-        XCTAssertEqual(spoken.components(separatedBy: "Resting heart rate above usual").count - 1, 1, "once, as the reason")
+    func testTheBoardShowsOnlyWhatSharingDescribes() throws {
+        // Sharing's words: "sleep last night, recovery or heart rate variability, steps today, resting heart rate and
+        // training load". The cycle phase shows only when the server sends one.
+        for m in try board().members {
+            let shared = ["Sleep", "Time in bed", "Recovery", "Heart rate variability", "Resting heart rate", "Steps", "Strain", "Active energy"]
+            XCTAssertTrue(FamilyReading.of(m).allSatisfy { shared.contains($0.name) })
+            XCTAssertEqual(FamilyText.phase(m.cyclePhase) != nil, m.id == "u2")
+        }
     }
 }
 
-/// The Family tile at phone width (375pt, the SE and mini) across Dynamic Type sizes. Members have no photo, so no
+/// A person's row and page at phone width (375pt, the SE and mini) across Dynamic Type sizes. Members have no photo, so no
 /// avatar is fetched.
 @MainActor
 final class FamilyLayoutTests: XCTestCase {
@@ -676,35 +535,31 @@ final class FamilyLayoutTests: XCTestCase {
     func testTheBoardFitsAPhoneAtEveryTextSize() throws {
         let board = FamilyBoard(sharing: true, today: "2026-10-17", members: [try member()])
         for size in sizes + [.accessibility5] {
-            let s = fit(FamilyBoardView(board: board).padding(16), width: 375, size)
+            let s = fit(VStack { FamilyBoardView(board: board) }.padding(16), width: 375, size)
             XCTAssertLessThanOrEqual(s.width, 375.5, "nothing runs off the screen at \(size)")
         }
     }
 
-    func testTheThirtyDayTileFitsAPhoneAtEveryTextSize() throws {
-        // Two by two with a small chart under each figure, from a server with the 30-day board.
+    func testAPersonsPageFitsAPhoneAtEveryTextSize() throws {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(try member())) as? [String: Any])
         let week = (11...17).map { ["date": "2026-10-\($0)", "value": Double($0)] }
-        json["history"] = ["sleep": ["inBed": false, "points": week], "readiness": ["kind": "recovery", "points": week], "steps": week, "restingHr": week]
+        json["history"] = ["sleep": ["inBed": false, "points": week], "readiness": ["kind": "recovery", "points": week], "steps": week, "restingHr": week,
+                           "load": ["kind": "energy", "points": week]]
         json["restingHr"] = ["status": "high", "date": "2026-10-17", "value": 64, "usual": 55]
         let rich = try JSONDecoder().decode(FamilyMember.self, from: JSONSerialization.data(withJSONObject: json))
-        XCTAssertNotNil(FamilyCharts.spark(.restingHr, rich))
-        let board = FamilyBoard(sharing: true, today: "2026-10-17", members: [rich])
         for size in sizes + [.accessibility5] {
-            let s = fit(FamilyBoardView(board: board).padding(16), width: 375, size)
-            XCTAssertLessThanOrEqual(s.width, 375.5, "nothing runs off the screen at \(size)")
+            let row = fit(FamilyRow(member: rich, today: "2026-10-17"), width: 311, size)
+            XCTAssertLessThanOrEqual(row.width, 311.5, "nothing runs off the screen at \(size)")
+            let page = fit(VStack { FamilyPersonPage(member: rich, today: "2026-10-17") }.padding(16), width: 375, size)
+            XCTAssertLessThanOrEqual(page.width, 375.5, "nothing runs off the screen at \(size)")
         }
-        // The sparks add height, not width: the tile is taller than the same person without history.
-        let plain = fit(FamilyTile(member: try member(), boardToday: "2026-10-17"), width: 343, .large).height
-        let withCharts = fit(FamilyTile(member: rich, boardToday: "2026-10-17"), width: 343, .large).height
-        XCTAssertGreaterThan(withCharts, plain + FamilySpark.height)
     }
 
     func testThePillsWrapBelowTheNameInsteadOfCuttingIt() throws {
-        // A tile at 375pt: 343pt inside the board's padding. "Gabriela (you)", "Follicular phase" and "Demo data" don't
-        // fit on one row there, so the pills take a row of their own and the tile grows by it.
-        let withPills = fit(FamilyTile(member: try member(), boardToday: "2026-10-17"), width: 343, .large).height
-        let nameOnly = fit(FamilyTile(member: try member(phase: false, demo: false), boardToday: "2026-10-17"), width: 343, .large).height
+        // "Gabriela (you)", "Follicular phase" and "Demo data" don't fit on one line beside the photo, so the pills take a
+        // line of their own and the row grows by it.
+        let withPills = fit(FamilyWho(member: try member(), today: "2026-10-17"), width: 290, .large).height
+        let nameOnly = fit(FamilyWho(member: try member(phase: false, demo: false), today: "2026-10-17"), width: 290, .large).height
         XCTAssertGreaterThan(withPills, nameOnly + 10)
     }
 
@@ -715,40 +570,9 @@ final class FamilyLayoutTests: XCTestCase {
         }
         let long = try member("Maria Fernanda Gabriela Rodríguez")
         let short = try member("Ana")
-        let longHeight = fit(FamilyTileHead(member: long, boardToday: "2026-10-17"), width: 311, .large).height
-        let shortHeight = fit(FamilyTileHead(member: short, boardToday: "2026-10-17"), width: 311, .large).height
-        let line = fit(Text("A").font(.headline), width: 311, .large).height
+        let longHeight = fit(FamilyWho(member: long, today: "2026-10-17"), width: 290, .large).height
+        let shortHeight = fit(FamilyWho(member: short, today: "2026-10-17"), width: 311, .large).height
+        let line = fit(Text("A").font(.app(.title)), width: 311, .large).height
         XCTAssertGreaterThanOrEqual(longHeight, shortHeight + line - 1)
-    }
-
-    func testTheWrapKeepsEachViewWholeAndStartsANewRowWhenFull() {
-        func box(_ w: CGFloat) -> some View { Color.clear.frame(width: w, height: 20) }
-        let wrap = FamilyWrap(spacing: 6, rowSpacing: 4) { box(150); box(100); box(100) }
-        // 150 + 6 + 100 is more than 237: the second box starts a row, and the third fits beside it.
-        XCTAssertEqual(fit(wrap, width: 237, .large), CGSize(width: 206, height: 44))
-        XCTAssertEqual(fit(wrap, width: 400, .large), CGSize(width: 362, height: 20))
-        // A view wider than a row gets the row to itself and is offered that width.
-        let text = FamilyWrap { Text("Maria Fernanda Gabriela Rodríguez (you)").font(.headline).lineLimit(2) }
-        let one = fit(Text("A").font(.headline), width: 200, .large).height
-        let wrapped = fit(text, width: 200, .large)
-        XCTAssertLessThanOrEqual(wrapped.width, 200)
-        XCTAssertGreaterThan(wrapped.height, one * 1.5, "two lines")
-    }
-
-    func testSlotFiguresGrowWithTheTextAndStayAboveTheirCaption() throws {
-        func height(_ view: some View, _ size: DynamicTypeSize, width: CGFloat = 1000) -> CGFloat { fit(view, width: width, size).height }
-        let valueFont = FamilySlot.valueFont
-        XCTAssertGreaterThan(height(Text("5h 06m").font(valueFont).fixedSize(), .accessibility2), height(Text("5h 06m").font(valueFont).fixedSize(), .large) * 1.3)
-        for size in sizes + [.accessibility5] {
-            XCTAssertGreaterThan(height(Text("5h 06m").font(valueFont).fixedSize(), size), height(Text("Sleep").font(.caption).fixedSize(), size), "at \(size)")
-        }
-        // In the slot itself: what's left after its caption row and note is the figure, and it outgrows the caption.
-        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility2] {
-            let slot = height(FamilySlot(icon: "bed.double", label: "Sleep", value: "5h 06m", note: "last night"), size, width: 200)
-            let caption = height(HStack(spacing: 4) { Image(systemName: "bed.double"); Text("Sleep") }.font(.caption).fixedSize(), size)
-            let note = height(Text("last night").font(.caption2).fixedSize(), size)
-            let figure = slot - caption - note - 2 * 2
-            XCTAssertGreaterThan(figure, caption, "at \(size): slot \(slot), caption \(caption), note \(note)")
-        }
     }
 }
