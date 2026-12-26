@@ -261,8 +261,6 @@ final class CardVisibilityTests: XCTestCase {
 }
 
 extension Cards {
-    /// A sample list for the card-visibility tests (here, DashboardTests and HomeFigureTests) to filter: the grid this app
-    /// had before it took the web's Home, four signal cards and the two optional ones. Home itself lays out
-    /// `HomeCards.signals` and `HomeCards.optionalRow`.
+    /// A sample list for the card tests (here and in DashboardTests) to filter: four of Home's parts and two optional ones.
     static let todayGrid = ["home.readiness", "home.spo2", "home.hrv", "home.sleep", "home.load", "home.activity"]
 }

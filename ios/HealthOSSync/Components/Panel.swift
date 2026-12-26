@@ -169,12 +169,17 @@ struct RowPress: ButtonStyle {
 
 /// A message in the page: `tone` colours it, and the words always say what the colour means.
 struct Notice<Action: View>: View {
-    let text: String
+    let text: Text
     var tone: Tone?
     var icon: String?
     @ViewBuilder var action: Action
 
     init(_ text: String, tone: Tone? = nil, icon: String? = nil, @ViewBuilder action: () -> Action) {
+        self.init(Text(verbatim: text), tone: tone, icon: icon, action: action)
+    }
+
+    /// With links in its words, say.
+    init(_ text: Text, tone: Tone? = nil, icon: String? = nil, @ViewBuilder action: () -> Action) {
         self.text = text
         self.tone = tone
         self.icon = icon
@@ -188,13 +193,13 @@ struct Notice<Action: View>: View {
             ViewThatFits(in: .horizontal) {
                 if Action.self != EmptyView.self {
                     HStack(spacing: 12) {
-                        Text(text).fixedSize()
+                        text.fixedSize()
                         Spacer(minLength: 0)
                         action
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    text.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     action
                 }
             }

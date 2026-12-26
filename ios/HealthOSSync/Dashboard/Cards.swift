@@ -23,9 +23,9 @@ enum CardPage: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .home: "Home"
-        case .sleep: "Sleep · Overview"
-        case .body: "Body · Overview"
-        case .nutrition: "Nutrition · Overview"
+        case .sleep: "Sleep"
+        case .body: "Body and Vitals"
+        case .nutrition: "Nutrition"
         }
     }
 }
@@ -47,7 +47,7 @@ struct CardPlace: Hashable {
     static let bodyActivity = CardPlace(.body, tab: "activity")
     static let nutritionOverview = CardPlace(.nutrition, tab: "overview")
 
-    /// Where Profile → Cards says it shows: "Home", "Sleep", "Body · Activity", "Nutrition · Overview".
+    /// Where Profile → Cards says it shows: "Home", "Sleep", "Body · Activity", "Nutrition".
     var label: String { tab.map { "\(page.title) · \($0.prefix(1).uppercased())\($0.dropFirst())" } ?? page.title }
 
     /// The link to it.
@@ -81,48 +81,48 @@ enum Cards {
     static let all: [DashboardCard] = [
         DashboardCard(id: "home.rhr", page: .home, label: "Resting heart rate"),
         DashboardCard(id: "home.spo2", page: .home, label: "Blood oxygen"),
-        DashboardCard(id: "home.hrv", page: .home, label: "HRV"),
+        DashboardCard(id: "home.hrv", page: .home, label: "Heart rate variability"),
         DashboardCard(id: "home.sleep", page: .home, label: "Sleep"),
         // Recovery here, or VO₂ max without WHOOP; the id predates the card's name.
         DashboardCard(id: "home.readiness", page: .home, label: "Recovery"),
-        DashboardCard(id: "home.resp", page: .home, label: "Respiratory rate"),
-        DashboardCard(id: "home.nutrition", page: .home, label: "Today's nutrition"),
-        DashboardCard(id: "home.journal", page: .home, label: "Your health journal"),
-        DashboardCard(id: "home.week", page: .home, label: "Week so far", optional: true),
+        DashboardCard(id: "home.resp", page: .home, label: "Breathing rate"),
+        DashboardCard(id: "home.nutrition", page: .home, label: "Nutrition"),
+        DashboardCard(id: "home.journal", page: .home, label: "Journal"),
+        DashboardCard(id: "home.week", page: .home, label: "This week", optional: true),
         // Today's path, and with it the portrait's heart following its marker.
-        DashboardCard(id: "home.timeline", page: .home, label: "Today's timeline", optional: true),
-        DashboardCard(id: "home.insights", page: .home, label: "Recent insights", optional: true),
+        DashboardCard(id: "home.timeline", page: .home, label: "Timeline", optional: true),
+        DashboardCard(id: "home.insights", page: .home, label: "What changed lately", optional: true),
         DashboardCard(id: "home.load", page: .home, label: "Strain or active energy", optional: true),
-        DashboardCard(id: "home.activity", page: .home, label: "Activity", optional: true),
+        DashboardCard(id: "home.activity", page: .home, label: "Steps", optional: true),
         DashboardCard(id: "home.food", page: .home, label: "Food totals", nutrition: true, optional: true),
-        DashboardCard(id: "sleep.total", page: .sleep, label: "Sleep"),
+        DashboardCard(id: "sleep.total", page: .sleep, label: "How long you slept, and naps"),
         // WHOOP's sleep performance; efficiency has its own card.
         DashboardCard(id: "sleep.score", page: .sleep, label: "Sleep performance"),
         DashboardCard(id: "sleep.efficiency", page: .sleep, label: "Sleep efficiency"),
-        DashboardCard(id: "sleep.rhr", page: .sleep, label: "Resting heart rate"),
-        DashboardCard(id: "sleep.stages", page: .sleep, label: "Sleep stages"),
-        DashboardCard(id: "sleep.insights", page: .sleep, label: "Sleep insights"),
-        DashboardCard(id: "sleep.timeline", page: .sleep, label: "Sleep timeline"),
-        DashboardCard(id: "body.figure", page: .body, label: "Your figure"),
+        DashboardCard(id: "sleep.rhr", page: .sleep, label: "Heart rate through the night"),
+        DashboardCard(id: "sleep.stages", page: .sleep, label: "Time in each stage"),
+        DashboardCard(id: "sleep.insights", page: .sleep, label: "Time to fall asleep"),
+        DashboardCard(id: "sleep.timeline", page: .sleep, label: "The night as a chart"),
+        DashboardCard(id: "body.figure", page: .body, label: "The 3D body"),
         DashboardCard(id: "body.composition", page: .body, label: "Weight, body fat and lean mass"),
         DashboardCard(id: "body.story", page: .body, label: "A picture of your progress"),
         DashboardCard(id: "body.rhr", page: .body, label: "Resting heart rate"),
-        DashboardCard(id: "body.hrv", page: .body, label: "HRV"),
+        DashboardCard(id: "body.hrv", page: .body, label: "Heart rate variability"),
         DashboardCard(id: "body.strain", page: .body, label: "Strain"),
         DashboardCard(id: "body.recovery", page: .body, label: "Recovery"),
-        DashboardCard(id: "body.heart", page: .body, label: "Heart rate today"),
+        DashboardCard(id: "body.heart", page: .body, label: "Heart rate through the day"),
         DashboardCard(id: "body.metrics", page: .body, label: "Body metrics"),
-        DashboardCard(id: "body.energy", page: .body, label: "Energy burned"),
-        DashboardCard(id: "body.steps", page: .body, label: "Activity level"),
-        DashboardCard(id: "body.workout", page: .body, label: "Latest workout"),
+        DashboardCard(id: "body.energy", page: .body, label: "Active energy"),
+        DashboardCard(id: "body.steps", page: .body, label: "Steps"),
+        DashboardCard(id: "body.workout", page: .body, label: "Workouts"),
         DashboardCard(id: "body.glucose", page: .body, label: "Glucose"),
-        DashboardCard(id: "body.biomarkers", page: .body, label: "Key biomarkers"),
-        DashboardCard(id: "nutrition.energy", page: .nutrition, label: "Energy", nutrition: true),
+        DashboardCard(id: "body.biomarkers", page: .body, label: "Blood tests"),
+        DashboardCard(id: "nutrition.energy", page: .nutrition, label: "Calories", nutrition: true),
         DashboardCard(id: "nutrition.protein", page: .nutrition, label: "Protein", nutrition: true),
         DashboardCard(id: "nutrition.water", page: .nutrition, label: "Water", nutrition: true),
         DashboardCard(id: "nutrition.logged", page: .nutrition, label: "Days logged", nutrition: true),
-        DashboardCard(id: "nutrition.macros", page: .nutrition, label: "Macro balance", nutrition: true),
-        DashboardCard(id: "nutrition.insights", page: .nutrition, label: "Food insights", nutrition: true),
+        DashboardCard(id: "nutrition.macros", page: .nutrition, label: "Protein, carbs and fat", nutrition: true),
+        DashboardCard(id: "nutrition.insights", page: .nutrition, label: "What tends to go together", nutrition: true),
     ]
 
     /// The optional cards (shared/cards.ts OPTIONAL_CARDS): off until the person turns them on.
@@ -158,10 +158,11 @@ enum Cards {
         optionalCards ? hidden.filter { !optional.contains($0) } : hidden
     }
 
-    /// The hidden list Show all sends: every default card back on, the optional ones as they are. An optional card
+    /// The hidden list Show all sends: every default card offered here back on; the optional ones, and those no page here
+    /// shows any more, as they are. An optional card
     /// that's off can be in the list, and stays there; an older server has no optional cards, so it gets none.
     static func afterShowAll(_ hidden: [String], optionalCards: Bool) -> [String] {
-        optionalCards ? hidden.filter { optional.contains($0) } : []
+        hidden.filter { id in optionalCards && optional.contains(id) || card(id).map { $0.place == nil } == true }
     }
 
     static func card(_ id: String) -> DashboardCard? { all.first { $0.id == id } }
@@ -192,11 +193,12 @@ enum Cards {
     /// Every one of these cards is off (and there is one).
     static func allHidden(_ ids: [String], hidden: Set<String>) -> Bool { !ids.isEmpty && visible(ids, hidden: hidden).isEmpty }
 
-    /// The cards Profile offers, by page: Nutrition's only to someone with it on, as on the web. Without
-    /// `optionalCards` (a server older than them) only the cards that server knows.
+    /// The cards Profile offers, by page: only those a page here still shows (CardChoices.tsx leaves the same ones out),
+    /// and Nutrition's only to someone with it on. Without `optionalCards` (a server older than them) only the cards that
+    /// server knows.
     static func pages(nutrition: Bool, optionalCards: Bool = true) -> [CardGroup] {
         CardPage.allCases.compactMap { page in
-            let cards = all.filter { $0.page == page && (nutrition || !$0.nutrition) && (optionalCards || !newerThanOlderServers.contains($0.id)) }
+            let cards = all.filter { $0.page == page && $0.place != nil && (nutrition || !$0.nutrition) && (optionalCards || !newerThanOlderServers.contains($0.id)) }
             return cards.isEmpty ? nil : CardGroup(page: page, cards: cards)
         }
     }
