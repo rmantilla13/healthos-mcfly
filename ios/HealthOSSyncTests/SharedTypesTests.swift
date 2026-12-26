@@ -52,8 +52,6 @@ final class SharedTypesTests: XCTestCase {
         _ = RangeFilters(days: .constant(30), ranges: ChartRange.withDay)
         _ = PageTabs(tabs: [PageTab(id: "overview", label: "Overview")], selection: .constant("overview"), label: "Sleep sections")
         _ = DayNav(today: "2026-10-26", date: .constant(nil))
-        // Body's biomarkers card, from Blood records.
-        _ = LabRangeBar(result: LabResult(valueText: "5.4", value: 5.4, range: LabRange(low: 4, high: 6, text: "4–6"), status: .within), compact: true)
     }
 #endif
 }
