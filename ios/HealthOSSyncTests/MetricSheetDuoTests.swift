@@ -9,8 +9,8 @@ import XCTest
 /// The sheet is drawn where the system puts it. At compact width (the outer display, Split View) it's the full sheet,
 /// drawn as the kit draws a page. At regular width (the inner display, upright and open in landscape) the system centres
 /// it on the window: 653 by 661, measured open in landscape (x 149–802, so the fold runs down its middle while the device
-/// lies flat); upright it's assumed the same, which no run has measured yet. Its content is capped at SheetScaffold's
-/// default `.md` (650), its band is medium, its charts are 1.3 times taller (duoChartHeight) and its long tables scroll
+/// lies flat); upright it's assumed the same, which no run has measured yet. It is the web's `.lg`
+/// (880), so its content fills it; its band is medium, its charts are 1.3 times taller (duoChartHeight) and its long tables scroll
 /// in the smaller of 360 points and 45% of its height. Whatever can be tapped keeps to one side of its middle
 /// (SheetMiddle), so nothing tappable meets the fold the system lays it across.
 ///

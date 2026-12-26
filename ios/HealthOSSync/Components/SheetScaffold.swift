@@ -1,21 +1,21 @@
 import SwiftUI
 
-/// How wide a sheet's column may get (the web's Sheet widths: .sheet-sm, .sheet, .sheet-lg). Only a sheet wider than
+/// How wide a sheet's column may get (--wide of Sheet in src/ui/ui.tsx). Only a sheet wider than
 /// that (the inner display's centred sheet) is capped; every iPhone's sheet is narrower.
 enum SheetSize: Sendable {
-    /// 480: the key sheets.
+    /// 460: one short question or form.
     case sm
-    /// 650: the default.
+    /// 620: the default.
     case md
-    /// 860: Profile → Cards.
+    /// 880: long forms and lists.
     case lg
 
     /// The column's width at most, its padding included.
     var maxWidth: CGFloat {
         switch self {
-        case .sm: 480
-        case .md: 650
-        case .lg: 860
+        case .sm: 460
+        case .md: 620
+        case .lg: 880
         }
     }
 }

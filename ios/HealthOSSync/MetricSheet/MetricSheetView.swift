@@ -31,7 +31,7 @@ struct MetricSheetView: View {
         // The hours have a usual of their own, and what's read now and then has none.
         let wanted = model.range != .day && !SheetWords.nowAndThen.contains(key)
         let trends = days.data ?? nil
-        SheetScaffold(title: key.name) {
+        SheetScaffold(title: key.name, size: .lg) {
             MetricSheetContent(
                 key: key, range: model.range, day: Bindable(model).day, sheet: model.data,
                 shown: !wanted || trends != nil || days.error != nil ? model.shown : nil,

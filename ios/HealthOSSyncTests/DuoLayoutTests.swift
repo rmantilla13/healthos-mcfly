@@ -253,23 +253,23 @@ final class DuoLayoutTests: XCTestCase {
         let small = SheetScaffold(title: "Key", size: .sm) { probe.view("sm") }
         let host = try await DuoHost(small.environment(probe), as: .innerPortrait())
         defer { host.close() }
-        XCTAssertEqual(probe.frames["sm"]?.minX, 18 + 94.5, "(669 − 480) / 2 more on each side")
-        XCTAssertEqual(probe.frames["sm"]?.width, 480 - 36)
+        XCTAssertEqual(probe.frames["sm"]?.minX, Space.pad + 104.5, "(669 − 460) / 2 more on each side")
+        XCTAssertEqual(probe.frames["sm"]?.width, 460 - 2 * Space.pad)
         XCTAssertEqual(probe.bands["sm"], .compact)
         XCTAssertNil(probe.folds["sm"]?.span)
         let probe2 = DuoProbe()
         let medium = SheetScaffold(title: "Basics") { probe2.view("md") }
         let wide = try await DuoHost(medium.environment(probe2), as: .innerLandscape())
         defer { wide.close() }
-        XCTAssertEqual(probe2.frames["md"]?.width, 650 - 36, "capped at 650")
+        XCTAssertEqual(probe2.frames["md"]?.width, 620 - 2 * Space.pad, "capped at 620")
         XCTAssertEqual(probe2.bands["md"], .medium)
         XCTAssertNil(probe2.folds["md"]?.span, "a sheet never splits")
-        // A sheet narrower than .md (every iPhone's, and the outer display's): its 18 pt sides, as before.
+        // A sheet narrower than .md (every iPhone's, and the outer display's): only its padding.
         let probe3 = DuoProbe()
         let phone = try await DuoHost(SheetScaffold(title: "Phone") { probe3.view("phone") }.environment(probe3), as: .outer)
         defer { phone.close() }
-        XCTAssertEqual(probe3.frames["phone"]?.minX, 18)
-        XCTAssertEqual(probe3.frames["phone"]?.width, 382 - 36)
+        XCTAssertEqual(probe3.frames["phone"]?.minX, Space.pad)
+        XCTAssertEqual(probe3.frames["phone"]?.width, 382 - 2 * Space.pad)
     }
 
     /// Drawn tests run on iOS 27.0, where a sheet has no NavigationStack, so a bar of its own can't hold Close: with the
