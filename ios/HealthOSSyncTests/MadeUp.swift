@@ -26,7 +26,7 @@ final class MadeUp: URLProtocol {
         for metric in (query["metrics"] ?? "").split(separator: ",").map(String.init) {
             guard let mid = usual[metric], !without.contains(metric) else { out[metric] = []; continue }
             out[metric] = (0..<days).map { i in
-                var point: [String: Any] = ["date": Fmt.addDays(last, i - days + 1), "value": mid * (i == days - 1 && metric == "hrv" ? 0.93 : 1 + 0.02 * sin(Double(i) * 1.7))]
+                var point: [String: Any] = ["date": Day.add(last, i - days + 1), "value": mid * (i == days - 1 && metric == "hrv" ? 0.93 : 1 + 0.02 * sin(Double(i) * 1.7))]
                 if query["usual"] == "1" { (point["low"], point["high"]) = (mid * 0.95, mid * 1.05) }
                 return point
             }
@@ -38,6 +38,12 @@ final class MadeUp: URLProtocol {
         let url = Bundle(for: MadeUp.self).url(forResource: name, withExtension: "json")
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).json")
         return try Data(contentsOf: url)
+    }
+
+    /// One of a fixture's fields, whole.
+    static func part(_ key: String, of name: String) throws -> Data {
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture(name)) as? [String: Any])
+        return try JSONSerialization.data(withJSONObject: XCTUnwrap(json[key]))
     }
 
     /// A fixture with some of its fields changed.
@@ -55,6 +61,8 @@ final class MadeUp: URLProtocol {
         case "/api/summary": return try? edited("summary") { if let date = query["date"] { $0["date"] = date } }
         case "/api/day": return try? fixture("day")
         case "/api/workouts": return try? fixture("workouts")
+        case "/api/labs": return try? part("labs", of: "body")
+        case "/api/body/entries": return Data(#"{"entries":[{"id":"e1","metric":"weight","value":80.4,"date":"2026-10-14","time":"07:30","method":"scale","note":"after a run"},{"id":"e2","metric":"body_fat","value":18.2,"date":"2026-10-02","method":"scan"}]}"#.utf8)
         case "/api/journal": return Data(#"{"today":"2026-10-16","entries":[]}"#.utf8)
         default: return nil
         }
@@ -112,11 +120,49 @@ class MadeUpCase: XCTestCase {
         view.frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.page).environment(d).environment(AppModel())
     }
 
-    /// Every Duo state, light and dark, at the default text size and AX3; pictures go to TEST_RUNNER_DUO_SHOTS.
-    func draw(_ name: String, sizes: [DynamicTypeSize] = [.large, .accessibility3], states: [DuoState] = DuoState.all + [.innerLandscape(foldActive: true)], _ view: () throws -> some View) async throws {
-        for size in sizes { for state in states { for dark in [false, true] {
-            try await DuoSnapshot.draw(try view(), as: state, dark: dark, typeSize: size, name: name)
+    /// The page once it has had its answers and drawn them.
+    func host(_ view: some View, as state: DuoState, dark: Bool = false, typeSize: DynamicTypeSize = .large) async throws -> DuoHost {
+        let host = try await DuoHost(view, as: state, dark: dark, typeSize: typeSize)
+        var asked = -1
+        while asked != MadeUp.asked.count {
+            asked = MadeUp.asked.count
+            try await host.settle()
+        }
+        return host
+    }
+
+    /// Every Duo state, light and dark, at the default text size and AX3; pictures go to TEST_RUNNER_DUO_SHOTS. Opened
+    /// out sideways only the trailing side scrolls, short of the accessibility sizes. `still`: whether the page has two sides.
+    func draw(_ name: String, sizes: [DynamicTypeSize] = [.large, .accessibility3], still: Bool = true, _ view: () throws -> some View) async throws {
+        for size in sizes { for state in DuoState.all + [.innerLandscape(foldActive: true)] { for dark in [false, true] {
+            let host = try await host(try view(), as: state, dark: dark, typeSize: size)
+            DuoSnapshot.write(host.image(), name: name, state: state, dark: dark, typeSize: size)
+            if still, !size.isAccessibilitySize, case .innerLandscape = state {
+                XCTAssertEqual(DuoScrollTests.verticalScrollViews(in: host.window).count, 1, "\(name) \(state): the leading side fits, still")
+            }
+            host.close()
         } } }
+    }
+
+    /// Nothing tappable meets the fold, flat or active, at the default text size and AX3.
+    func keepsOffTheFold(_ view: () throws -> some View) async throws {
+        for state in DuoState.folded { for size: DynamicTypeSize in [.large, .accessibility3] {
+            let host = try await host(try view(), as: state, typeSize: size)
+            try await DuoFoldAssertions.assertNothingTappableOnTheFold(in: host)
+            host.close()
+        } }
+    }
+
+    /// A fold and back reads nothing again (P4, P14).
+    func readsNothingOnAFold(_ view: some View) async throws {
+        let host = try await host(view, as: .outer)
+        defer { host.close() }
+        let asked = MadeUp.asked.count
+        XCTAssertGreaterThan(asked, 0)
+        for state: DuoState in [.innerLandscape(), .innerPortrait(), .innerLandscape(bar: .leading), .outer] {
+            try await host.set(state)
+            XCTAssertEqual(MadeUp.asked.count, asked, "\(state): \(MadeUp.asked.suffix(3))")
+        }
     }
 
     static func identifier(_ e: NSObject) -> String? {

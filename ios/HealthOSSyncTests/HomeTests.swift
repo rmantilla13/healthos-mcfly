@@ -169,4 +169,36 @@ final class HomeTests: MadeUpCase {
         XCTAssertTrue(MadeUp.asked.contains { $0.hasPrefix("/api/trends") })
         XCTAssertFalse(MadeUp.asked.contains { $0.hasPrefix("/api/nutrition") || $0.hasPrefix("/api/cycle") || $0.hasPrefix("/api/journal") }, "\(MadeUp.asked)")
     }
+
+    /// Log food opens Nutrition with its composer, once per press, so coming back to the tab never raises the keyboard.
+    func testLogFoodOpensNutritionsComposerOncePerPress() async throws {
+        XCTAssertTrue(try webFile("src/pages/Home.tsx").contains("#/nutrition?compose=1"))
+        let d = try dashboard(["nutrition": true, "nutritionNumbers": "all"])
+        var link = NutritionLink()
+        try await HostedAccessibility.onScreen(onPage(TodayContent(summary: try XCTUnwrap(d.summary)), d), height: 2600) { elements in
+            let button = try XCTUnwrap(elements.first { Self.identifier($0) == "home.logFood" })
+            XCTAssertTrue(button.accessibilityActivate())
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(d.tab, .nutrition)
+            XCTAssertEqual(link.take(d.request(for: .nutrition))?.compose, true)
+            XCTAssertNil(link.take(d.request(for: .nutrition)), "applied once")
+        }
+    }
+
+    /// Home is one person's on one server: another server, or someone else, makes it anew.
+    func testHomeIsMadeAnewForAnotherServerOrPerson() throws {
+        func status(_ id: String) throws -> ServerStatus {
+            try JSONDecoder().decode(ServerStatus.self, from: Data(#"{"user":{"id":"\#(id)","email":"\#(id)@example.test","role":"member"}}"#.utf8))
+        }
+        let d = Dashboard()
+        Config.serverText = "https://one.example.test"
+        d.apply(status: try status("owner"))
+        let first = TodayScreen.identity(of: d)
+        XCTAssertEqual(TodayScreen.identity(of: d), first, "the same person on the same server keeps their Home")
+        Config.serverText = "http://192.168.0.2:8080"
+        XCTAssertNotEqual(TodayScreen.identity(of: d), first, "the same account id on another server")
+        Config.serverText = "https://one.example.test"
+        d.apply(status: try status("u-sam"))
+        XCTAssertNotEqual(TodayScreen.identity(of: d), first, "someone else")
+    }
 }
