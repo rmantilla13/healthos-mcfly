@@ -201,10 +201,8 @@ final class AvailabilityTests: XCTestCase {
         XCTAssertEqual(a.estimateProvider, "openai")
         XCTAssertEqual(a.voice, true)
         XCTAssertEqual(a.foodCan, FoodLog.Can(estimate: true, usda: true, estimateProvider: "openai", estimateSource: "own", voice: true))
-        guard case .using(let line)? = NutritionChat.setupLine(can: a.foodCan, ai: a.ai.value, mode: .all) else {
-            return XCTFail("Nutrition's line says who reads a meal")
-        }
-        XCTAssertTrue(line.hasPrefix("Using your own OpenAI key"), line)
+        XCTAssertTrue(NutritionChat.hint(can: a.foodCan, mode: .all)?.hasSuffix("go to OpenAI for that, and healthOS doesn't keep them. It uses your own OpenAI key.") == true,
+                      "Nutrition says who reads a meal")
 
         // Removed, on a server with no shared key left: nothing reads a meal, and no voice notes.
         a.heard(ai: AiStatus(byok: true))
@@ -212,7 +210,7 @@ final class AvailabilityTests: XCTestCase {
         XCTAssertNil(a.estimateProvider)
         XCTAssertEqual(a.voice, false)
         XCTAssertEqual(a.foodCan, FoodLog.Can(estimate: false, usda: true, voice: false))
-        XCTAssertEqual(NutritionChat.setupLine(can: a.foodCan, ai: a.ai.value, mode: .all), .connectOpenAI)
+        XCTAssertNotNil(NutritionChat.keyLine(can: a.foodCan, byok: a.byok), "and it offers to add a key")
 
         // The next load's GET /api/ai, after a key was added elsewhere, is as new.
         a.loadedAgain()
@@ -328,9 +326,6 @@ final class AvailabilityTests: XCTestCase {
         for words in [ServerWords.keysNotHere, ServerWords.mcflyNotOnServer, ServerWords.mcflyNeedsKey, ServerWords.estimatesNotHere, ServerWords.voiceAndPortraitsNotHere] {
             XCTAssertTrue(sheets.contains(words), words)
         }
-        let chat = try web("src/pages/NutritionChat.tsx")
-        XCTAssertTrue(chat.contains(ServerWords.voiceNeedsKeyNotHere))
-        XCTAssertTrue(chat.contains(ServerWords.estimatesNeedKeyNotHere))
         XCTAssertTrue(try web("src/components/portraits/PortraitStudio.tsx").contains(ServerWords.portraitNeedsKeyNotHere))
         XCTAssertTrue(try web("src/pages/Home.tsx").contains(ServerWords.homePortraitNotHere))
         XCTAssertTrue(try web("src/pages/Labs.tsx").contains(ServerWords.labReadingNotHere))

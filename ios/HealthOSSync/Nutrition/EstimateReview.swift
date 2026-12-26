@@ -2,9 +2,8 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Reviewing McFly's draft (useEstimateReview in src/pages/FoodLog.tsx): rename, change how many or the time, or leave
-/// items out, then save what's left (or discard it all). Nothing counts until then. Today's conversation and the Log
-/// tab each draw it their own way. Saving or discarding names its estimate (batch), so a newer one made on another
+/// Reviewing McFly's draft (Review in src/pages/NutritionChat.tsx): rename, change how many or the time, or leave
+/// items out, then save what's left (or discard it all). Nothing counts until then. Saving or discarding names its estimate (batch), so a newer one made on another
 /// device is left alone.
 @MainActor
 @Observable
@@ -43,7 +42,7 @@ final class EstimateReview {
     init(drafts: [FoodEntry], batch: String) {
         self.drafts = drafts
         self.batch = batch
-        kept = drafts.map { Kept(id: $0.id, name: $0.name, quantity: FoodText.quantityText($0.quantity)) }
+        kept = drafts.map { Kept(id: $0.id, name: $0.name, quantity: foodQuantityText($0.quantity)) }
         time = drafts.first?.time ?? "12:00"
     }
 
@@ -57,25 +56,28 @@ final class EstimateReview {
                 set: { v in if let i = self.kept.firstIndex(where: { $0.id == id }) { self.kept[i][keyPath: key] = v } })
     }
 
-    /// "Save 1 item", "Save 3 items", "Saving…".
-    var saveTitle: String { busy ? "Saving…" : kept.count == 1 ? "Save 1 item" : "Save \(kept.count) items" }
+    /// How far to trust the amounts; nothing to say where none show.
+    static func rough(_ mode: NutritionMode) -> String? {
+        mode.showsAmounts ? "These are rough\(mode.showsAll ? ", often a third off on calories" : ""). You can change them here, or any time after." : nil
+    }
+
+    /// "Save it", "Save 3 items", "Saving…".
+    var saveTitle: String { busy ? "Saving…" : kept.count == 1 ? "Save it" : "Save \(kept.count) items" }
 
     /// An item's amounts at the quantity typed, as the setting shows them ("" with no amounts, or no usable quantity).
     func line(_ k: Kept, mode: NutritionMode, units: Units) -> String {
         guard mode != .none, let d = byID[k.id], let q = foodQuantity(k.quantity), d.quantity > 0 else { return "" }
-        return FoodText.amounts(FoodText.scaled(d.values, by: q / d.quantity), units: units)
+        return FoodText.inWords(FoodText.scaled(d.values, by: q / d.quantity), units)
     }
 
-    /// The kept items added up at the quantities typed, when there's more than one ("Altogether …").
+    /// The kept items added up at the quantities typed, when there's more than one ("Together …").
     func altogether(mode: NutritionMode, units: Units) -> String {
         guard mode != .none, kept.count > 1 else { return "" }
         let ids = byID
-        var total: [String: Double] = [:]
-        for k in kept {
-            guard let d = ids[k.id], let q = foodQuantity(k.quantity), d.quantity > 0 else { continue }
-            for (key, v) in FoodText.scaled(d.values, by: q / d.quantity) { total[key, default: 0] += v }
-        }
-        return FoodText.amounts(total, units: units)
+        return FoodText.inWords(FoodText.addUp(kept.compactMap { k in
+            guard let d = ids[k.id], let q = foodQuantity(k.quantity), d.quantity > 0 else { return nil }
+            return FoodText.scaled(d.values, by: q / d.quantity)
+        }), units)
     }
 
     /// Only what changed on one draft; throws the server's own words for a name or amount it would refuse.

@@ -317,10 +317,6 @@ enum ServerWords {
     static let estimatesNotHere = "Meal estimates aren't set up on this server."
     /// AiSheets.tsx, the OpenAI sheet's line on voice notes and portraits.
     static let voiceAndPortraitsNotHere = "Voice notes and portraits aren't set up on this server."
-    /// src/pages/NutritionChat.tsx voiceOff.
-    static let voiceNeedsKeyNotHere = "Voice notes need an OpenAI key, and storing your own key isn't available on this server."
-    /// NutritionChat.tsx SetupLine, before its "You can still …".
-    static let estimatesNeedKeyNotHere = "Estimates need an AI key, and storing your own isn't available on this server."
     /// src/components/portraits/PortraitStudio.tsx keyNote (the web's curly apostrophe kept).
     static let portraitNeedsKeyNotHere = "Making a portrait needs an OpenAI key, and storing your own key isn’t available on this server."
     /// src/pages/Home.tsx PortraitNote.
