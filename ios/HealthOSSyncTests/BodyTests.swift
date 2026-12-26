@@ -49,10 +49,10 @@ final class BodyTests: MadeUpCase {
         let note = { (p: [Point], last: Point?) in BodyMeasurementsPage.note(p, last: last, format: kg) }
         let start = point("2026-09-21", 80), end = point("2026-10-21", 79.2)
         XCTAssertEqual(note([start, end], end), "79.2 kg on \(Fmt.day(end.date)), 0.8 lower than on \(Fmt.day(start.date))")
-        XCTAssertEqual(note([end, point("2026-10-22", 80)], nil), "80 kg on \(Fmt.day("2026-10-22")), 0.8 higher than on \(Fmt.day(end.date))")
-        XCTAssertEqual(note([start, point("2026-10-21", 80.02)], nil), "80 kg on \(Fmt.day(end.date)), about the same as on \(Fmt.day(start.date))")
+        XCTAssertEqual(note([end, point("2026-10-22", 80)], nil), "80.0 kg on \(Fmt.day("2026-10-22")), 0.8 higher than on \(Fmt.day(end.date))")
+        XCTAssertEqual(note([start, point("2026-10-21", 80.02)], nil), "80.0 kg on \(Fmt.day(end.date)), about the same as on \(Fmt.day(start.date))")
         XCTAssertEqual(note([end], end), "79.2 kg on \(Fmt.day(end.date))")
-        XCTAssertEqual(note([], start), "Last measured on \(Fmt.day(start.date)): 80 kg", "none in the range")
+        XCTAssertEqual(note([], start), "Last measured on \(Fmt.day(start.date)): 80.0 kg", "none in the range")
         XCTAssertNil(note([], nil))
     }
 

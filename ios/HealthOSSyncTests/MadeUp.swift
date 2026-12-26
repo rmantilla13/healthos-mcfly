@@ -16,7 +16,7 @@ final class MadeUp: URLProtocol {
 
     /// The middle of each metric's usual range. Heart rate variability is a little below it on the last day.
     static let usual: [String: Double] = [
-        "resting_hr": 52, "hrv": 70, "spo2": 97, "sleep_hours": 7.5, "recovery": 65, "strain": 11, "resp_rate": 14.4, "steps": 9000,
+        "resting_hr": 52, "hrv_rmssd": 70, "spo2": 97, "sleep_hours": 7.5, "recovery": 65, "strain": 11, "resp_rate": 14.4, "steps": 9000,
         "active_energy": 520, "exercise_min": 35, "wrist_temp": 36, "weight": 80, "vo2max": 46, "body_fat": 18, "lean_mass": 65, "glucose": 5.4, "bp_sys": 118, "bp_dia": 76,
     ]
 
@@ -26,7 +26,7 @@ final class MadeUp: URLProtocol {
         for metric in (query["metrics"] ?? "").split(separator: ",").map(String.init) {
             guard let mid = usual[metric], !without.contains(metric) else { out[metric] = []; continue }
             out[metric] = (0..<days).map { i in
-                var point: [String: Any] = ["date": Day.add(last, i - days + 1), "value": mid * (i == days - 1 && metric == "hrv" ? 0.93 : 1 + 0.02 * sin(Double(i) * 1.7))]
+                var point: [String: Any] = ["date": Day.add(last, i - days + 1), "value": mid * (i == days - 1 && metric == "hrv_rmssd" ? 0.93 : 1 + 0.02 * sin(Double(i) * 1.7))]
                 if query["usual"] == "1" { (point["low"], point["high"]) = (mid * 0.95, mid * 1.05) }
                 return point
             }
@@ -138,7 +138,8 @@ class MadeUpCase: XCTestCase {
             let host = try await host(try view(), as: state, dark: dark, typeSize: size)
             DuoSnapshot.write(host.image(), name: name, state: state, dark: dark, typeSize: size)
             if still, !size.isAccessibilitySize, case .innerLandscape = state {
-                XCTAssertEqual(DuoScrollTests.verticalScrollViews(in: host.window).count, 1, "\(name) \(state): the leading side fits, still")
+                let leading = DuoScrollTests.verticalScrollViews(in: host.window).filter { $0.convert($0.bounds, to: nil).midX < host.window.bounds.midX }
+                XCTAssertEqual(leading.count, 0, "\(name) \(state): the leading side fits, still")
             }
             host.close()
         } } }

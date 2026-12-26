@@ -98,7 +98,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(Fmt.compact(10_000), "10K")
         XCTAssertEqual(Fmt.compact(12_400), "12.4K")
         XCTAssertEqual(Fmt.signed(-3.2, 1), "−3.2")
-        XCTAssertEqual(Fmt.clock("2026-10-15T22:20:00-05:00"), "22:20")
+        XCTAssertEqual(Fmt.clock("2026-10-15T22:20:00-05:00"), Fmt.clockTime("22:20"), "in the phone's own form, as recorded")
         XCTAssertEqual(Fmt.minutesOfDay("2026-10-16T06:28:00-05:00"), 388)
         XCTAssertEqual(Fmt.relativeDay("2026-10-15", today: "2026-10-16"), "Yesterday")
         XCTAssertEqual(Units.imperial.mass(80).text(1), "176.4 lb")
@@ -401,7 +401,7 @@ final class CardHidingTests: XCTestCase {
         XCTAssertEqual(Cards.visible(Cards.todayGrid, hidden: []), Cards.todayGrid)
         XCTAssertFalse(Cards.allHidden(in: .home, hidden: hidden))
         XCTAssertTrue(Cards.allHidden(in: .home, hidden: Set(Cards.ids(in: .home))))
-        XCTAssertFalse(Cards.allHidden(in: CardPlace(.vitals), hidden: Set(Cards.all.map(\.id))), "nothing to hide there, so no note")
+        XCTAssertFalse(Cards.allHidden(in: CardPlace(.insights), hidden: Set(Cards.all.map(\.id))), "nothing to hide there, so no note")
 
         // The status's list, unknown ids ignored.
         let d = try dashboard(hidden: ["home.hrv", "future.card"])

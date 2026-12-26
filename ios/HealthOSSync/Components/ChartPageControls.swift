@@ -76,7 +76,7 @@ struct Segmented<Value: Hashable>: View {
                 .frame(minHeight: 34)
                 .background { if on { shape.fill(Palette.surface).overlay(shape.strokeBorder(Palette.mark)) } }
                 // The well's own edge counts as the option's, so each answers to a finger 44 points tall.
-                .contentShape(Rectangle().inset(by: -5))
+                .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(option.label)
