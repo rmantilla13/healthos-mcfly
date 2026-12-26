@@ -321,8 +321,8 @@ enum ServerWords {
     static let voiceNeedsKeyNotHere = "Voice notes need an OpenAI key, and storing your own key isn't available on this server."
     /// NutritionChat.tsx SetupLine, before its "You can still …".
     static let estimatesNeedKeyNotHere = "Estimates need an AI key, and storing your own isn't available on this server."
-    /// src/components/portraits/PortraitStudio.tsx keyNote (the web's curly apostrophe kept).
-    static let portraitNeedsKeyNotHere = "Making a portrait needs an OpenAI key, and storing your own key isn’t available on this server."
+    /// src/components/portraits/PortraitStudio.tsx, where a portrait has no key to be made with.
+    static let portraitNeedsKeyNotHere = "Making a portrait needs an OpenAI key, and storing your own key isn't available on this server."
     /// src/pages/Home.tsx PortraitNote.
     static let homePortraitNotHere = "Portraits aren't available on this server yet, so the digital human stands in."
     /// src/pages/Labs.tsx NOT_SET_UP.

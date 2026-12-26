@@ -2,7 +2,8 @@ import SwiftUI
 
 /// "Choose what Home shows" (src/components/shell/EditWidgets.tsx): the same choices as Profile's, for Home only.
 struct EditWidgetsSheet: View {
-    @Environment(Dashboard.self) private var dashboard
+    /// Opens Profile where every page's parts are chosen.
+    let allPages: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     static let intro = "Hiding something only changes the page. Your data stays."
@@ -14,7 +15,7 @@ struct EditWidgetsSheet: View {
         } footer: {
             Button("Every page's choices") {
                 dismiss()
-                dashboard.open(AppRoute(.profile, query: ["tab": "show"]))
+                allPages()
             }
             .buttonStyle(.btnPlain)
             .accessibilityIdentifier("everyPagesCards")

@@ -540,11 +540,6 @@ final class Dashboard {
         try await save(settings: ["nutrition": true, "nutritionNumbers": mode.rawValue])
     }
 
-    /// Sets or clears (nil) one of the person's own targets: "energy_kcal", "protein_g" or "water_ml".
-    func setNutritionTarget(_ key: String, _ value: Double?) async throws {
-        try await save(settings: ["nutritionTargets": [key: value.map { $0 as Any } ?? NSNull()]])
-    }
-
     func sleepTiming(days: Int) async throws -> SleepTiming? {
         if let hit = sleepCache[days] { return hit }
         let s = try await fetchForThisSession { try await $0.sleepTiming(days: days) }
@@ -643,12 +638,6 @@ final class Dashboard {
     func setFamilySharing(_ on: Bool) async throws {
         try await save(settings: ["familySharing": on])
         await loadFamily(force: true)
-    }
-
-    /// Shows or hides your cycle phase on your tile; the server keeps it off unless tracking and sharing are on.
-    func setShareCyclePhase(_ on: Bool) async throws {
-        try await save(settings: ["shareCyclePhase": on])
-        if familyBoard?.sharing == true { await loadFamily(force: true) }
     }
 
     /// The one-time Today note: gone at once, and for good once the server has it.

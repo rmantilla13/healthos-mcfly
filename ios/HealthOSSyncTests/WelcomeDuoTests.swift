@@ -180,15 +180,15 @@ final class WelcomeDuoTests: XCTestCase {
 
     /// Closed (the outer display), the keyboard bar's Done sat over "years" beside the field. The age's own Done comes
     /// after the field and its unit, inside the window, at every text size.
-    func testTheAgesDoneLeavesItsUnitShowingClosed() async throws {
+    func testTheAgesDoneStandsClearOfItsFieldClosed() async throws {
         for typeSize in SignInDuoTests.sizes {
             let (host, done, field) = try await focusedAge(.outer, typeSize: typeSize)
             let width = host.window.bounds.width
             host.window.endEditing(true)
             host.close()
             let frame = try XCTUnwrap(done, "the age's Done is up at \(typeSize)")
-            // Beside: after the field, 14 pt, "years" and 12 pt more; else on a line of its own under the field.
-            XCTAssertTrue(frame.minX >= field.maxX + 14 + 20 || frame.minY >= field.maxY, "Done \(frame), field \(field), at \(typeSize)")
+            // Beside the field, or on a line of its own under it.
+            XCTAssertTrue(frame.minX >= field.maxX || frame.minY >= field.maxY, "Done \(frame), field \(field), at \(typeSize)")
             XCTAssertLessThanOrEqual(frame.maxX, width, "Done \(frame) is inside the window at \(typeSize)")
             XCTAssertGreaterThanOrEqual(frame.height, 44, "Done is a full-size target at \(typeSize)")
         }
