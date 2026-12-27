@@ -40,17 +40,21 @@ test('a usual never goes past what can be measured', async (t) => {
   await setUserSetting(db, OWNER_ID, 'timezone', 'UTC');
   await setUserSetting(db, OWNER_ID, 'demo', 'off');
   const today = todayLocal('UTC');
-  // Days that swing from nothing to a lot, and oxygen at the top of its scale.
+  // Days that swing from nothing to a lot, and recovery at the top of its scale; blood oxygen sits low every night.
   const days = Array.from({ length: 31 }, (_, i) => [
     { date: addDays(today, i - 30), metric: 'steps', source: 'apple', value: i % 2 ? 0 : 20_000 },
-    { date: addDays(today, i - 30), metric: 'spo2', source: 'apple', value: i % 2 ? 99 : 100 },
+    { date: addDays(today, i - 30), metric: 'recovery', source: 'whoop', value: i % 2 ? 99 : 100 },
+    { date: addDays(today, i - 30), metric: 'spo2', source: 'apple', value: i % 2 ? 91 : 92 },
   ]).flat();
   await upsertDaily(db, OWNER_ID, days);
-  const { steps, spo2 } = await trends({ db, userId: OWNER_ID }, false, ['steps', 'spo2'], 1, undefined, true);
+  const { steps, recovery, spo2 } = await trends({ db, userId: OWNER_ID }, false, ['steps', 'recovery', 'spo2'], 1, undefined, true);
   assert.equal(steps[0].low, 0);
   assert.ok(steps[0].high! > 20_000);
-  assert.equal(spo2[0].high, 100);
-  assert.ok(spo2[0].low! > 97 && spo2[0].low! < 99);
+  assert.equal(recovery[0].high, 100);
+  assert.ok(recovery[0].low! < 99);
+  // Blood oxygen's range is everyone's normal one, not its own usual, so a low that's usual is still low.
+  assert.deepEqual(spo2[0], { date: today, value: 92, low: 95, high: 100, normal: true });
+  assert.equal(against(spo2[0]), 'low');
 });
 
 test('where a reading sits: in the band, past it, or past twice it', () => {
@@ -97,4 +101,14 @@ test('the day in a sentence', () => {
   const calm = { ...before, at: 'within' as const };
   assert.equal(daySentence([calm, { ...calm, name: 'sleep' }], false, true), 'Everything here from today is within your usual.');
   assert.equal(daySentence([before, { ...calm, name: 'sleep' }], true, true), 'Your resting heart rate was 51 bpm, below your usual 52 to 55. Everything else here from that day was as usual.');
+  // Blood oxygen goes by everyone's normal range: below it is said first, by itself; within it is as usual.
+  const spo2 = { name: 'blood oxygen', at: 'slightly_low' as Against, value: '93%', usual: '95 to 100' };
+  const fine = { ...spo2, at: 'normal' as const, value: '97%' };
+  assert.equal(daySentence([spo2]), 'Your blood oxygen is 93%, slightly low; normal is 95 to 100.');
+  assert.equal(daySentence([calm, spo2, { ...calm, name: 'sleep' }]), 'Your blood oxygen is 93%, slightly low; normal is 95 to 100. Everything else here is within your usual.');
+  assert.equal(daySentence([before, { ...spo2, at: 'low', value: '91%' }], true), 'Your blood oxygen was 91%, low; normal is 95 to 100. Your resting heart rate was 51 bpm, below your usual 52 to 55.');
+  assert.equal(daySentence([calm, fine]), 'Everything here is within your usual.');
+  // Normal from the first night, when nothing has a usual yet.
+  assert.equal(daySentence([{ ...calm, at: null }, fine]), 'No usual yet. It takes seven readings within 30 days.');
+  assert.equal(daySentence([fine]), 'Your blood oxygen is 97%, which is normal.');
 });

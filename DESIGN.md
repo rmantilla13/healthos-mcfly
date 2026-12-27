@@ -2,6 +2,8 @@
 
 One idea runs through the app: **show each reading against the person's own usual.** Colour means "outside your usual" and nothing else. The one bold thing is the 3D body. Everything around it stays quiet.
 
+One exception, chosen by Ricky: **blood oxygen is held against everyone's normal range, 95 to 100%**, not the person's usual. Higher is better, and a reading that sits low every night is still low. Only below the range is coloured, in its own words ("Slightly low", then "Low" from 92%).
+
 Everything lives in two places:
 
 - `src/ui/ui.css`: every colour, size, space and shared class.
@@ -58,7 +60,7 @@ Nothing is cut short to fit: a button's words wrap, and a row's value goes under
 ## Rules
 
 1. One place per number. A page doesn't repeat what another shows; it links there.
-2. Compare with the usual by `against(point, format)` and its words in `shared/usual.ts`, on the `low` and `high` the server sends (`usual=1`). Never work out a range in the browser. A total that isn't finished (today's steps, strain, energy) is never compared or averaged: say "so far today". Without one it's "No usual yet", never "learning": a reading taken once a week never gets one.
+2. Compare with the usual by `against(point, format)` and its words in `shared/usual.ts`, on the `low` and `high` the server sends (`usual=1`). Blood oxygen's are its normal range, marked `normal`, so `against` answers `low`, `slightly_low` or `normal`. Never work out a range in the browser. A total that isn't finished (today's steps, strain, energy) is never compared or averaged: say "so far today". Without one it's "No usual yet", never "learning": a reading taken once a week never gets one.
 3. Every chart has a table and one y-axis, and its scale doesn't exaggerate: with no usual or lab range to show, it spans at least 5% of the value, so 0.3 kg isn't a cliff. Text is never in a series' colour.
 4. Every save goes through `useAction()`, so a failure is always said. A dialog with something to lose passes `unsaved`: true only when what's there differs from what was saved, and `SAVING` while a save is on its way.
 5. When a section has one finding, its heading says it ("You slept 7h 12m") instead of naming the section. Anything within the usual is said once at most.

@@ -10,6 +10,8 @@ struct Point: Codable, Hashable, Identifiable {
     /// The person's usual range around that day, when it was asked for (usual=1) and there are readings enough to say.
     var low: Double? = nil
     var high: Double? = nil
+    /// `low` and `high` are everyone's normal range, not the person's usual (blood oxygen's).
+    var normal: Bool? = nil
     var id: String { date }
 }
 

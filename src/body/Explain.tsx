@@ -11,6 +11,7 @@ import './body.css';
 const SIDES: Partial<Record<LearnKey, [string, string]>> = {
   blood_tests: ["Above the lab's range", "Below the lab's range"],
   body_composition: ['If it goes up', 'If it goes down'],
+  spo2: ['If it runs high', 'If it runs low'],
 };
 
 /** `of`: the measurement, or a metric it covers. `at`: where the latest reading sits, so the side it's on comes first and says so. */
@@ -20,7 +21,7 @@ export function Explain({ of, at = null }: { of: LearnKey | MetricKey; at?: Agai
   const l = id ? LEARN[id] : undefined;
   const sources = [...(l?.sources ?? []), ...(about ? [about.source] : [])].filter((s, i, all) => all.findIndex((x) => x.href.split('?')[0] === s.href.split('?')[0]) === i);
   const [above, below] = (id && SIDES[id]) ?? ['If it runs higher than usual', 'If it runs lower than usual'];
-  const side = at?.endsWith('above') ? 'above' : at?.endsWith('below') ? 'below' : null;
+  const side = at?.endsWith('above') ? 'above' : at?.endsWith('below') || at?.endsWith('low') ? 'below' : null;
   const sides = l ? [{ key: 'above', title: above, ...l.above }, { key: 'below', title: below, ...l.below }] : [];
   if (side === 'below') sides.reverse();
   return (

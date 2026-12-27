@@ -2,10 +2,10 @@
 // in different units line up and one look down the column finds what's different.
 import type { ReactNode } from 'react';
 import type { Point } from '../../shared/types.ts';
-import { AGAINST_WORDS, type Against, NO_USUAL, against, usualText } from '../../shared/usual.ts';
+import { AGAINST_WORDS, type Against, NO_USUAL, against, isInside, usualText } from '../../shared/usual.ts';
 import type { Tone } from './ui.tsx';
 
-export const toneOf = (at: Against | null): Tone | undefined => (at === null || at === 'within' ? undefined : 'watch');
+export const toneOf = (at: Against | null): Tone | undefined => (at === null || isInside(at) ? undefined : 'watch');
 
 /** In % of the strip. A range with one end only (a lab's "<200" or ">39") runs on to the side it has no end on. */
 function place(v: number, low: number | null, high: number | null) {
@@ -36,7 +36,8 @@ export function RangeStrip({ value, low, high, past = [], tone, limit, children 
 }
 
 /**
- * A reading on the person's own usual range. `past` is the days before; `format` writes the reading, without its unit.
+ * A reading on the person's own usual range, or on everyone's normal range for a `normal` point (blood oxygen's). `past`
+ * is the days before; `format` writes the reading, without its unit.
  * `old`: from an earlier day than the one shown, about which it says nothing, so it's never marked.
  */
 export function UsualStrip({ point, past, format, old }: { point: Point; past: Point[]; format: (v: number) => string; old?: boolean }) {
@@ -44,9 +45,11 @@ export function UsualStrip({ point, past, format, old }: { point: Point; past: P
   const usual = usualText(point, format);
   return (
     <div>
-      <span className="sr-only">Usually {usual}</span>
+      <span className="sr-only">
+        {point.normal ? 'Normal' : 'Usually'} {usual}
+      </span>
       <RangeStrip value={point.value} low={point.low} high={point.high} past={past.map((p) => p.value)} tone={old ? 'quiet' : toneOf(against(point, format))}>
-        {usual}
+        {point.normal ? `Normal ${usual}` : usual}
       </RangeStrip>
     </div>
   );
@@ -55,8 +58,8 @@ export function UsualStrip({ point, past, format, old }: { point: Point; past: P
 /** The same in words, shown only when there's something to say: inside the usual it's just read out. */
 export function UsualChip({ at }: { at: Against | null }) {
   if (at === null) return null;
-  return at === 'within' ? (
-    <span className="sr-only">{AGAINST_WORDS.within}</span>
+  return isInside(at) ? (
+    <span className="sr-only">{AGAINST_WORDS[at]}</span>
   ) : (
     <span className="chip" data-tone="watch">
       {AGAINST_WORDS[at]}

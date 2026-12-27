@@ -1,6 +1,6 @@
 // Detail sheets (GET /api/metric/:key): one metric over a day, week, month or year, with three summary figures,
 // how it compares with the period before, and one plain sentence about it. Shared by the server and the dashboard.
-import type { DayData, Point } from './types.ts';
+import type { DayData, Point, VitalLevel } from './types.ts';
 
 export type MetricKey =
   | 'resting_hr'
@@ -160,8 +160,8 @@ export const METRIC_INFO: Record<MetricKey, MetricInfo> = {
     ranges: ALL,
     initial: 'month',
     about: {
-      what: 'An estimate of how much oxygen your blood is carrying, as a percentage of the most it could carry.',
-      caveat: `${WEARABLE} Sensor fit and measurement conditions matter.`,
+      what: 'An estimate of how much oxygen your blood is carrying, as a percentage of the most it could carry. Higher is better: 95 to 100% is normal for most people, and 92% or lower is low.',
+      caveat: `${WEARABLE} Sensor fit and measurement conditions matter, and it can read lower at altitude or with a lung condition such as COPD, where your clinician may give you your own target.`,
       source: { label: 'Cleveland Clinic · Blood oxygen level', href: 'https://my.clevelandclinic.org/health/diagnostics/22447-blood-oxygen-level' },
     },
   },
@@ -291,6 +291,27 @@ export const isMetricRange = (v: unknown): v is MetricRange => v === 'day' || v 
 /** Blood glucose: mg/dL per mmol/L (glucose's molar mass, 180.16 g/mol, over 10). */
 export const MG_DL_PER_MMOL_L = 18.016;
 export const mmolFromMgDl = (mgDl: number) => mgDl / MG_DL_PER_MMOL_L;
+
+/**
+ * Blood oxygen against fixed bands, not the person's own usual: higher is better, up to 100%, so a high reading is
+ * never flagged. The bands are the sheet's source's: Cleveland Clinic calls 95–100% normal and says to call your
+ * provider at 92% or lower. The server sends SPO2_NORMAL as each reading's range, so the pages' against() agrees.
+ */
+export const SPO2_NORMAL = { low: 95, high: 100 };
+export type Spo2Band = 'normal' | 'slightly_low' | 'low';
+export const SPO2_BANDS: Record<Spo2Band, { text: string; range: string; level: VitalLevel }> = {
+  normal: { text: 'Normal', range: '95–100%', level: 'normal' },
+  slightly_low: { text: 'Slightly low', range: 'under 95%', level: 'unusual' },
+  low: { text: 'Low', range: '92% or lower', level: 'off' },
+};
+
+/**
+ * A reading's band, as against() finds it on SPO2_NORMAL with the pages' whole numbers: normal from 95% as it shows
+ * (so 94.6, which reads "95%"), and low more than the range's width below its middle, so under 92.5: 92% or lower.
+ */
+export function spo2Band(value: number): Spo2Band {
+  return Math.round(value) >= 95 ? 'normal' : value < 92.5 ? 'low' : 'slightly_low';
+}
 
 /** One figure on the sheet: a value with its unit, and what it is (its date, or a note such as "so far today"). */
 export type MetricFigure = { label: string; value: number | null; unit: string; date?: string; note?: string };

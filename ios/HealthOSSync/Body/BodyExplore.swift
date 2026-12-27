@@ -230,7 +230,7 @@ private struct BodyIntro: View {
                     .font(.app(.text)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Outside your usual today").font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                    Text(out.contains { $0.reading.latest.normal == true } ? "Low, or outside your usual, today" : "Outside your usual today").font(.app(.text, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
                     ForEach(Array(out.enumerated()), id: \.element.reading.metric) { i, item in
                         if i > 0 { Hairline() }
                         PanelRow(item.reading.name, open: { choose(item.id) }) { ReadingEnd(reading: item.reading) }
@@ -272,7 +272,7 @@ private struct BodyAbout: View {
                     WrapLayout(spacing: 12, lineSpacing: 4) {
                         BigValue(value: signal.write(reading.latest.value, units), unit: signal.unit(units))
                         Text(reading.soFar ? "so far today" : Fmt.relativeDay(reading.latest.date, today: today)).font(.app(.text)).foregroundStyle(Palette.muted).frame(minHeight: 30)
-                        if reading.age == 0, let at = reading.at, at != .within { UsualChip(at: at).frame(minHeight: 30) }
+                        if reading.age == 0, let at = reading.at, !at.isInside { UsualChip(at: at).frame(minHeight: 30) }
                     }
                     .accessibilityElement(children: .combine)
                     if !reading.soFar, !signal.plain {

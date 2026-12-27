@@ -1,6 +1,7 @@
 import os from 'node:os';
 import type { Flag, Insight, Latest, NutritionTargets, Point, RangeStatus, Settings, Summary, TimelineEvent, Trends, Vital, WeekSummary, Workout } from '../shared/types.ts';
 import { readHiddenCards, readShownCards } from '../shared/cards.ts';
+import { SPO2_NORMAL } from '../shared/metrics.ts';
 import { OWNER_ID, type Scope, getSettings, getUserSettings } from './db.ts';
 import { addDays, todayLocal } from './dates.ts';
 
@@ -413,8 +414,9 @@ export const CLEAR_BAND = 1.5;
 /** The most some readings can be. */
 const MOST: Record<string, number> = { spo2: 100, recovery: 100, sleep_performance: 100, sleep_efficiency: 100, sleep_consistency: 100, strain: 21 };
 
-/** Nobody's usual goes past what can be measured: -2,000 steps, or 104%. */
+/** Nobody's usual goes past what can be measured: -2,000 steps, or 104%. Blood oxygen has everyone's normal range instead. */
 function withUsual(ctx: Snapshot, metric: string, points: Point[]): Point[] {
+  if (metric === 'spo2') return points.map((p) => ({ ...p, ...SPO2_NORMAL, normal: true }));
   return points.map((p) => {
     const u = usualBand(ctx, metric, { ...p, source: valueOn(ctx, metric, p.date)!.source });
     return u ? { ...p, low: Math.max(0, u.mean - CLEAR_BAND * u.band), high: Math.min(MOST[metric] ?? Infinity, u.mean + CLEAR_BAND * u.band) } : p;

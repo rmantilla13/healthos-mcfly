@@ -19,7 +19,7 @@ import {
   widerRange,
 } from '../../shared/metrics.ts';
 import type { DayMetric, Point, Trends } from '../../shared/types.ts';
-import { type Against, NO_USUAL, against, usualText } from '../../shared/usual.ts';
+import { type Against, NO_USUAL, against, bandName, usualText } from '../../shared/usual.ts';
 import { Explain } from '../body/Explain.tsx';
 import { BarChart, ChartPanel, Legend, type TickFormat, TrendChart, UsualLegend } from '../charts/Charts.tsx';
 import { DayChart } from '../charts/Day.tsx';
@@ -259,7 +259,7 @@ function Figures({ sheet, as, last, at }: { sheet: SheetData; as: Writing; last?
       {figure(
         latest,
         latest.date === sheet.today ? (latest.note ? 'So far today' : 'Today') : on(latest),
-        last && (last.low === undefined ? NO_USUAL : `Usually ${usualText(last, as.number)}${as.unit}`),
+        last && (last.low === undefined ? NO_USUAL : `${last.normal ? 'Normal ' : 'Usually '}${usualText(last, as.number)}${as.unit}`),
         at && <UsualChip at={at} />,
         ...(one ? average : []),
       )}
@@ -295,7 +295,7 @@ function Days({ sheet, as, daily }: { sheet: SheetData; as: Writing; daily?: Poi
         (chart === 'trend' ? usual && <UsualLegend charts={[{ points: whole, format }]} /> : !weekly && sheet.goal && <Legend items={[{ label: `Your goal, ${format(sheet.goal)}`, color: 'var(--mark)', kind: 'dash' }]} />)
       }
       table={{
-        columns: [weekly ? 'Week of' : 'Day', label, ...(usual ? ['Your usual'] : [])],
+        columns: [weekly ? 'Week of' : 'Day', label, ...(usual ? [bandName(whole)] : [])],
         rows: whole.map((p) => [tableDate(p.date, sheet.range === 'year'), `${format(p.value)}${said(p)}`, ...(usual ? [p.low === undefined || p.date === partial ? '' : unbroken(`${usualText(p, as.number)}${as.unit}`)] : [])]),
       }}
     >

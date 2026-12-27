@@ -97,7 +97,7 @@ struct YearChart: View {
                 if ringed {
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.watch, lineWidth: 2).frame(width: 10, height: 10)
-                        Text("Outside your usual")
+                        Text(Usual.outsideName(points))
                     }
                     .accessibilityElement(children: .combine)
                 }

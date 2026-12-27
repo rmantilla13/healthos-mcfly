@@ -32,7 +32,7 @@ function laneOf({ signal, metric, points }: Reading, units: Units, from: string)
   const own = (v: number) => (signal.id === 'temperature' ? temp(v, units).value : v);
   const shown = points
     .filter((p) => p.date >= from)
-    .map((p) => (p.low === undefined || p.high === undefined ? { date: p.date, value: own(p.value) } : { date: p.date, value: own(p.value), low: own(p.low), high: own(p.high) }));
+    .map((p) => (p.low === undefined || p.high === undefined ? { ...p, value: own(p.value) } : { ...p, value: own(p.value), low: own(p.low), high: own(p.high) }));
   return { signal, points: shown, as: writing(metric, (v) => signal.write(v, 'metric'), unitOf(signal, units)), byDay: new Map(shown.map((p) => [p.date, p])) };
 }
 

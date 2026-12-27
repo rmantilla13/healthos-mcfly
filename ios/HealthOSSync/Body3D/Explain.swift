@@ -51,6 +51,7 @@ struct Explain: View {
         switch id {
         case "blood_tests": ("Above the lab's range", "Below the lab's range")
         case "body_composition": ("If it goes up", "If it goes down")
+        case "spo2": ("If it runs high", "If it runs low")
         default: ("If it runs higher than usual", "If it runs lower than usual")
         }
     }

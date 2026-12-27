@@ -2,7 +2,7 @@
 // parts. Each has the same tooltip by mouse, touch and arrow keys, and ChartPanel gives it a table of every value.
 import { type ReactNode, useCallback, useState } from 'react';
 import type { Point } from '../../shared/types.ts';
-import { AGAINST_WORDS, against, usualText } from '../../shared/usual.ts';
+import { AGAINST_WORDS, against, bandName, outsideName, usualText } from '../../shared/usual.ts';
 import { Icon } from '../components/Icon.tsx';
 import { daysBetween, fmtDate, longDate, shiftDate, tableDate } from '../lib.ts';
 import { Panel, Segmented } from '../ui/ui.tsx';
@@ -275,7 +275,9 @@ const marks = (points: Point[], i: number) => points.length <= 100 || i === poin
 /** What the band on a TrendChart means, and its marked days when there are any. */
 export function UsualLegend({ charts }: { charts: { points: Point[]; format: (v: number) => string }[] }) {
   const out = charts.some(({ points, format }) => points.some((p, i) => marks(points, i) && toneOf(against(p, format))));
-  return <Legend items={[{ label: 'Your usual', color: 'var(--usual)' }, ...(out ? [{ label: 'Outside your usual', color: 'var(--watch)' }] : [])]} />;
+  const names = [...new Set(charts.map((c) => bandName(c.points)))];
+  const [band, outside] = names.length > 1 ? ['Your usual, or normal for blood oxygen', 'Outside it'] : [names[0], outsideName(charts.flatMap((c) => c.points))];
+  return <Legend items={[{ label: band, color: 'var(--usual)' }, ...(out ? [{ label: outside, color: 'var(--watch)' }] : [])]} />;
 }
 
 const NoData = ({ height }: { height: number }) => (
@@ -374,7 +376,7 @@ export function TrendPanel({ title, points, format, note, onOpen, className, ...
       note={last && mean !== null ? `${format(last.value)} on ${fmtDate(last.date)}, ${format(mean)} on average${note ? `. ${note}` : ''}` : note}
       legend={usual && <UsualLegend charts={[{ points, format }]} />}
       table={{
-        columns: ['Day', title, ...(usual ? ['Your usual'] : [])],
+        columns: ['Day', title, ...(usual ? [bandName(points)] : [])],
         rows: points.map((p) => [tableDate(p.date, long), format(p.value), ...(usual ? [usualText(p, format)] : [])]),
       }}
     >
