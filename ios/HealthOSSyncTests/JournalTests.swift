@@ -1,10 +1,10 @@
 import XCTest
 @testable import HealthOSSync
 
-// The Journal page (slice K, Journal/): its words against the web's own file, the web's rules for the words and times
-// a check-in shows, the link that asks for the composer, and the model against counting fake calls: an older server's
-// 404 hides the page while a failure never does, late answers are dropped, a failed save keeps the draft, and a change
-// in place keeps its words in the model. Every check-in here is made up. Slice K owns this file.
+// The Journal page (Journal/): its words against the web's own file, the web's rules for the words and times a check-in
+// shows, the link that asks for the composer, and the model against counting fake calls: an older server's 404 hides the
+// page while a failure never does, late answers are dropped, a failed save keeps the draft, and a change that fails
+// changes nothing. Every check-in here is made up.
 
 private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
     try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -94,33 +94,26 @@ final class JournalTests: XCTestCase {
     func testTheWordsAreTheWebsOwn() throws {
         let page = try web("src/pages/Journal.tsx")
         let words = [
-            JournalWords.title, JournalWords.sub, JournalWords.opening, JournalWords.couldNotOpen, JournalWords.newCheckIn,
-            JournalWords.moods, JournalWords.box, JournalWords.placeholder, JournalWords.save, JournalWords.saving, JournalWords.saved,
-            JournalWords.stillHere, JournalWords.history, JournalWords.empty, "No check-ins in the last ${RECENT_DAYS} days.",
-            JournalWords.showEarlier, JournalWords.loading, JournalWords.moreFailed, JournalWords.privacy, JournalWords.deleteAll,
-            JournalWords.deleteAllAsk, JournalWords.edit, JournalWords.delete, JournalWords.saveChanges, JournalWords.cancel,
-            JournalWords.writeAFew, "Delete the check-in from ${when}? It can’t be undone.", "Edit the check-in from ${when}",
-            "Delete the check-in from ${when}", "Mood for the check-in from ${when}", "The check-in from {when}",
-            "'character' : 'characters'} left",
+            JournalWords.title, JournalWords.sub, JournalWords.moods, JournalWords.box, JournalWords.placeholder, JournalWords.save, JournalWords.saving,
+            JournalWords.saved, JournalWords.stillHere, "`Your mood, last ${RECENT_DAYS} days`", JournalWords.noMoods, JournalWords.history, JournalWords.empty,
+            "No check-ins in the last ${RECENT_DAYS} days.", JournalWords.showEarlier, JournalWords.loading, JournalWords.moreFailed, JournalWords.privacy,
+            JournalWords.deleteAll, JournalWords.deleteAllAsk, JournalWords.noUndoAll, JournalWords.edit, JournalWords.delete, JournalWords.noUndo,
+            JournalWords.saveChanges, JournalWords.writeAFew, "`Check-in from ${when}`", "`Delete the check-in from ${when}?`", "`Edit the check-in from ${when}`",
+            "`Mood for the check-in from ${when}`", "`The check-in from ${when}`", "'character' : 'characters'} left",
+            "Each mark is one check-in{most > 1 && top.length < 3 && `, most often ${top.join(' and ')}`}.",
         ]
         for w in words { XCTAssertTrue(page.contains(w), "Journal.tsx says \"\(w)\"") }
-        XCTAssertEqual(JournalWords.noneRecent(JournalText.recentDays), "No check-ins in the last 90 days.")
-        XCTAssertEqual(JournalWords.deleteAsk("today at 8:10 AM"), "Delete the check-in from today at 8:10 AM? It can’t be undone.")
+        XCTAssertEqual(JournalWords.noneRecent, "No check-ins in the last 90 days.")
+        XCTAssertEqual(JournalWords.moodTitle, "Your mood, last 90 days")
+        XCTAssertEqual(JournalWords.marks([.good]), "Each mark is one check-in.")
+        XCTAssertEqual(JournalWords.marks([.good, .low, .good, .low, .okay]), "Each mark is one check-in, most often Low and Good.")
+        XCTAssertEqual(JournalWords.marks([.good, .low, .good, .low, .okay, .okay]), "Each mark is one check-in.", "three alike say nothing")
         XCTAssertTrue(page.contains("const COUNT_FROM = \(JournalText.countFrom);"))
         XCTAssertTrue(page.contains("const RECENT_DAYS = \(JournalText.recentDays);"))
         XCTAssertTrue(page.contains("const ALL_DAYS = \(JournalText.allDays);"))
-        XCTAssertTrue(page.contains("{ 1: 'badge-peach', 2: 'badge-peach', 3: 'badge-muted', 4: 'badge-sage', 5: 'badge-sage' }"))
         let shared = try web("shared/journal.ts")
         XCTAssertTrue(shared.contains("JOURNAL_MAX_CHARS = \(JournalLimits.maxChars);"))
         for mood in Mood.allCases { XCTAssertTrue(shared.contains("{ value: \(mood.rawValue), label: '\(mood.label)' }"), mood.label) }
-    }
-
-    func testMoodTonesAreTheWebsBadges() {
-        XCTAssertEqual(JournalText.tone(.rough), .peach)
-        XCTAssertEqual(JournalText.tone(.low), .peach)
-        XCTAssertEqual(JournalText.tone(.okay), .muted)
-        XCTAssertEqual(JournalText.tone(.good), .sage)
-        XCTAssertEqual(JournalText.tone(.great), .sage)
     }
 
     // MARK: Words and times
@@ -142,30 +135,27 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(JournalText.left(String(repeating: "a", count: 4000), locale: us), "0 characters left")
     }
 
-    func testTimesFollowTheDevicesClock() {
-        let plain = { (s: String) in s.replacingOccurrences(of: "\u{202F}", with: " ") }
-        XCTAssertEqual(plain(JournalText.clock("21:41", locale: us)), "9:41 PM")
-        XCTAssertEqual(plain(JournalText.clock("08:05", locale: us)), "8:05 AM")
-        XCTAssertEqual(JournalText.clock("21:41", locale: Locale(identifier: "en_GB")), "21:41")
-        XCTAssertEqual(JournalText.clock("odd", locale: us), "odd", "a time that isn't HH:MM shows as kept")
+    func testDaysAreTodayYesterdayOrTheDate() throws {
+        XCTAssertEqual(JournalText.day("2026-10-26", today: "2026-10-26"), "Today")
+        XCTAssertEqual(JournalText.day("2026-10-25", today: "2026-10-26"), "Yesterday")
+        XCTAssertEqual(JournalText.day("2026-10-19", today: "2026-10-26"), Fmt.longDate("2026-10-19"))
+        let entries = try decode(JournalData.self, journalFixtureJSON).entries
+        XCTAssertEqual(JournalText.when(entries[0], today: "2026-10-26"), "today at \(Fmt.clockTime("08:10"))")
+        XCTAssertEqual(JournalText.when(entries[1], today: "2026-10-31"), "\(Fmt.longDate("2026-10-25")) at \(Fmt.clockTime("21:40"))")
     }
 
-    func testDaysAreTodayYesterdayOrTheDate() {
-        XCTAssertEqual(JournalText.day("2026-10-26", today: "2026-10-26", locale: us), "Today")
-        XCTAssertEqual(JournalText.day("2026-10-25", today: "2026-10-26", locale: us), "Yesterday")
-        XCTAssertEqual(JournalText.day("2026-10-19", today: "2026-10-26", locale: us), "Mon, Oct 19")
-        XCTAssertEqual(JournalText.day("2025-12-30", today: "2026-01-02", locale: us), "Tue, Dec 30, 2025", "another year names it")
-        XCTAssertEqual(JournalText.when(day: "Today", clock: "8:10 AM"), "today at 8:10 AM")
-        XCTAssertEqual(JournalText.when(day: "Mon, Oct 19", clock: "8:10 AM"), "Mon, Oct 19 at 8:10 AM")
-    }
-
-    func testTheLineOverTheMoodsIsNowInThePersonsZone() throws {
-        let at = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-10-27T01:46:00Z"))
-        XCTAssertEqual(JournalText.now(at, timeZone: "America/New_York", locale: us).replacingOccurrences(of: "\u{202F}", with: " "),
-                       "Monday 9:46 PM")
-        XCTAssertEqual(JournalText.now(at, timeZone: "Europe/London", locale: Locale(identifier: "en_GB")), "Tuesday 01:46")
-        // A zone this iPhone doesn't know: its own, never a crash or a blank.
-        XCTAssertFalse(JournalText.now(at, timeZone: "Not/AZone", locale: us).isEmpty)
+    /// The chart: the moods noted in the last 90 days, oldest first, and never a check-in without one.
+    func testTheMoodsNoted() async {
+        let fake = FakeJournalCalls(#"""
+        {"today":"2026-10-26","entries":[
+         {"id":"a","date":"2026-10-26","time":"08:10","mood":4,"text":"Made up."},
+         {"id":"b","date":"2026-10-20","time":"08:10","text":"Made up."},
+         {"id":"c","date":"2026-07-29","time":"08:10","mood":2,"text":"Made up."},
+         {"id":"d","date":"2026-07-28","time":"08:10","mood":1,"text":"Made up."}]}
+        """#)
+        let model = JournalModel(calls: fake.calls)
+        await model.load()
+        XCTAssertEqual(model.noted.map(\.id), ["c", "a"])
     }
 
     func testCheckInsGroupByDayInTheirOrder() throws {
@@ -349,68 +339,24 @@ final class JournalTests: XCTestCase {
 
     // MARK: Changing and deleting
 
-    func testAChangeInPlaceKeepsItsWordsInTheModel() async throws {
+    func testAChangeShowsAtOnceAndOneThatFailsChangesNothing() async throws {
         let fake = FakeJournalCalls()
         let model = JournalModel(calls: fake.calls)
         await model.load()
         let entry = try XCTUnwrap(model.data?.entries.first)
-        model.startEdit(entry)
-        XCTAssertEqual(model.edits[entry.id]?.text, entry.text)
-        XCTAssertEqual(model.edits[entry.id]?.mood, .good)
-        XCTAssertEqual(model.focusEdit, entry.id, "the box takes the cursor")
-
-        model.setEditText(entry.id, "   ")
-        let empty = await model.saveEdit(entry)
-        XCTAssertFalse(empty)
-        XCTAssertEqual(model.edits[entry.id]?.error, JournalWords.writeAFew)
-        XCTAssertTrue(fake.updated.isEmpty, "nothing sent")
-
-        model.setEditText(entry.id, "Made-up change ")
-        model.setEditMood(entry.id, nil)
         fake.updateError = APIError.server(404, "No such check-in")
-        let refused = await model.saveEdit(entry)
-        XCTAssertFalse(refused)
-        XCTAssertEqual(model.edits[entry.id]?.error, "No such check-in")
-        XCTAssertEqual(model.edits[entry.id]?.text, "Made-up change ", "what was typed stays")
+        do { try await model.change(entry, text: "Made-up change", mood: nil); XCTFail("it was refused") } catch { XCTAssertEqual(JournalModel.message(error), "No such check-in") }
+        XCTAssertEqual(model.data?.entries.first, entry)
+        XCTAssertEqual(fake.reads, [90])
 
         fake.updateError = nil
-        // The read after the change is slow to bring it: what was saved shows meanwhile.
-        fake.answer = { _ in try decode(JournalData.self, journalFixtureJSON) }
-        let ok = await model.saveEdit(entry)
-        XCTAssertTrue(ok)
+        fake.firstReadDelay = nil
+        try await model.change(entry, text: " Made-up change ", mood: nil)
         XCTAssertEqual(fake.updated.last?.1, "Made-up change")
         XCTAssertNil(fake.updated.last?.2, "the mood cleared")
-        XCTAssertNil(model.edits[entry.id])
-        XCTAssertEqual(model.refocusEdit, entry.id, "back to its Edit button")
-        XCTAssertEqual(model.shown(entry).text, "changed", "the server's answer until a read has it")
-
-        let changed = journalFixtureJSON.replacingOccurrences(of: #""text":"Made-up morning line.","createdAt":1,"updatedAt":1"#,
-                                                              with: #""text":"changed","createdAt":1,"updatedAt":50"#)
-        fake.answer = { _ in try decode(JournalData.self, changed) }
-        await model.load()
-        XCTAssertNil(model.justSaved[entry.id], "the read brought it")
-    }
-
-    func testCancelClosesAChangeButNotWhileItSaves() async throws {
-        let model = JournalModel(calls: FakeJournalCalls().calls)
-        await model.load()
-        let entry = try XCTUnwrap(model.data?.entries.first)
-        model.startEdit(entry)
-        model.setEditText(entry.id, "Made-up")
-        model.cancelEdit(entry.id)
-        XCTAssertNil(model.edits[entry.id])
-        XCTAssertEqual(model.shown(entry).text, entry.text, "nothing sent, nothing changed")
-    }
-
-    func testAChangeForACheckInThatsGoneGoesWithIt() async throws {
-        let fake = FakeJournalCalls()
-        let model = JournalModel(calls: fake.calls)
-        await model.load()
-        let entry = try XCTUnwrap(model.data?.entries.first)
-        model.startEdit(entry)
-        fake.answer = { _ in try decode(JournalData.self, #"{"today":"2026-10-26","entries":[]}"#) }
-        await model.load()
-        XCTAssertTrue(model.edits.isEmpty)
+        XCTAssertEqual(model.data?.entries.first?.text, "changed", "the server's answer shows before the page is read again")
+        for _ in 0..<200 where fake.reads.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(fake.reads, [90, 90])
     }
 
     func testDeletingAnAlreadyGoneCheckInCountsAsGone() async throws {
@@ -418,17 +364,12 @@ final class JournalTests: XCTestCase {
         let model = JournalModel(calls: fake.calls)
         await model.load()
         let entry = try XCTUnwrap(model.data?.entries.first)
-        fake.deleteError = APIError.server(404, "No such check-in")
-        let gone = await model.delete(entry)
-        XCTAssertTrue(gone)
-        XCTAssertNil(model.rowErrors[entry.id])
-        XCTAssertEqual(fake.reads.count, 2, "read again")
-
         fake.deleteError = APIError.server(500, "Something went wrong")
-        let failed = await model.delete(entry)
-        XCTAssertFalse(failed)
-        XCTAssertEqual(model.rowErrors[entry.id], "Server answered 500: Something went wrong")
-        XCTAssertEqual(fake.reads.count, 2)
+        do { try await model.delete(entry); XCTFail("it failed") } catch { XCTAssertEqual(JournalModel.message(error), "Server answered 500: Something went wrong") }
+        XCTAssertEqual(model.data?.entries.count, 3)
+        fake.deleteError = APIError.server(404, "No such check-in")
+        try await model.delete(entry)
+        XCTAssertEqual(model.data?.entries.map(\.id), ["e2", "e3"])
     }
 
     func testDeleteAllThenReadsAgainOrSaysWhatWentWrong() async {

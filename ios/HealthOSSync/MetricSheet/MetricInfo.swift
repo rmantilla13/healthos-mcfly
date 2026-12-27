@@ -2,7 +2,7 @@ import Foundation
 
 // What a metric's detail sheet knows about each metric before the server answers (METRIC_INFO in shared/metrics.ts),
 // and the sheet's own words (src/components/MetricSheet.tsx). The server's answer carries the values, the unit in the
-// person's units and the sentence; "What this means" isn't in it, so it's bundled here. MetricSheetTests reads both
+// person's units; what a metric is isn't in it, so it's bundled here. MetricSheetTests reads both
 // web files and fails if a word here differs.
 
 /// How the sheet draws a metric over a week, month or year: a line for readings, bars for a day's total.
@@ -190,19 +190,6 @@ extension MetricKey {
 
     /// A day's running total (steps, energy, strain): today's isn't over, so it's drawn but left out of the figures.
     var isSummed: Bool { self == .strain || self == .steps || self == .activeEnergy }
-
-    /// The chart's colour (SheetChart): strain, energy and the heart rates in the warm series, the rest in blue.
-    var warmSeries: Bool { self == .strain || self == .activeEnergy || self == .restingHr || self == .heartRate }
-
-    /// The Day view's metric for its hours (HoursChart): steps and energy as a running total, heart rate by hour.
-    var hourMetric: HourMetric? {
-        switch self {
-        case .steps: .steps
-        case .activeEnergy: .energy
-        case .heartRate: .heart
-        default: nil
-        }
-    }
 }
 
 /// Blood glucose: mg/dL per mmol/L (MG_DL_PER_MMOL_L, glucose's molar mass over 10).
@@ -214,55 +201,42 @@ enum Glucose {
 /// The sheet's own words (MetricSheet.tsx).
 enum SheetWords {
     /// Where values came from (SOURCE).
-    static let sources: [String: String] = ["apple": "Apple Health", "whoop": "WHOOP", "noop": "NOOP", "fitbit": "Fitbit", "manual": "Added by you", "demo": "Demo data"]
+    static let sources: [String: String] = ["apple": "Apple Health", "whoop": "WHOOP", "noop": "NOOP", "fitbit": "Fitbit", "demo": "demo data"]
 
+    private static let night = "Each night counts toward the morning it ends"
     /// What one day's value is, where it isn't simply the day's reading (DAY_NOTE).
     static let dayNotes: [MetricKey: String] = [
-        .glucose: "each day is the average of that day's readings",
-        .weight: "each day is that day's last weigh-in",
-        .bodyFat: "each day is that day's last reading",
-        .leanMass: "each day is that day's last reading",
-        .sleepHours: "each night counts toward the morning it ends",
-        .sleepPerformance: "each night counts toward the morning it ends",
-        .sleepEfficiency: "each night counts toward the morning it ends",
+        .glucose: "Each day is the average of that day's readings",
+        .weight: "Each day is that day's last weigh-in",
+        .bodyFat: "Each day is that day's last reading",
+        .leanMass: "Each day is that day's last reading",
+        .sleepHours: night,
+        .sleepPerformance: night,
+        .sleepEfficiency: night,
     ]
 
-    /// How to add a reading by hand (OWN_ENTRY).
-    static let ownEntry = "Add an entry on Body, or connect a smart scale through Apple Health."
-
-    /// An empty window's line when no longer range can help, by metric (EMPTY).
+    private static let ownEntry = "Add a measurement on Body, or connect a smart scale through Apple Health."
+    /// Where a reading comes from, when there's none (EMPTY).
     static let empty: [MetricKey: String] = [
         .glucose: "Glucose appears when a CGM or meter writes to Apple Health.",
         .weight: ownEntry,
         .bodyFat: ownEntry,
         .leanMass: ownEntry,
         .recovery: "Recovery comes from WHOOP.",
-        .strain: "Day strain comes from WHOOP.",
+        .strain: "Strain comes from WHOOP.",
         .vo2max: "Cardio fitness comes from Apple Watch, after outdoor walks and runs.",
         .sleepPerformance: "Sleep performance comes from WHOOP, or NOOP's estimate of it.",
         .sleepEfficiency: "Sleep efficiency comes from WHOOP, NOOP or Fitbit, or from Apple Watch nights that record time in bed.",
     ]
 
-    /// Metrics a person can type in themselves (Body): a never-measured one says how (OWN_ENTRIES).
+    /// What a person can type in themselves, on Body (OWN_ENTRIES).
     static let ownEntries: Set<MetricKey> = [.weight, .bodyFat, .leanMass]
+    /// Read every few days or weeks: a dot for each and a line between them, never a calendar of mostly empty days, and
+    /// never held against a usual (NOW_AND_THEN).
+    static let nowAndThen = ownEntries.union([.vo2max])
 
-    static let neverTitle = "No measurement yet."
-    static let neverText = "Connect a source or import measured data to see your trend."
-    static let manageConnections = "Manage connections"
-    static let noHours = "Hour-by-hour readings come from Apple Watch and iPhone, through the healthOS iPhone app."
-    static let nothingRecorded = "Nothing recorded in this range."
-    static let loading = "Loading…"
-    static let couldNotLoad = "Couldn't load this: "
-    static let whatThisMeans = "What this means"
-    static let understandYour = "Understand your "
-    static let byTheHourRunning = "By the hour, running total"
-    static let byTheHour = "By the hour"
-    static let typicalNote = "Dashed: your typical day, the median of the last 30 days"
-    static let weekly = "Weekly averages of the daily values"
-    static let eachNight = "Each night"
-    static let eachDay = "Each day"
-    static let todaySoFar = "Today's bar is so far today"
-    static let latestReading = " (the latest reading)"
+    static let neverText = "Connect a device that measures it, or import what you already have."
+    static let noHours = "Hour by hour readings come from Apple Watch and iPhone, through the healthOS iPhone app."
     /// A reply without the server's own words, as the web says it (parse in src/lib.ts).
     static let somethingWrong = "Something went wrong. Try again in a moment."
 }

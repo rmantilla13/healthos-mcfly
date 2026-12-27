@@ -100,6 +100,10 @@ private struct DuoHostRoot<Content: View>: View {
 
     var body: some View {
         content
+            // As the app sets them for every page (HealthOSSyncApp).
+            .font(.app(.text))
+            .tint(Palette.accent)
+            .toggleStyle(.appSwitch)
             .environment(\.duoDisplayOverride, box.state.display)
             .environment(\.duoBarEdge, box.state.barEdge)
             .environment(\.dynamicTypeSize, box.typeSize)

@@ -2,8 +2,8 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// The portrait studio and "Use a photo as is" (Portraits/), against src/components/portraits/PortraitStudio.tsx,
-/// src/portraits.ts and src/pages/Profile.tsx: their words, which buttons work when, the order "Use this portrait" runs
+/// The portrait studio and Profile's photo (Portraits/), against src/components/portraits/ (PortraitStudio.tsx and
+/// PhotoPanel.tsx) and src/portraits.ts: their words, which buttons work when, the order "Use this portrait" runs
 /// in and each step's failure, the server's refusals in its own words, and images kept in memory only. A local server
 /// has no OpenAI key, so ready, pending and failed portraits come from portraits-studio.json, written by hand from
 /// shared/portraits.ts; each request is a stand-in (PortraitService) that records what was asked.
@@ -36,6 +36,12 @@ final class PortraitsTests: XCTestCase {
         var steps: [String] = []
     }
 
+    /// A made-up portrait, larger than any thumbnail.
+    private static let figure = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 1200)).pngData { ctx in
+        UIColor(white: 0.6, alpha: 1).setFill()
+        ctx.cgContext.fillEllipse(in: CGRect(x: 150, y: 60, width: 300, height: 1080))
+    }
+
     private func cutout() -> PhotoCutout {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -53,7 +59,7 @@ final class PortraitsTests: XCTestCase {
                          upload: @escaping () throws -> Void = {}, choose: (() throws -> PortraitList)? = nil,
                          generate: @escaping () throws -> Portrait = { Portrait(id: "new", kind: "generated", status: "pending") },
                          delete: (() throws -> PortraitList)? = nil) -> PortraitService {
-        func step() { if let step = model()?.using?.step { log.steps.append(step) } }
+        func step() { if let step = model()?.step { log.steps.append(step) } }
         return PortraitService(
             list: { log.calls.append("list"); return try list() },
             addReference: { photo in log.calls.append("add \(photo.width)x\(photo.height)"); return Portrait(id: "r-new", kind: "reference", status: "ready") },
@@ -63,7 +69,6 @@ final class PortraitsTests: XCTestCase {
             image: { id in log.calls.append("image \(id)"); step(); return try image(id) },
             cutOut: { _ in log.calls.append("cutOut"); step(); return try cutOut() },
             upload: { _ in log.calls.append("upload"); step(); try upload() },
-            usePortraitPerspective: { log.calls.append("perspective portrait") },
             photoChanged: { log.calls.append("photoChanged") },
             sleep: { _ in log.calls.append("sleep") })
     }
@@ -85,26 +90,22 @@ final class PortraitsTests: XCTestCase {
 
     func testTheWordsAreTheStudios() throws {
         let studio = try web("src/components/portraits/PortraitStudio.tsx")
-        for words in [PortraitWords.introOwnKey, PortraitWords.introServerKey, PortraitWords.introNoKey, PortraitWords.introEnd, PortraitWords.connectKey,
-                      PortraitWords.empty, PortraitWords.notAnImage, PortraitWords.cantOpen, PortraitWords.deleteReference, PortraitWords.deleteChosen,
-                      PortraitWords.deletePortrait, PortraitWords.replacePhoto, PortraitWords.pending, PortraitWords.failedDefault, PortraitWords.orphans,
-                      PortraitWords.title, PortraitWords.add, PortraitWords.adding, PortraitWords.reference, PortraitWords.makeMine,
-                      PortraitWords.makingShort, PortraitWords.oneAtATime, PortraitWords.inUse, PortraitWords.useThis, PortraitWords.usingShort,
-                      ServerWords.portraitNeedsKeyNotHere] {
+        for words in [PortraitWords.title, PortraitWords.intro, PortraitWords.connectKey, PortraitWords.hint, PortraitWords.notAnImage, PortraitWords.cantOpen,
+                      PortraitWords.adding, PortraitWords.starting, PortraitWords.onlyYou, PortraitWords.makeMine, PortraitWords.making, PortraitWords.orphans,
+                      PortraitWords.inUse, PortraitWords.pending, PortraitWords.failedDefault, PortraitWords.useThis, PortraitWords.loadingPortrait,
+                      ServerWords.portraitNeedsKeyNotHere, "Connect your OpenAI key", "Add another photo", "Add a photo", "your portrait photos"] {
             XCTAssertTrue(studio.contains(words), words)
         }
-        XCTAssertTrue(studio.contains("You have {MAX_REFERENCES} reference photos, the most there can be. Delete one to add another."))
-        XCTAssertEqual(PortraitWords.full, "You have 5 reference photos, the most there can be. Delete one to add another.")
-        XCTAssertTrue(studio.contains("Couldn't load your portrait photos: {loadError.message}"))
-        XCTAssertTrue(studio.contains("Added {added(ref.createdAt)} · private to you"))
-        XCTAssertTrue(studio.contains("` · ${fromIt.length} ${fromIt.length === 1 ? 'portrait' : 'portraits'}`"))
-        for label in ["`Your reference photo from ${added(ref.createdAt)}`", "`Delete the reference photo from ${added(ref.createdAt)}`",
-                      "`Your portrait from ${when}`", "`Delete the portrait from ${when}`"] {
+        let app = try web("ios/HealthOSSync/Portraits/PortraitStudio.swift")
+        for words in ["Connect your OpenAI key", "Add another photo", "Add a photo", "your portrait photos"] { XCTAssertTrue(app.contains(words), words) }
+        XCTAssertTrue(studio.contains("You have {MAX_REFERENCES} photos, the most there can be. Delete one to add another."))
+        XCTAssertEqual(PortraitWords.full, "You have 5 photos, the most there can be. Delete one to add another.")
+        for label in ["Your photo from {day(ref)}", "`Delete your photo from ${day(ref)}`", "`Your portrait from ${day(p)}`", "`Delete the portrait from ${day(p)}`"] {
             XCTAssertTrue(studio.contains(label), label)
         }
         let flow = try web("src/portraits.ts")
         for words in [PortraitWords.loadingPortrait, PortraitWords.saving, PortraitWords.couldNotLoad, PortraitWords.noFace, PortraitWords.unreachable,
-                      PortraitWords.tooLarge, PortraitWords.couldNotSave] {
+                      PhotoWords.tooLarge, PhotoWords.couldNotSave] {
             XCTAssertTrue(flow.contains(words), words)
         }
         XCTAssertTrue(try web("src/photo/process.ts").contains("'\(PortraitWords.cuttingOut)'"))
@@ -116,36 +117,39 @@ final class PortraitsTests: XCTestCase {
         XCTAssertTrue(shared.contains("export const MAX_GENERATED = \(PortraitLimits.maxGenerated);"))
     }
 
-    func testTheIntroSaysWhoseKeyAndTheNoteWhyNot() async throws {
-        XCTAssertEqual(PortraitWords.intro(canGenerate: true, ownKey: true), PortraitWords.introOwnKey + PortraitWords.introEnd)
-        XCTAssertEqual(PortraitWords.intro(canGenerate: true, ownKey: false), PortraitWords.introServerKey + PortraitWords.introEnd)
-        XCTAssertEqual(PortraitWords.intro(canGenerate: false, ownKey: true), PortraitWords.introNoKey + PortraitWords.introEnd)
-
-        let log = Log()
-        // Before the list is read: no note at all.
-        XCTAssertNil(PortraitStudioModel().keyNote(byok: false))
-        // A key to make one with: no note.
-        let can = await model(log, list: try settledList())
-        XCTAssertNil(can.keyNote(byok: false))
-        // None: why, in the web's words. Keys can't be stored here (or the server predates GET /api/ai) ...
-        let cannot = await model(log, list: try settledList(canGenerate: false))
-        XCTAssertEqual(cannot.keyNote(byok: false), "Making a portrait needs an OpenAI key, and storing your own key isn’t available on this server.")
-        // ... or they can, and the person hasn't connected one; unknown reads the same, as the web's while /ai loads.
-        XCTAssertEqual(cannot.keyNote(byok: true), PortraitWords.connectKey)
-        XCTAssertEqual(cannot.keyNote(byok: nil), PortraitWords.connectKey)
+    /// Whose key a photo goes out on, and why none can be made.
+    func testItSaysWhoCanSeeAPhotoAndWhoseKeyItGoesOn() async throws {
+        let studio = try web("src/components/portraits/PortraitStudio.tsx")
+        XCTAssertTrue(studio.contains("Your photos are kept in your healthOS account, where only you can open them. One goes to OpenAI, on {whose}, only when you make a portrait from it."))
+        XCTAssertTrue(studio.contains(#"canMake && !ai?.keys.some((k) => k.provider === 'openai') ? "this healthOS server's key" : 'your own key'"#))
+        for (can, own, whose) in [(true, false, "this healthOS server's key"), (true, true, "your own key"), (false, false, "your own key"), (false, true, "your own key")] {
+            XCTAssertEqual(PortraitWords.kept(canGenerate: can, ownKey: own),
+                           "Your photos are kept in your healthOS account, where only you can open them. One goes to OpenAI, on \(whose), only when you make a portrait from it.")
+        }
+        // Keys can't be stored here, or they can and the person hasn't connected one; unknown reads the same, as the web's
+        // while /ai loads.
+        XCTAssertEqual(PortraitWords.keyNote(byok: false), "Making a portrait needs an OpenAI key, and storing your own key isn't available on this server.")
+        XCTAssertEqual(PortraitWords.keyNote(byok: true), PortraitWords.connectKey)
+        XCTAssertEqual(PortraitWords.keyNote(byok: nil), PortraitWords.connectKey)
+        let cannot = await model(Log(), list: try settledList(canGenerate: false))
         XCTAssertFalse(cannot.canMake, "no key: Make my portrait is off")
-        // The local server's own answer: no OpenAI key, keys can be stored.
-        let local = try JSONDecoder().decode(PortraitList.self, from: Data(#"{"portraits":[],"chosen":null,"canGenerate":false}"#.utf8))
-        XCTAssertEqual(local.canGenerate, false)
     }
 
-    func testDeleteAsksTheWebsQuestions() throws {
+    func testDeletingAndReplacingAskTheWebsQuestions() throws {
+        let studio = try web("src/components/portraits/PortraitStudio.tsx")
         let list = try studioList()
         let byId = Dictionary(uniqueKeysWithValues: list.portraits.map { ($0.id, $0) })
-        XCTAssertEqual(PortraitWords.deleteQuestion(try XCTUnwrap(byId["ref-a"]), chosen: list.chosen), PortraitWords.deleteReference)
-        XCTAssertEqual(PortraitWords.deleteQuestion(try XCTUnwrap(byId["made-chosen"]), chosen: list.chosen),
-                       "Delete this portrait? Your profile photo made from it stays; you can remove that under “Use a photo as is”.")
-        XCTAssertEqual(PortraitWords.deleteQuestion(try XCTUnwrap(byId["made-ready"]), chosen: list.chosen), "Delete this portrait? It can’t be undone.")
+        let photo = PortraitAsk(picture: try XCTUnwrap(byId["ref-a"]), use: false)
+        let chosen = PortraitAsk(picture: try XCTUnwrap(byId["made-chosen"]), use: false)
+        let other = PortraitAsk(picture: try XCTUnwrap(byId["made-ready"]), use: false)
+        let use = PortraitAsk(picture: try XCTUnwrap(byId["made-ready"]), use: true)
+        for ask in [photo, chosen, other, use] {
+            for words in [ask.title, ask.action, ask.more(chosen: list.chosen)] { XCTAssertTrue(studio.contains(words), words) }
+        }
+        XCTAssertEqual(photo.more(chosen: list.chosen), "It can't be undone. Portraits already made from it stay until you delete them.")
+        XCTAssertEqual(chosen.more(chosen: list.chosen), "It can't be undone. Your profile photo made from it stays, and you can remove that in Profile.")
+        XCTAssertEqual(other.more(chosen: list.chosen), "It can't be undone.")
+        XCTAssertEqual(use.more(chosen: list.chosen), "It replaces the photo you have now, which can't be brought back.")
     }
 
     // MARK: What can be pressed
@@ -157,38 +161,27 @@ final class PortraitsTests: XCTestCase {
         XCTAssertEqual(m.made(from: m.references[0]).map(\.id), ["made-ready", "made-chosen", "made-failed"])
         XCTAssertEqual(m.orphans.map(\.id), ["made-orphan"], "its reference was deleted")
         XCTAssertEqual(m.chosen, "made-chosen")
-        // One is being made: every Make my portrait waits, and the one it comes from says Making….
+        // One is being made: every Make my portrait waits, and nothing is sent for one.
         XCTAssertTrue(m.making)
         XCTAssertFalse(m.canMake)
-        XCTAssertTrue(m.isMaking(from: m.references[1]))
-        XCTAssertFalse(m.isMaking(from: m.references[0]))
         await m.make(from: m.references[0])
         XCTAssertEqual(log.calls, [], "nothing is sent while one is being made")
         XCTAssertFalse(m.full)
-        XCTAssertEqual(PortraitWords.referenceLine(m.references[0], made: 3), "Added \(PortraitWords.added(m.references[0].createdAt)) · private to you · 3 portraits")
-        XCTAssertTrue(PortraitWords.referenceLine(m.references[0], made: 1).hasSuffix(" · private to you · 1 portrait"))
-        XCTAssertEqual(PortraitWords.referenceLine(m.references[0], made: 0), "Added \(PortraitWords.added(m.references[0].createdAt)) · private to you")
         XCTAssertEqual(PortraitWords.failure(try XCTUnwrap(m.portraits.first { $0.id == "made-failed" })), "OpenAI is busy right now. Try again in a minute.")
         XCTAssertEqual(PortraitWords.failure(try XCTUnwrap(m.portraits.first { $0.id == "made-failed-quiet" })), PortraitWords.failedDefault)
 
         let refs = (1...5).map { Portrait(id: "r\($0)", kind: "reference", status: "ready", createdAt: 1_761_300_000_000) }
         let five = await model(log, list: PortraitList(portraits: refs, chosen: nil, canGenerate: true))
-        XCTAssertTrue(five.full, "the add pill is off at five")
+        XCTAssertTrue(five.full, "no more can be added at five")
     }
 
-    func testTheAddedDayIsShortMonthAndDayOnThePhonesOwnDay() throws {
-        // The web's `added`: the browser's own language and time zone, short month and day.
-        let studio = try web("src/components/portraits/PortraitStudio.tsx")
-        XCTAssertTrue(studio.contains("const added = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });"))
-        let ms = 1_761_300_000_000.0 // 24 October 2025, 10:00 UTC
-        let us = Locale(identifier: "en_US")
-        XCTAssertEqual(PortraitWords.added(ms, locale: us, timeZone: try XCTUnwrap(TimeZone(identifier: "UTC"))), "Oct 24")
-        // Already the 25th at UTC+14, still the 23rd at UTC−11: the day it was where the phone is, not UTC's.
-        XCTAssertEqual(PortraitWords.added(ms, locale: us, timeZone: try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))), "Oct 25")
-        XCTAssertEqual(PortraitWords.added(ms, locale: us, timeZone: try XCTUnwrap(TimeZone(identifier: "Pacific/Pago_Pago"))), "Oct 23")
-        // In the phone's language, as toLocaleDateString(undefined, …) is in the browser's.
-        XCTAssertEqual(PortraitWords.added(ms, locale: Locale(identifier: "en_GB"), timeZone: try XCTUnwrap(TimeZone(identifier: "UTC"))), "24 Oct")
-        XCTAssertEqual(PortraitWords.added(nil), "")
+    /// The day where the phone is (the web's toLocaleDateString), written as every other day is.
+    func testTheDayIsThePhonesOwn() throws {
+        XCTAssertTrue(try web("src/components/portraits/PortraitStudio.tsx").contains("fmtDate(new Date(p.createdAt).toLocaleDateString('en-CA'))"))
+        let ms = 1_761_300_000_000.0
+        let p = Portrait(id: "a", kind: "reference", status: "ready", createdAt: ms)
+        XCTAssertEqual(PortraitWords.day(p), Fmt.day(Day.of(Date(timeIntervalSince1970: ms / 1000))))
+        XCTAssertEqual(PortraitWords.day(Portrait(id: "a", kind: "reference", status: "ready")), "")
     }
 
     // MARK: The server's refusals, in its words
@@ -206,16 +199,17 @@ final class PortraitsTests: XCTestCase {
             let log = Log()
             let m = await model(log, list: try settledList(), generate: { throw APIClient.error(status: code, message: words, path: "/portraits/generate") })
             await m.make(from: m.references[0])
-            XCTAssertEqual(m.note, words, "\(code): no \"Server answered\"")
-            XCTAssertNil(m.busy)
-            XCTAssertEqual(log.calls, ["generate ref-a"])
+            XCTAssertEqual(m.problem, words, "\(code): no \"Server answered\"")
+            XCTAssertEqual(m.at, "ref-a", "beside the photo it was for")
+            XCTAssertFalse(m.busy)
+            XCTAssertEqual(log.calls, ["generate ref-a", "list"])
         }
         // Offline: the web's request() words, not the phone's "Can't reach localhost".
         let log = Log()
         let offline = APIClient(base: URL(string: "http://localhost:8805")!).unreachable(URLError(.notConnectedToInternet))
         let m = await model(log, list: try settledList(), generate: { throw offline })
         await m.make(from: m.references[0])
-        XCTAssertEqual(m.note, "Couldn't reach healthOS. Check your connection and try again.")
+        XCTAssertEqual(m.problem, "Couldn't reach healthOS. Check your connection and try again.")
         XCTAssertTrue(try web("src/lib.ts").contains("\"\(PortraitWords.unreachable)\""))
         // The server says the day's limit: the phone keeps no count of its own.
         let server = try web("server/portraits.ts")
@@ -229,23 +223,27 @@ final class PortraitsTests: XCTestCase {
         XCTAssertTrue(m.canMake)
         await m.make(from: m.references[1])
         XCTAssertEqual(log.calls, ["generate ref-b", "list"])
-        XCTAssertNil(m.note)
+        XCTAssertNil(m.problem)
     }
 
     func testDeletingOneAlreadyGoneSaysSoAndReadsAgain() async throws {
         let log = Log()
         let m = await model(log, list: try settledList(), delete: { throw APIClient.error(status: 404, message: "That photo is already gone.", path: "/portraits/x") })
         await m.delete(m.references[0])
-        XCTAssertEqual(m.note, "That photo is already gone.")
+        XCTAssertEqual(m.problem, "That photo is already gone.")
         XCTAssertEqual(log.calls, ["delete ref-a", "list"])
 
-        // A delete that goes through answers with the list: nothing else to read.
+        // A delete that goes through answers with the list, which is read again as after everything.
         let after = try settledList()
         let kept = PortraitList(portraits: after.portraits.filter { $0.id != "made-ready" }, chosen: after.chosen, canGenerate: true)
         let log2 = Log()
-        let m2 = await model(log2, list: after, delete: { kept })
+        var gone = false
+        let m2 = PortraitStudioModel()
+        m2.service = service(log2, list: { gone ? kept : after }, model: { nil }, delete: { gone = true; return kept })
+        await m2.read()
+        log2.calls.removeAll()
         await m2.delete(try XCTUnwrap(m2.portraits.first { $0.id == "made-ready" }))
-        XCTAssertEqual(log2.calls, ["delete made-ready"])
+        XCTAssertEqual(log2.calls, ["delete made-ready", "list"])
         XCTAssertFalse(m2.portraits.contains { $0.id == "made-ready" })
     }
 
@@ -261,11 +259,11 @@ final class PortraitsTests: XCTestCase {
         model = m
         m.service = service(log, list: { chosenNow }, model: { model }, image: { _ in Data([1, 2, 3]) }, cutOut: { cut }, choose: { chosenNow })
         await m.use(try XCTUnwrap(list.portraits.first { $0.id == "made-ready" }))
-        // Saved as the profile photo first, marked as in use only then, then the perspective; the dashboard read again.
-        XCTAssertEqual(log.calls, ["image made-ready", "cutOut", "upload", "choose made-ready", "perspective portrait", "photoChanged", "list"])
+        // Saved as the profile photo first, marked as in use only then; the dashboard read again.
+        XCTAssertEqual(log.calls, ["image made-ready", "cutOut", "upload", "choose made-ready", "photoChanged", "list"])
         XCTAssertEqual(log.steps, [PortraitWords.loadingPortrait, PortraitWords.cuttingOut, PortraitWords.saving, PortraitWords.saving])
-        XCTAssertNil(m.failed)
-        XCTAssertNil(m.using)
+        XCTAssertNil(m.problem)
+        XCTAssertNil(m.step)
         XCTAssertEqual(m.successes, 1, "the success haptic")
         XCTAssertEqual(m.chosen, "made-ready")
     }
@@ -285,15 +283,15 @@ final class PortraitsTests: XCTestCase {
             ("unreadable", { log in await self.model(log, list: list, cutOut: { throw PhotoCutout.Failure(message: "Couldn't read that image. Choose a photo.") }) },
              "Couldn't read that image. Use a JPEG or PNG photo.", ["image made-ready", "cutOut"]),
             ("too large here", { log in await self.model(log, list: list, cutOut: { cut }, upload: { throw PhotoCutout.Failure(message: "That photo is too large to upload. Try another one.") }) },
-             PortraitWords.tooLarge, ["image made-ready", "cutOut", "upload"]),
+             PhotoWords.tooLarge, ["image made-ready", "cutOut", "upload"]),
             ("too large there", { log in await self.model(log, list: list, cutOut: { cut }, upload: { throw APIClient.error(status: 413, message: "", path: "/profile/photo/upload") }) },
-             PortraitWords.tooLarge, ["image made-ready", "cutOut", "upload"]),
+             PhotoWords.tooLarge, ["image made-ready", "cutOut", "upload"]),
             ("unreachable", { log in await self.model(log, list: list, cutOut: { cut }, upload: { throw APIError.network("Can't reach localhost.") }) },
              PortraitWords.unreachable, ["image made-ready", "cutOut", "upload"]),
             ("refused", { log in await self.model(log, list: list, cutOut: { cut }, upload: { throw APIClient.error(status: 400, message: "The photo's size doesn't match.", path: "/profile/photo/upload") }) },
              "The photo's size doesn't match.", ["image made-ready", "cutOut", "upload"]),
             ("no words", { log in await self.model(log, list: list, cutOut: { cut }, upload: { throw APIClient.error(status: 500, message: nil, path: "/profile/photo/upload") }) },
-             PortraitWords.couldNotSave, ["image made-ready", "cutOut", "upload"]),
+             PhotoWords.couldNotSave, ["image made-ready", "cutOut", "upload"]),
             ("gone at choose", { log in await self.model(log, list: list, cutOut: { cut }, choose: { throw APIClient.error(status: 404, message: "That portrait is gone.", path: "/portraits/x/choose") }) },
              "That portrait is gone.", ["image made-ready", "cutOut", "upload", "choose made-ready"]),
             ("offline at choose", { log in await self.model(log, list: list, cutOut: { cut }, choose: { throw APIError.network("Can't reach localhost. The Internet connection appears to be offline.") }) },
@@ -303,10 +301,10 @@ final class PortraitsTests: XCTestCase {
             let log = Log()
             let m = await make(log)
             await m.use(ready)
-            XCTAssertEqual(m.failed, PortraitStudioModel.Failed(id: "made-ready", text: words), name)
+            XCTAssertEqual([m.at, m.problem], ["made-ready", words], name)
             XCTAssertEqual(log.calls, calls + ["list"], "\(name): nothing after the step that failed")
             XCTAssertEqual(m.successes, 0, name)
-            XCTAssertNil(m.using, name)
+            XCTAssertNil(m.step, name)
         }
     }
 
@@ -346,7 +344,6 @@ final class PortraitsTests: XCTestCase {
         }, model: { nil })
         await m.read()
         XCTAssertEqual(m.loadError, "Something went wrong. Try again in a moment.")
-        XCTAssertEqual(PortraitWords.loadFailed(try XCTUnwrap(m.loadError)), "Couldn't load your portrait photos: Something went wrong. Try again in a moment.")
         fail = false
         await m.read()
         XCTAssertNil(m.loadError)
@@ -371,11 +368,13 @@ final class PortraitsTests: XCTestCase {
         await m.add { PreparedPhoto(jpeg: Data([0xFF, 0xD8]), width: 1200, height: 1600) }
         XCTAssertEqual(log.calls, ["add 1200x1600", "list"])
         XCTAssertEqual(m.successes, 1)
-        XCTAssertNil(m.note)
+        XCTAssertNil(m.problem)
         log.calls.removeAll()
         await m.add { nil }
-        XCTAssertEqual(m.note, PortraitWords.cantOpen, "never sent when it can't be read here")
-        XCTAssertEqual(log.calls, [])
+        XCTAssertEqual(m.problem, PortraitWords.cantOpen, "never sent when it can't be read here")
+        XCTAssertEqual(log.calls, ["list"])
+        m.notAnImage()
+        XCTAssertEqual([m.at, m.problem], ["add", PortraitWords.notAnImage])
     }
 
     func testImagesStayInMemory() async throws {
@@ -389,7 +388,7 @@ final class PortraitsTests: XCTestCase {
             }
             return all
         }
-        let figure = try XCTUnwrap(UIImage(named: "DigitalMan", in: Bundle(for: Dashboard.self), with: nil)?.pngData())
+        let figure = Self.figure
         let log = Log()
         let list = try settledList()
         let m = await model(log, list: list, image: { _ in figure })
@@ -434,8 +433,7 @@ final class PortraitsTests: XCTestCase {
         XCTAssertNotEqual(d.signedInPerson, a)
         await refused("upload") { try await live.upload(cut) }
         await refused("choose") { _ = try await live.choose("p1") }
-        await refused("perspective") { try await live.usePortraitPerspective() }
-        await refused("photo") { try await PhotoPreview.upload(cut, d, for: a) }
+        await refused("photo") { try await d.uploadPhoto(cut, for: a) }
         // Signed out: nobody's writes go.
         d.phase = .signIn
         XCTAssertNil(d.signedInPerson)
@@ -443,11 +441,11 @@ final class PortraitsTests: XCTestCase {
         await refused("make") { _ = try await live.generate("r1") }
         await refused("delete") { _ = try await live.delete("r1") }
         XCTAssertThrowsError(try SignedInPerson.check(d, is: nil), "nobody's is never anybody's")
-        // The studio stays quiet about it: no note, no failure on the tile.
+        // The studio stays quiet about it.
         let m = PortraitStudioModel(service: live)
         await m.add { PreparedPhoto(jpeg: Data([0xFF, 0xD8]), width: 10, height: 10) }
-        XCTAssertNil(m.note)
-        XCTAssertNil(m.busy)
+        XCTAssertNil(m.problem)
+        XCTAssertFalse(m.busy)
         XCTAssertEqual(m.successes, 0)
     }
 
@@ -456,17 +454,19 @@ final class PortraitsTests: XCTestCase {
         XCTAssertEqual(APIClient.pathPart("a/b c"), "a%2Fb%20c", "as encodeURIComponent")
     }
 
-    // MARK: Use a photo as is
+    // MARK: Your photo
 
-    func testUseAPhotoAsIsInProfilesWords() throws {
-        let profile = try web("src/pages/Profile.tsx")
-        for words in [PhotoWords.title, PhotoWords.line, PhotoWords.previewLine, PhotoWords.tooLarge, PhotoWords.couldNotSave,
-                      "'\(PhotoWords.choose)'", "'\(PhotoWords.chooseAgain)'", "'\(PhotoWords.save)'", "'\(PhotoWords.saving)'",
-                      "Remove photo", "Cancel", "alt=\"\(PhotoWords.current)\"", "alt=\"\(PhotoWords.newCutout)\"", "alt=\"\(PhotoWords.newAvatar)\""] {
-            XCTAssertTrue(profile.contains(words), words)
+    func testYourPhotoIsInTheWebsWords() throws {
+        let panel = try web("src/components/portraits/PhotoPanel.tsx")
+        for words in [PhotoWords.line, PhotoWords.previewLine, PhotoWords.choose, PhotoWords.chooseAgain, PhotoWords.save, PhotoWords.cancel, PhotoWords.remove,
+                      PhotoWords.new, PhotoWords.cutting, PhotoWords.saving, PhotoWords.saved, PhotoWords.removed, PhotoWords.askRemove, PhotoWords.askRemoveMore,
+                      PortraitWords.notAnImage, PortraitWords.title, PhotoPanel.count(nil)] {
+            XCTAssertTrue(panel.contains(words), words)
         }
         // The hosted sentence, since the iPhone always cuts out on the device.
-        XCTAssertTrue(profile.contains("? \"\(PhotoWords.line)\""))
+        XCTAssertTrue(panel.contains("status.hosted ? \"\(PhotoWords.hint)\""))
+        XCTAssertTrue(panel.contains("`${made} ${made === 1 ? 'picture' : 'pictures'}`"))
+        XCTAssertEqual(PhotoPanel.count(PortraitList(portraits: [Portrait(id: "a", kind: "reference", status: "ready")], chosen: nil, canGenerate: false)), "1 picture")
         XCTAssertEqual(PhotoWords.saveFailure(APIClient.error(status: 413, message: "x", path: "/profile/photo/upload")), PhotoWords.tooLarge)
         XCTAssertEqual(PhotoWords.saveFailure(PhotoCutout.Failure(message: "That photo is too large to upload. Try another one.")), PhotoWords.tooLarge)
         XCTAssertEqual(PhotoWords.saveFailure(APIClient.error(status: 404, message: "Not found", path: "/profile/photo/upload")), PhotoWords.notHere,
@@ -482,60 +482,6 @@ final class PortraitsTests: XCTestCase {
         XCTAssertEqual(PhotoWords.cutOutFailure(PhotoCutout.Failure(message: "Couldn't separate you from the background.")),
                        "Couldn't separate you from the background.")
         XCTAssertTrue(process.contains("Couldn't separate you from the background."))
-    }
-
-    // MARK: Read out as it happens
-
-    func testVoiceOverHearsWhatTheWebReadsOut() async throws {
-        let studio = try web("src/components/portraits/PortraitStudio.tsx")
-        // The web's live lines: a refusal and a failed Use are alerts; Use's steps and one being made, statuses.
-        XCTAssertTrue(studio.contains(#"<p className="note-bad" role="alert">"#))
-        XCTAssertTrue(studio.contains(#"<p className="portrait-tile-state is-bad" role="alert">"#))
-        XCTAssertEqual(studio.components(separatedBy: #"<p className="portrait-tile-state" role="status">"#).count - 1, 2)
-
-        // A refusal: said at once, over anything else.
-        let words = "You've made 10 portraits today, the most in a day. Try again tomorrow."
-        let refusedLog = Log()
-        let refused = await model(refusedLog, list: try settledList(), generate: { throw APIClient.error(status: 429, message: words, path: "/portraits/generate") })
-        XCTAssertNil(refused.spoken, "nothing said on opening")
-        await refused.make(from: refused.references[0])
-        XCTAssertEqual(refused.spoken?.text, words)
-        XCTAssertEqual(refused.spoken?.urgent, true)
-        // The same refusal again is said again.
-        let first = try XCTUnwrap(refused.spoken)
-        await refused.make(from: refused.references[0])
-        XCTAssertNotEqual(refused.spoken, first)
-        XCTAssertEqual(refused.spoken?.text, words)
-
-        // Use: each step as it starts, then a failure as an alert.
-        let log = Log()
-        let list = try settledList()
-        var said: [String] = []
-        let m = PortraitStudioModel()
-        m.service = service(log, list: { list }, model: { [weak m] in
-            if let s = m?.spoken { said.append(s.text) }
-            return m
-        }, image: { _ in Data([1]) }, cutOut: { self.cutout() }, upload: { throw APIError.network("Can't reach localhost.") })
-        await m.read()
-        await m.use(try XCTUnwrap(list.portraits.first { $0.id == "made-ready" }))
-        XCTAssertEqual(said, [PortraitWords.loadingPortrait, PortraitWords.cuttingOut, PortraitWords.saving])
-        XCTAssertEqual(m.spoken?.text, PortraitWords.unreachable)
-        XCTAssertEqual(m.spoken?.urgent, true)
-
-        // One starts being made: said once, as a status; one already being made when the studio opened isn't.
-        let pendingList = try studioList()
-        var answers = [list, pendingList]
-        let makeLog = Log()
-        let maker = PortraitStudioModel()
-        maker.service = service(makeLog, list: { answers.count > 1 ? answers.removeFirst() : answers[0] }, model: { nil })
-        await maker.read()
-        XCTAssertNil(maker.spoken)
-        await maker.make(from: maker.references[0])
-        XCTAssertEqual(maker.spoken?.text, PortraitWords.pending)
-        XCTAssertEqual(maker.spoken?.urgent, false)
-        let opened = await model(Log(), list: pendingList)
-        XCTAssertTrue(opened.making)
-        XCTAssertNil(opened.spoken, "already being made when it opened")
     }
 
     // MARK: Whose answers count
@@ -564,17 +510,17 @@ final class PortraitsTests: XCTestCase {
     }
 
     func testTheListIsReadAgainWhenTheWelcomeClosesOrAKeyIsConnected() {
-        let now = PortraitPhotosSection.readKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false)
-        XCTAssertNotEqual(PortraitPhotosSection.readKey(generation: 3, photo: "1761300000000", welcomeOpen: true, ownOpenAIKey: false), now,
+        let now = ProfileScreen.portraitsKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false)
+        XCTAssertNotEqual(ProfileScreen.portraitsKey(generation: 3, photo: "1761300000000", welcomeOpen: true, ownOpenAIKey: false), now,
                           "the welcome opens, and again when it closes: its first step adds and replaces reference photos")
-        XCTAssertNotEqual(PortraitPhotosSection.readKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: true), now,
+        XCTAssertNotEqual(ProfileScreen.portraitsKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: true), now,
                           "an OpenAI key connected: a portrait can be made now")
-        XCTAssertNotEqual(PortraitPhotosSection.readKey(generation: 3, photo: nil, welcomeOpen: false, ownOpenAIKey: false), now, "the photo removed")
-        XCTAssertNotEqual(PortraitPhotosSection.readKey(generation: 4, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false), now, "a load")
-        XCTAssertEqual(PortraitPhotosSection.readKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false), now)
+        XCTAssertNotEqual(ProfileScreen.portraitsKey(generation: 3, photo: nil, welcomeOpen: false, ownOpenAIKey: false), now, "the photo removed")
+        XCTAssertNotEqual(ProfileScreen.portraitsKey(generation: 4, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false), now, "a load")
+        XCTAssertEqual(ProfileScreen.portraitsKey(generation: 3, photo: "1761300000000", welcomeOpen: false, ownOpenAIKey: false), now)
     }
 
-    // MARK: Use a photo as is: removing and saving
+    // MARK: Your photo: removing and saving
 
     private func photoModel(_ log: Log, still: @escaping () throws -> Void = {}, clear: @escaping () throws -> ServerStatus = { try PortraitsTests.noPhoto() },
                             cutOut: @escaping (Data) throws -> PhotoCutout = { _ in throw PhotoCutout.Failure(message: "unused") },
@@ -595,13 +541,14 @@ final class PortraitsTests: XCTestCase {
 
     func testRemovePhotoClearsItShowsTheAnswerAndForgetsTheCopies() async throws {
         // The web: POST /profile/photo/clear, then the status read again and every view told.
-        XCTAssertTrue(try web("src/pages/Profile.tsx").contains("await sendJson('POST', '/profile/photo/clear');"))
+        XCTAssertTrue(try web("src/components/portraits/PhotoPanel.tsx").contains("await sendJson('POST', '/profile/photo/clear');"))
         let log = Log()
         let m = photoModel(log)
         await m.remove()
         XCTAssertEqual(log.calls, ["still", "clear", "still", "show no photo", "forget images"])
         XCTAssertNil(m.error)
         XCTAssertFalse(m.busy)
+        XCTAssertEqual(m.said, PhotoWords.removed)
 
         // Refused: the server's words, and the copies on the phone stay with the photo that stays.
         let refusedLog = Log()
@@ -609,7 +556,7 @@ final class PortraitsTests: XCTestCase {
         await refused.remove()
         XCTAssertEqual(refusedLog.calls, ["still", "clear"])
         XCTAssertEqual(refused.error, "Something went wrong")
-        XCTAssertEqual(refused.spoken, Spoken(text: "Something went wrong", urgent: true, after: nil))
+        XCTAssertEqual(refused.said, "", "nothing said to be done")
         let offlineLog = Log()
         let offline = photoModel(offlineLog, clear: { throw APIError.network("Can't reach localhost.") })
         await offline.remove()
@@ -645,15 +592,14 @@ final class PortraitsTests: XCTestCase {
 
     func testChoosingAndSavingAPhoto() async throws {
         let cut = cutout()
-        // Can't be read here: the iPhone's words; can't be cut out: the web's.
+        // Not an image, or can't be cut out: the web's words.
         let log = Log()
         let m = photoModel(log, cutOut: { _ in throw PhotoCutout.Failure(message: "Couldn't read that image. Choose a photo.") })
         await m.process { nil }
-        XCTAssertEqual(m.error, PhotoWords.couldNotLoad)
+        XCTAssertEqual(m.error, PortraitWords.notAnImage)
         XCTAssertEqual(log.calls, [], "nothing to cut out")
         await m.process { Data([1, 2, 3]) }
         XCTAssertEqual(m.error, PhotoWords.unreadable)
-        XCTAssertEqual(m.spoken?.urgent, true)
         XCTAssertNil(m.preview)
         // Cut out: the preview, then Save photo uploads it and reads the dashboard again.
         let log2 = Log()
@@ -664,6 +610,7 @@ final class PortraitsTests: XCTestCase {
         XCTAssertFalse(ok.busy)
         await ok.save()
         XCTAssertEqual(log2.calls, ["cutOut", "upload", "reload"])
+        XCTAssertEqual(ok.said, PhotoWords.saved)
         XCTAssertNil(ok.preview)
         // Too large at the server: the web's words, and the preview stays to try again.
         let log3 = Log()
@@ -676,95 +623,12 @@ final class PortraitsTests: XCTestCase {
         XCTAssertNil(big.preview)
     }
 
-    // MARK: Pills never cut their words off
-
-    /// A compact pill's height for `text` in `width` points.
-    private func pillHeight(_ text: String, width: CGFloat, _ size: DynamicTypeSize = .large) throws -> CGFloat {
-        let view = Button {} label: { PillText(text) }
-            .buttonStyle(.quietPill(size: .compact))
-            .frame(width: width)
-            .dynamicTypeSize(size)
-        return try XCTUnwrap(Snapshot.render(view, scale: 1)).size.height
-    }
-
-    func testAPillShrinksALittleThenWraps() throws {
-        // "Choose a new photo" beside the cut-out on a 375-point phone has about 101 points for its words (the pill's
-        // padding is 15 a side): too few for one line at the default size, even a little smaller.
-        let oneLine = try pillHeight(PhotoWords.chooseAgain, width: 260)
-        XCTAssertEqual(oneLine, PillSize.compact.height, accuracy: 0.5)
-        XCTAssertEqual(try pillHeight(PhotoWords.chooseAgain, width: 140), oneLine, accuracy: 0.5, "a little smaller, still one line")
-        XCTAssertGreaterThan(try pillHeight(PhotoWords.chooseAgain, width: 131), oneLine + 8, "wrapped onto two lines, not cut off")
-        // A larger text size wraps sooner.
-        XCTAssertGreaterThan(try pillHeight(PortraitWords.useThis, width: 125, .xxLarge), try pillHeight(PortraitWords.useThis, width: 125) + 8)
-        // At the accessibility sizes it never shrinks: a few points short of one line, where a little smaller would
-        // fit, it wraps at the space.
-        let natural = try XCTUnwrap(Snapshot.render(Button {} label: { PillText(PortraitWords.makeMine) }
-            .buttonStyle(.quietPill(size: .compact)).fixedSize().dynamicTypeSize(.accessibility5), scale: 1)).size
-        XCTAssertEqual(try pillHeight(PortraitWords.makeMine, width: natural.width, .accessibility5), natural.height, accuracy: 0.5)
-        XCTAssertGreaterThan(try pillHeight(PortraitWords.makeMine, width: natural.width - 8, .accessibility5), natural.height + 20,
-                             "wrapped at the space, not shrunk")
-        let largeWidth = try XCTUnwrap(Snapshot.render(Button {} label: { PillText(PortraitWords.makeMine) }
-            .buttonStyle(.quietPill(size: .compact)).fixedSize(), scale: 1)).size.width
-        XCTAssertEqual(try pillHeight(PortraitWords.makeMine, width: largeWidth - 8), oneLine, accuracy: 0.5, "at the default size, shrunk a little")
-    }
-
-    /// How wide, in pixels, the darkest marks (the words) are in an image.
-    private static func inkWidth(_ image: UIImage) throws -> Int {
-        let cg = try XCTUnwrap(image.cgImage)
-        let w = cg.width, h = cg.height
-        var data = [UInt8](repeating: 0, count: w * h * 4)
-        let ctx = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        var lo = w, hi = -1
-        for y in 0..<h {
-            for x in 0..<w {
-                let i = (y * w + x) * 4
-                if data[i + 3] > 200, Int(data[i]) + Int(data[i + 1]) + Int(data[i + 2]) < 450 {
-                    lo = min(lo, x)
-                    hi = max(hi, x)
-                }
-            }
-        }
-        return hi - lo
-    }
-
-    func testAPillWithRoomKeepsItsWordsFullSizeInARow() throws {
-        // A row lays a pill out a fraction of a point narrower than it asked for (rounded to the pixels): its words stay
-        // full size, as they would alone. "Making…" shrank this way beside Delete in a reference row.
-        for label in [PortraitWords.makingShort, PortraitWords.makeMine, PortraitWords.useThis, PortraitWords.usingShort, PortraitWords.add,
-                      PortraitWords.adding, PhotoWords.chooseAgain, PhotoWords.choose] {
-            let alone = try XCTUnwrap(Snapshot.render(Button {} label: { Text(label).lineLimit(1) }.buttonStyle(.quietPill(size: .compact)).fixedSize()))
-            for width in [CGFloat(239), 238.7, 238.3] {
-                let row = HStack(spacing: 6) {
-                    Button {} label: { PillText(label) }.buttonStyle(.quietPill(size: .compact))
-                    Color.clear.frame(width: 50, height: 10)
-                }
-                .frame(width: width, alignment: .leading)
-                let inRow = try XCTUnwrap(Snapshot.render(row))
-                XCTAssertEqual(Double(try Self.inkWidth(inRow)), Double(try Self.inkWidth(alone)), accuracy: 2, "\(label) in \(width)")
-                XCTAssertEqual(inRow.size.height, PillSize.compact.height, accuracy: 0.5, "\(label): one line")
-            }
-        }
-    }
-
-    func testAFailedTileIsSurfaceAndEveryOtherOnTheCream() throws {
-        let css = try web("src/styles/portraits.css")
-        XCTAssertNotNil(css.firstMatch(of: /\.portrait-tile-art \{[^}]*background: var\(--grad-cream\);/))
-        XCTAssertNotNil(css.firstMatch(of: /\.portrait-tile\.is-failed \.portrait-tile-art \{\s*background: var\(--surface-2\);/))
-        // The sheen is see-through but for its band, over the cream.
-        XCTAssertTrue(css.contains("background: linear-gradient(105deg, transparent 30%, var(--surface-hover) 50%, transparent 70%) 0 0 / 250% 100%;"))
-        XCTAssertEqual(TileArt.wash("ready"), .cream)
-        XCTAssertEqual(TileArt.wash("pending"), .cream)
-        XCTAssertEqual(TileArt.wash("failed"), .failed)
-    }
-
     // MARK: Look
 
-    /// The studio in each state, and the photo's preview, draw light and dark, at the default and the largest text size.
+    /// The studio in each state, and the photo in each, draw light and dark, at the default and the largest text size.
     /// With HOS_SNAPSHOTS set, each is saved there to look at.
     func testEachStateDraws() async throws {
-        let figure = try XCTUnwrap(UIImage(named: "DigitalMan", in: Bundle(for: Dashboard.self), with: nil)?.pngData())
+        let figure = Self.figure
         let list = try studioList()
         let log = Log()
         let full = await model(log, list: list, image: { _ in figure })
@@ -783,54 +647,38 @@ final class PortraitsTests: XCTestCase {
             ("tiles", full, true, true), ("five", five, true, false), ("use-failed", failedUse, true, false), ("day-limit", refused, true, false),
         ]
         for (name, model, byok, ownKey) in states {
-            // Tiles and the reference row also at the large sizes short of the accessibility ones, where a half-width
-            // tile's pill wraps.
-            let sizes: [DynamicTypeSize] = ["tiles", "one-reference"].contains(name) ? [.large, .xxLarge, .xxxLarge, .accessibility5] : [.large, .accessibility5]
             for scheme in [ColorScheme.light, .dark] {
-                for size in sizes {
-                    let view = PortraitStudioContent(model: model, byok: byok, ownKey: ownKey)
-                        .padding(18).frame(width: 343).background(Palette.page)
-                        .environment(\.colorScheme, scheme).dynamicTypeSize(size)
+                for size in [DynamicTypeSize.large, .accessibility3] {
+                    let view = VStack(alignment: .leading, spacing: 16) {
+                        PortraitStudioContent(model: model, byok: byok, ownKey: ownKey, connect: {}, add: {}, make: { _ in }, use: { _ in }, delete: { _ in })
+                    }
+                    .padding(16).frame(width: 375).background(Palette.surface)
+                    .environment(\.colorScheme, scheme).dynamicTypeSize(size)
                     let image = try XCTUnwrap(Snapshot.render(view, scale: size.isAccessibilitySize ? 1 : 3), name)
                     XCTAssertGreaterThan(image.size.height, 40, name)
                     Snapshot.save(image, "portraits-\(name)-\(scheme == .dark ? "dark" : "light")\(Self.sizeSuffix(size))")
                 }
             }
         }
-        let cut = try XCTUnwrap(UIImage(named: "DigitalMan", in: Bundle(for: Dashboard.self), with: nil)?.cgImage)
-        let photo = PhotoCutout(cutout: cut, avatar: cut, meta: [:])
-        for scheme in [ColorScheme.light, .dark] {
-            let view = PhotoPreviewRow(photo: photo, saving: false, save: {}, cancel: {})
-                .padding(18).frame(width: 343).background(Palette.page).environment(\.colorScheme, scheme)
-            let image = try XCTUnwrap(Snapshot.render(view))
-            Snapshot.save(image, "photo-preview-\(scheme == .dark ? "dark" : "light")")
-        }
-        // Use a photo as is, on a 375-point phone: none yet, one saved (beside the choose area, above it at the
-        // accessibility sizes), and a photo that couldn't be cut out.
-        let none = photoModel(Log())
+        // Your photo: none yet, one cut out and waiting to be saved, and one that couldn't be cut out.
+        let cut = cutout()
+        let waiting = photoModel(Log(), cutOut: { _ in cut })
+        await waiting.process { Data([1]) }
         let failed = photoModel(Log(), cutOut: { _ in throw PhotoCutout.Failure(message: "No face found. Choose a photo where your face is clearly visible.") })
         await failed.process { Data([1]) }
-        let asIs: [(String, PhotoAsIsModel, Bool)] = [("none", none, false), ("saved", none, true), ("no-face", failed, false)]
-        for (name, model, hasPhoto) in asIs {
+        for (name, model) in [("none", photoModel(Log())), ("waiting", waiting), ("no-face", failed)] {
             for scheme in [ColorScheme.light, .dark] {
-                for size in [DynamicTypeSize.large, .xxLarge, .xxxLarge, .accessibility5] {
-                    let view = PhotoAsIsContent(model: model, hasPhoto: hasPhoto, current: UIImage(cgImage: cut), item: .constant(nil))
-                        .padding(18).frame(width: 343).background(Palette.page)
+                for size in [DynamicTypeSize.large, .accessibility3] {
+                    let view = Panel("Your photo") { PhotoNow(model: model, photo: nil, name: "Sam", choose: {}, remove: {}) }
+                        .padding(16).frame(width: 375).background(Palette.page)
                         .environment(\.colorScheme, scheme).dynamicTypeSize(size)
                     let image = try XCTUnwrap(Snapshot.render(view, scale: size.isAccessibilitySize ? 1 : 3), name)
                     XCTAssertGreaterThan(image.size.height, 40, name)
-                    Snapshot.save(image, "photo-as-is-\(name)-\(scheme == .dark ? "dark" : "light")\(Self.sizeSuffix(size))")
+                    Snapshot.save(image, "photo-\(name)-\(scheme == .dark ? "dark" : "light")\(Self.sizeSuffix(size))")
                 }
             }
         }
     }
 
-    private static func sizeSuffix(_ size: DynamicTypeSize) -> String {
-        switch size {
-        case .large: ""
-        case .xxLarge: "-xxl"
-        case .xxxLarge: "-xxxl"
-        default: "-ax5"
-        }
-    }
+    private static func sizeSuffix(_ size: DynamicTypeSize) -> String { size == .large ? "" : "-ax5" }
 }

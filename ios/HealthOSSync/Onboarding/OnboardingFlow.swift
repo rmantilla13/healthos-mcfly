@@ -1,17 +1,16 @@
 import Foundation
 import Observation
 
-// The rules behind "Make this space yours" (src/pages/onboardingFlow.ts, and the page's go() in Onboarding.tsx), kept
-// apart from the views so they can be tested without a screen: where a person starts, what each step saves, what a step
-// tab that jumps ahead saves, and what the preview card on step 2 says. OnboardingTests checks them against the web's
-// own tests and its file.
+// The rules behind the welcome (src/pages/onboardingFlow.ts, and the page's go() and skip() in Onboarding.tsx), kept
+// apart from the views so they can be tested without a screen: where a person starts, what each step saves, and what a
+// step tab that jumps ahead saves. OnboardingTests checks them against the web's own tests and its file.
 
 /// How a person describes themselves (shared/types.ts Gender). Never used for health calculations (that's `sex`).
 enum Gender: String, CaseIterable, Identifiable {
     case woman, man, nonbinary, unsaid
     var id: String { rawValue }
 
-    /// Step 2's chips (GENDER_CHOICES).
+    /// Step 2's choices (GENDERS).
     var label: String {
         switch self {
         case .woman: "Woman"
@@ -29,41 +28,30 @@ enum OnboardingStep: Int, CaseIterable, Comparable, Identifiable {
 
     static func < (a: OnboardingStep, b: OnboardingStep) -> Bool { a.rawValue < b.rawValue }
 
-    /// The tab's words and the step's heading, lede and helper line (STEPS in Onboarding.tsx).
+    /// The step's name in the line at the top, its heading and its lede (STEPS in Onboarding.tsx).
     var label: String {
         switch self {
-        case .perspective: "Your perspective"
-        case .about: "A little about you"
-        case .community: "Your community"
+        case .perspective: "Your figure"
+        case .about: "About you"
+        case .community: "Comparisons"
         }
     }
 
     var title: String {
         switch self {
         case .perspective: "How would you like to see yourself?"
-        case .about: "The context behind your numbers."
-        case .community: "Your progress, in perspective."
+        case .about: "A little about you"
+        case .community: "Compare with people your age"
         }
     }
 
     var lede: String {
         switch self {
-        case .perspective: "Choose a view for your Home and Body pages. You can change it anytime."
-        case .about: "A few details help make your workspace more personal."
-        case .community: "See where your readings sit among people your age. Participation is optional."
+        case .perspective: "This is what Home and Body show. You can change it anytime in Profile."
+        case .about: "You can change these anytime in Profile."
+        case .community: "Taking part is up to you. It's off until you turn it on."
         }
     }
-
-    var hint: String {
-        switch self {
-        case .perspective: "Your image is the default. Your choice is always yours."
-        case .about: "Just a little context."
-        case .community: "Your preferences can be changed anytime."
-        }
-    }
-
-    /// "01", "02", "03".
-    var numeral: String { String(format: "%02d", rawValue) }
 
     var next: OnboardingStep? { OnboardingStep(rawValue: rawValue + 1) }
     var previous: OnboardingStep? { OnboardingStep(rawValue: rawValue - 1) }
@@ -139,8 +127,8 @@ enum OnboardingFlow {
                 body["gender"] = gender.rawValue
                 body["figure"] = choosesFigure(gender) ? a.figure.map { $0.rawValue as Any } ?? NSNull() : NSNull()
             }
-            // The page asks for a valid age before leaving step 2; an unreadable one is never sent as a null (which
-            // deletes).
+            // The page asks again for an age it can't read. One left empty isn't sent: a null would delete the one
+            // that's saved.
             if let age = parseAge(a.age) { body["age"] = age }
         case .community:
             // Only ever on with an adult age: someone who went back and changed it never sends a switch the server
@@ -166,20 +154,6 @@ enum OnboardingFlow {
         }
     }
 
-    /// Step 2's preview card: what Home and Body will show, for the view chosen on step 1. `drawn` is the digital human
-    /// the app can actually draw (FigureVariant.drawn): the man's, while the woman's artwork isn't there.
-    static func preview(_ a: OnboardingAnswers, hasPhoto: Bool, drawn: FigureVariant) -> (eyebrow: String, title: String, text: String) {
-        let human = "Digital \(drawn.rawValue)"
-        switch a.perspective {
-        case .digital: return ("Your digital human", human, "A Vitruvian-inspired view for your Home and Body pages.")
-        case .stats: return ("Your view", "Just the statistics", "Your Home and Body pages show your measurements, without a figure.")
-        case .portrait:
-            return hasPhoto
-                ? ("Your view", "Your portrait", "Your Home and Body pages show the portrait from your photo.")
-                : ("Your view", "Your portrait", "Until your portrait is made, your Home and Body pages show the \(human.lowercased()).")
-        }
-    }
-
     /// Whether the status on hand is the signed-in person's, as far as the app can tell: the account /auth/me named
     /// and the status's user agree, or one of them isn't known (servers without accounts, older ones). A status left
     /// from someone signed out before (a save that answered after their Sign out) names them, not who's signed in now.
@@ -194,52 +168,42 @@ enum OnboardingFlow {
         guard let before, let now else { return false }
         return before != now
     }
-
-    /// Step 1's line under the portrait's reference photo, true for this server (GET /api/ai): a portrait is made on the
-    /// person's own OpenAI key, on one they can connect, on the server's, or not yet at all. nil until the server has
-    /// said, so nothing untrue shows first.
-    static func portraitNext(_ ai: AiStatus?, hasPhoto: Bool) -> String? {
-        guard let ai else { return nil }
-        let studio = "After saving, open the portrait studio in your Profile to generate and review your likeness"
-        if ai.keys.contains(where: { $0.provider == "openai" }) { return "\(studio) on your OpenAI key." }
-        if ai.byok { return "\(studio) with an OpenAI key (connect your own there)." }
-        if ai.portraits { return "\(studio) on this healthOS server's OpenAI key." }
-        return "Portraits aren't available on this server yet, so your Home and Body pages show \(hasPhoto ? "your cut-out photo" : "the digital human") meanwhile."
-    }
 }
 
-/// The welcome's state as the page holds it (Onboarding.tsx): the step open, the furthest reached, the answers, and the
-/// one request on its way. `save` is PUT /api/settings (the last one, finishing, reads the dashboard again); `finish`
-/// leaves the welcome. Tests pass their own.
+/// The welcome's state as the page holds it (Onboarding.tsx): the step open, the furthest reached, the answers, what's
+/// saved, and the one request on its way. `save` is PUT /api/settings, answering with the settings as they are now (the
+/// last one, finishing, reads the dashboard again); `finish` leaves the welcome. Tests pass their own.
 @MainActor
 @Observable
 final class OnboardingModel {
     let mode: OnboardingMode
     private(set) var step: OnboardingStep
-    /// The furthest step reached: its tab and every one before it open again. Editing has every answer already.
+    /// The furthest step reached: every one up to it opens again. Editing has every answer already.
     private(set) var furthest: OnboardingStep
+    /// The person's settings as last saved.
+    private(set) var saved: ServerStatus.Settings?
     var answers: OnboardingAnswers
     private(set) var busy = false
-    /// The server's refusal, in its words ("Enter your age in whole years.").
+    /// The server's refusal, in its words.
     private(set) var error: String?
-    /// Step 2's age is needed and isn't a whole number of years.
-    var ageError = false
-    /// Sent back to step 2 for its age: the field takes the focus once it's there, not the heading.
+    /// Step 2's age isn't a whole number of years, or one that was saved is now empty.
+    private(set) var ageError = false
+    /// The age field takes the focus.
     var focusAge = false
-    /// This move opened step 2 only to ask for its age (the web's focusAge ref): VoiceOver goes to the age field, not
-    /// the heading. Set only by that move and taken once by the page (`takeSentForAge`), so an age error left from
-    /// before never stops a later step from opening at its heading.
-    private(set) var sentForAge = false
+    /// This move opens step 2 only to ask for its age: VoiceOver goes to the age field, not the heading. Taken once by
+    /// the page (`takeSentForAge`), so an age error left from before never stops a later step opening at its heading.
+    private var sentForAge = false
 
-    @ObservationIgnored private let save: ([String: Any], _ finishing: Bool) async throws -> Void
+    @ObservationIgnored private let save: ([String: Any], _ finishing: Bool) async throws -> ServerStatus.Settings?
     @ObservationIgnored private let finish: () -> Void
 
     init(mode: OnboardingMode, settings: ServerStatus.Settings?,
-         save: @escaping ([String: Any], _ finishing: Bool) async throws -> Void, finish: @escaping () -> Void) {
+         save: @escaping ([String: Any], _ finishing: Bool) async throws -> ServerStatus.Settings?, finish: @escaping () -> Void) {
         self.mode = mode
         let start = OnboardingFlow.startStep(onboarding: settings?.onboarding, mode: mode)
         step = start
         furthest = mode == .edit ? .community : start
+        saved = settings
         answers = OnboardingFlow.answers(from: settings)
         self.save = save
         self.finish = finish
@@ -247,54 +211,74 @@ final class OnboardingModel {
 
     /// The main button's words.
     var nextTitle: String {
-        if step != .community { return OnboardingWords.continueButton }
-        return mode == .edit ? OnboardingWords.savePreferences : OnboardingWords.enterWorkspace
+        if busy { return "Saving…" }
+        if step != .community { return "Continue" }
+        return mode == .edit ? "Save changes" : "Finish"
     }
 
     /// Continue, or finish on the last step.
-    func next() async {
-        guard !busy else { return }
-        await go(step.next)
-    }
+    func next() async { await go(step.next) }
 
-    /// Back (saves nothing), a step tab, Continue, or finishing (nil). Forward saves every step it leaves behind in one
-    /// go, so a tab that jumps past step 2 still saves its answers, and first asks for its age.
+    /// Going back keeps what's chosen here (saved when the person moves forward again); going forward saves every step
+    /// it leaves behind in one go, so one opened from the line at the top still saves step 2's answers. With an age that
+    /// can't be read, or one that was saved and is now empty, it gets no further than step 2, which asks for it.
     func go(_ target: OnboardingStep?) async {
+        guard !busy, target != step else { return }
         error = nil
         if let target, target < step {
             step = target
             return
         }
-        if target == step { return }
-        if OnboardingFlow.stepsLeft(from: step, to: target).contains(.about), OnboardingFlow.parseAge(answers.age) == nil {
+        var to = target
+        if OnboardingFlow.stepsLeft(from: step, to: to).contains(.about), OnboardingFlow.parseAge(answers.age) == nil,
+           !answers.age.isEmpty || saved?.age != nil {
             ageError = true
-            focusAge = true
-            // Already on step 2, the field just takes the focus; from step 1, step 2 opens for it.
-            if step != .about {
-                sentForAge = true
-                step = .about
+            if step == .about {
+                focusAge = true
+                return
             }
-            return
+            sentForAge = true
+            to = .about
         }
+        await save(OnboardingFlow.forwardSave(from: step, answers, mode: mode, to: to), opening: to)
+    }
+
+    /// On without saving this step: what was chosen on it goes back to what's saved.
+    func skip() async {
+        guard !busy else { return }
+        error = nil
+        ageError = false
+        let was = OnboardingFlow.answers(from: saved)
+        let left = step
+        guard await save(["onboarding": left.next.map { $0.rawValue as Any } ?? NSNull()], opening: left.next) else { return }
+        switch left {
+        case .perspective: answers.perspective = was.perspective
+        case .about: (answers.gender, answers.figure, answers.age) = (was.gender, was.figure, was.age)
+        case .community: answers.peer = was.peer
+        }
+    }
+
+    /// Saves, then opens `to`, or finishes when there's no step left. Whether it was saved.
+    @discardableResult
+    private func save(_ body: [String: Any], opening to: OnboardingStep?) async -> Bool {
         busy = true
         do {
-            try await save(OnboardingFlow.forwardSave(from: step, answers, mode: mode, to: target), target == nil)
-        } catch is CancellationError {
-            busy = false
-            return
+            if let now = try await save(body, to == nil) { saved = now }
         } catch {
             busy = false
-            self.error = error.localizedDescription
-            return
+            if !(error is CancellationError) { self.error = error.localizedDescription }
+            return false
         }
-        guard let target else {
+        guard let to else {
             // A new account lands on Home; editing goes back to Profile. Busy stays on until the welcome has gone.
             finish()
-            return
+            return true
         }
         busy = false
-        step = target
-        if target > furthest { furthest = target }
+        focusAge = sentForAge
+        step = to
+        furthest = max(furthest, to)
+        return true
     }
 
     /// Whether the step just opened was opened to ask for the age, once: the page reads it as each step opens.
@@ -303,11 +287,16 @@ final class OnboardingModel {
         return sentForAge
     }
 
-    /// The age as typed: under 18, taking part is off, so the box on the next step starts empty if the age goes back up.
+    /// Step 1's choice: numbers only, or the 3D body (which keeps the older "digital" for someone who had it).
+    func seeBody(_ body: Bool) {
+        answers.perspective = !body ? .stats : Perspective.of(saved) == .digital ? .digital : .portrait
+    }
+
+    /// The age as typed: under 18, taking part is off, so the switch on the next step starts off if the age goes back up.
     func setAge(_ text: String) {
         let age = OnboardingFlow.ageInput(text)
         let n = OnboardingFlow.parseAge(age)
-        if n != nil { ageError = false }
+        if n != nil || (age.isEmpty && saved?.age == nil) { ageError = false }
         answers.age = age
         if let n, n < Peers.minAge { answers.peer = false }
     }

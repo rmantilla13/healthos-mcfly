@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// A row's icon in the accent (More's pages, a Collapsible's title): an SF Symbol that grows with the text up to
+/// A row's icon in the accent (More's pages, a panel's rows): an SF Symbol that grows with the text up to
 /// xxLarge and then stays, in a column that grows with it, so the names beside it line up and never sit under it at the
 /// largest text sizes.
 struct RowIcon: View {
     let systemName: String
     /// The column's width at the default text size.
     var width: CGFloat = RowIcon.column
-    var color: Color = Palette.accentText
+    var color: Color = Palette.accent
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     /// More's column, at the default text size.

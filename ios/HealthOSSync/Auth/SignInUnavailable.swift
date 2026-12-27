@@ -11,11 +11,11 @@ struct SignInUnavailable: View {
     var body: some View {
         WelcomeFrame {
             Button("Change server") { dashboard.tab = .settings }
-                .buttonStyle(.welcomeTopLink)
+                .buttonStyle(.btnPlain)
                 .accessibilityIdentifier("changeServer")
         } content: {
             WelcomeCard {
-                WelcomeHead(eyebrow: SignInWords.welcome, title: SignInWords.signInTitle, lede: SignInWords.misconfigured)
+                WelcomeHead(title: SignInWords.signInTitle, lede: SignInWords.misconfigured)
                 Button {
                     trying = true
                     Task {
@@ -23,9 +23,9 @@ struct SignInUnavailable: View {
                         trying = false
                     }
                 } label: {
-                    Text(trying ? "Trying again…" : "Try again")
+                    Text(trying ? "Trying again…" : SignInWords.tryAgain)
                 }
-                .buttonStyle(.quietPill)
+                .buttonStyle(.btn)
                 .disabled(trying)
                 .accessibilityIdentifier("tryAgain")
             }

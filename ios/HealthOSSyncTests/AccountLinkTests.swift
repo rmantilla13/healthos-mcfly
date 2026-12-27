@@ -93,6 +93,10 @@ final class AccountLinkTests: XCTestCase {
         case .success: XCTFail("O isn't in a code")
         case .failure(let error): XCTAssertEqual(error.localizedDescription, AccountLink.invalid)
         }
+        switch AccountLink.entered("ABCD-EFG", on: .invite) {
+        case .success: XCTFail("seven letters")
+        case .failure(let error): XCTAssertEqual(error.localizedDescription, SignInWords.notWholeCode)
+        }
         XCTAssertTrue(try web("server/auth.ts").contains("'\(AccountLink.invalid)'"))
     }
 
@@ -114,6 +118,8 @@ final class AccountLinkTests: XCTestCase {
             throw APIClient.error(status: 429, message: "Too many attempts. Try again after 10:15:00 PM.", path: "/auth/link")
         }
         XCTAssertEqual(locked, .bad("Too many attempts. Try again after 10:15:00 PM."))
+        let offline = await AccountLink.check("ABCDEFGH", kind: .invite) { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(offline, .offline)
         // A server older than the check, asked while signed out: its session gate answers 401. On to the form.
         let older = await AccountLink.check("ABCDEFGH", kind: .invite) { _ in
             throw APIClient.error(status: 401, message: "Sign in required", path: "/auth/link")
@@ -143,36 +149,15 @@ final class AccountLinkTests: XCTestCase {
 
     // MARK: The link page's form and a reset's new session
 
-    /// AccountLinkPage's button and hints, as Login.tsx has them, counted as JavaScript counts (`length`: UTF-16 units,
-    /// as the server's MIN_PASSWORD check does too).
-    func testTheLinkFormsButtonAndHintsFollowTheWebsRule() throws {
-        let login = try web("src/pages/Login.tsx")
-        XCTAssertTrue(login.contains("disabled={busy || password.length < MIN_PASSWORD || password !== confirm || (kind === 'invite' && !email)}"))
-        XCTAssertTrue(login.contains("const tooShort = password.length > 0 && password.length < MIN_PASSWORD;"))
-        XCTAssertTrue(login.contains("const mismatch = confirm.length > 0 && confirm !== password;"))
+    /// AccountLinkPage's rule, counted as JavaScript counts (`length`: UTF-16 units, as the server's check does too).
+    func testANewPasswordIsCountedAsTheWebCounts() throws {
+        XCTAssertTrue(try web("src/pages/Login.tsx").contains("const tooShort = password.length < MIN_PASSWORD;"))
         XCTAssertTrue(try web("server/auth.ts").contains("password.length < MIN_PASSWORD"))
-
-        let ten = "made-up-pw", nine = "made-uppw"
-        XCTAssertEqual(ten.count, 10)
-        XCTAssertTrue(AccountLink.canSubmit(.invite, email: "sam@example.test", password: ten, confirm: ten))
-        XCTAssertFalse(AccountLink.canSubmit(.invite, email: "", password: ten, confirm: ten), "an invite needs an email")
-        XCTAssertFalse(AccountLink.canSubmit(.invite, email: "   ", password: ten, confirm: ten), "spaces aren't one")
-        XCTAssertTrue(AccountLink.canSubmit(.reset, email: "", password: ten, confirm: ten), "a reset asks for none")
-        XCTAssertFalse(AccountLink.canSubmit(.reset, email: "", password: nine, confirm: nine), "too short")
-        XCTAssertFalse(AccountLink.canSubmit(.reset, email: "", password: ten, confirm: ten + "!"), "not confirmed")
-        XCTAssertFalse(AccountLink.canSubmit(.reset, email: "", password: ten, confirm: ""))
+        XCTAssertTrue(AccountLink.tooShort(""))
+        XCTAssertTrue(AccountLink.tooShort("made-uppw"))
+        XCTAssertFalse(AccountLink.tooShort("made-up-pw"))
         // Five emoji are ten UTF-16 units: the server takes them, so the phone does too.
-        let emoji = "🌿🌿🌿🌿🌿"
-        XCTAssertEqual(emoji.count, 5)
-        XCTAssertTrue(AccountLink.canSubmit(.reset, email: "", password: emoji, confirm: emoji))
-        XCTAssertFalse(AccountLink.tooShort(emoji))
-
-        XCTAssertFalse(AccountLink.tooShort(""), "nothing typed isn't red yet")
-        XCTAssertTrue(AccountLink.tooShort(nine))
-        XCTAssertFalse(AccountLink.tooShort(ten))
-        XCTAssertFalse(AccountLink.mismatch(ten, confirm: ""), "nothing typed isn't a mismatch yet")
-        XCTAssertTrue(AccountLink.mismatch(ten, confirm: nine))
-        XCTAssertFalse(AccountLink.mismatch(ten, confirm: ten))
+        XCTAssertFalse(AccountLink.tooShort("🌿🌿🌿🌿🌿"))
     }
 
     /// A reset link carries no email: the new session is kept under the one /auth/me names now, or the one kept already
@@ -261,15 +246,17 @@ final class AccountLinkTests: XCTestCase {
         let login = try web("src/pages/Login.tsx")
         let folded = login.replacing(/\s+/, with: " ")
         let quoted = [
-            SignInWords.welcomeBack, SignInWords.welcome, SignInWords.signInTitle, SignInWords.setupTitle, SignInWords.setupLede,
+            SignInWords.signInTitle, SignInWords.setupTitle, SignInWords.setupLede,
             SignInWords.misconfigured, SignInWords.haveInvite, SignInWords.forgot, SignInWords.signIn, SignInWords.signingIn,
-            SignInWords.joinEyebrow, SignInWords.joinTitle, SignInWords.joinLede, SignInWords.codeLabel, SignInWords.backToSignIn,
-            SignInWords.continueButton, SignInWords.resetEyebrow, SignInWords.createTitle, SignInWords.resetTitle, SignInWords.resetLede,
+            SignInWords.joinTitle, SignInWords.joinLede, SignInWords.codeLabel, SignInWords.backToSignIn,
+            SignInWords.continueButton, SignInWords.createTitle, SignInWords.resetTitle, SignInWords.resetLede,
             SignInWords.checking, SignInWords.newLink, SignInWords.goToSignIn, SignInWords.passwordsDiffer, SignInWords.nextSteps,
-            SignInWords.createAccount, SignInWords.setPassword, SignInWords.saving,
+            SignInWords.createAccount, SignInWords.setPassword, SignInWords.saving, SignInWords.notWholeCode, SignInWords.offline, SignInWords.tryAgain,
         ]
         for words in quoted { XCTAssertTrue(folded.contains(words), words) }
-        XCTAssertTrue(folded.contains("At least {MIN_PASSWORD} characters."))
+        XCTAssertTrue(folded.contains("`At least ${MIN_PASSWORD} characters.`"))
+        XCTAssertTrue(folded.contains("`Use at least ${MIN_PASSWORD} characters.`"))
+        XCTAssertEqual(SignInWords.passwordTooShort, "Use at least 10 characters.")
         XCTAssertEqual(SignInWords.passwordHint, "At least 10 characters.")
         // The iPhone's own lines aren't the web's, and don't pretend to be.
         for own in [SignInWords.haveResetLink, SignInWords.resetLinkTitle, SignInWords.resetLinkLede] { XCTAssertFalse(folded.contains(own), own) }

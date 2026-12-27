@@ -168,38 +168,46 @@ final class FoodLogTests: XCTestCase {
     func testAnEditSendsOnlyWhatChanged() throws {
         let e = FoodEntry(id: "a", date: "2026-10-21", time: "13:05", name: "Lunch", portion: "1 plate", quantity: 2,
                           values: ["energy_kcal": 800, "protein_g": 40, "water_ml": 500], method: "quick", ref: nil, version: 1, origin: "iphone")
-        let fields = FoodField.typed(.all)
-        let asTyped = Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.text(e.values[$0.key], units: .metric)) })
-        XCTAssertNil(try FoodBody.patch(e, name: "Lunch", time: "13:05", quantity: 2, typed: asTyped, fields: fields, units: .metric), "nothing changed")
-        // How many alone: the server scales every amount, hidden ones too, so unchanged amounts aren't sent back.
-        let more = try XCTUnwrap(FoodBody.patch(e, name: "Lunch", time: "13:05", quantity: 3, typed: asTyped, fields: fields, units: .metric))
-        XCTAssertEqual(more.keys.sorted(), ["quantity"])
+        func patch(name: String = "Lunch", time: String = "13:05", quantity: Double? = 2, typed: [String: String] = [:]) throws -> [String: Any]? {
+            try FoodBody.patch(e, name: name, time: time, quantity: quantity, typed: typed, units: .metric)
+        }
+        XCTAssertNil(try patch(typed: ["protein_g": "40", "carbs_g": ""]), "typed back to what it was: nothing changed")
+        // How many alone: the server scales every amount, hidden ones too, so none is sent back.
+        XCTAssertEqual(try XCTUnwrap(patch(quantity: 3)).keys.sorted(), ["quantity"])
+        // The fields follow how many, so an amount they already show isn't a change either.
+        XCTAssertEqual(FoodField(key: "protein_g").text(e, quantity: 3, units: .metric), "60")
+        XCTAssertEqual(try XCTUnwrap(patch(quantity: 3, typed: ["protein_g": "60"])).keys.sorted(), ["quantity"])
         // A cleared amount goes as null; a changed one as the whole entry's.
-        var typed = asTyped
-        typed["water_ml"] = ""
-        typed["protein_g"] = "45,5"
-        let amounts = try XCTUnwrap(FoodBody.patch(e, name: " Late lunch ", time: "14:00", quantity: 2, typed: typed, fields: fields, units: .metric))
+        let amounts = try XCTUnwrap(patch(name: " Late lunch ", time: "14:00", typed: ["water_ml": "", "protein_g": "45,5", "energy_kcal": "1,200"]))
         XCTAssertEqual(amounts["name"] as? String, "Late lunch")
         XCTAssertEqual(amounts["time"] as? String, "14:00")
         let values = try XCTUnwrap(amounts["values"] as? [String: Any])
         XCTAssertEqual(values["protein_g"] as? Double, 45.5)
+        XCTAssertEqual(values["energy_kcal"] as? Double, 1200, "a comma before three digits is thousands, never 1.2")
         XCTAssertTrue(values["water_ml"] is NSNull)
-        XCTAssertNil(values["energy_kcal"])
-        XCTAssertThrowsError(try FoodBody.patch(e, name: " ", time: "13:05", quantity: 2, typed: asTyped, fields: fields, units: .metric))
-        XCTAssertThrowsError(try FoodBody.patch(e, name: "Lunch", time: "13:05", quantity: nil, typed: asTyped, fields: fields, units: .metric))
+        XCTAssertNil(values["carbs_g"])
+        XCTAssertThrowsError(try patch(name: " "))
+        XCTAssertThrowsError(try patch(quantity: nil))
+        XCTAssertThrowsError(try patch(typed: ["protein_g": "lots"])) { XCTAssertEqual($0.foodMessage, "Protein should be a number.") }
     }
 
-    func testTypedAmountsFollowTheSetting() {
+    func testTypedAmountsFollowTheSetting() throws {
         XCTAssertEqual(FoodField.typed(.all).map(\.key), ["energy_kcal", "protein_g", "carbs_g", "fat_g", "water_ml"])
         XCTAssertEqual(FoodField.typed(.noEnergy).map(\.key), ["protein_g", "carbs_g", "fat_g", "water_ml"])
-        XCTAssertTrue(FoodField.typed(.none).isEmpty, "no quick add without amounts")
-        let water = FoodField(key: "water_ml", label: "Water")
-        XCTAssertEqual(water.unit(.imperial), "fl oz")
-        XCTAssertEqual(water.amount("8", units: .imperial)!, 236.588, accuracy: 0.001, "fl oz typed, mL sent")
-        XCTAssertEqual(water.text(236.588, units: .imperial), "8")
-        XCTAssertNil(water.amount(" ", units: .metric))
-        XCTAssertTrue(water.amount("lots", units: .metric)!.isNaN)
+        XCTAssertTrue(FoodField.typed(.none).isEmpty, "nothing to type where no amounts show")
+        let water = FoodField(key: "water_ml"), energy = FoodField(key: "energy_kcal")
+        XCTAssertEqual(water.label(.imperial), "Water (fl oz)")
+        XCTAssertEqual(energy.label(.metric), "Calories (kcal)")
+        XCTAssertEqual(try XCTUnwrap(water.amount("8", units: .imperial)), 236.588, accuracy: 0.001, "fl oz typed, mL sent")
+        XCTAssertEqual(water.text(entry(["water_ml": 236.588]), quantity: 1, units: .imperial), "8")
+        XCTAssertNil(try water.amount(" ", units: .metric))
+        XCTAssertThrowsError(try water.amount("lots", units: .metric))
+        XCTAssertThrowsError(try water.amount("-5", units: .metric))
+        // typedNumber in src/lib.ts.
+        XCTAssertEqual(try energy.amount("1,200", units: .metric), 1200)
+        XCTAssertEqual(try energy.amount("1,5", units: .metric), 1.5)
         XCTAssertEqual(foodQuantity("1,5"), 1.5)
+        XCTAssertNil(foodQuantity("1,200"), "1,200 of something, not 1.2 of it")
         XCTAssertNil(foodQuantity("0"))
         XCTAssertNil(foodQuantity("51"))
     }
@@ -207,19 +215,33 @@ final class FoodLogTests: XCTestCase {
     // MARK: How it reads
 
     func testAnEntryReadsLikeTheWeb() {
-        let v: [String: Double] = ["energy_kcal": 512.4, "protein_g": 6.4, "carbs_g": 0.5, "fat_g": 12, "alcohol_drinks": 1, "water_ml": 250]
-        XCTAssertEqual(FoodText.amounts(v, units: .metric), "512 kcal · 6.4 g protein · 0.5 g carbs · 12 g fat · 1 drink · 250 mL water")
-        XCTAssertEqual(FoodText.amounts(["water_ml": 473.176], units: .imperial), "16 fl oz water")
-        XCTAssertEqual(FoodText.amounts([:], units: .metric), "", "nothing at all in \"none\"")
-        var e = entry([:])
-        XCTAssertEqual(FoodText.detail(e), "1 plate")
-        e = FoodEntry(id: "x", date: "2026-10-21", time: "08:00", name: "Yogurt", portion: "1 cup (245 g)", quantity: 1.5, values: [:], method: "barcode",
-                      ref: "off:3017620422003", version: 1, origin: "iphone")
-        XCTAssertEqual(FoodText.detail(e), "1.5 × 1 cup (245 g) · Open Food Facts")
-        e = FoodEntry(id: "x", date: "2026-10-21", time: "08:00", name: "Toast", portion: "", quantity: 2, values: [:], method: "estimate", ref: nil,
-                      version: 1, origin: "iphone")
-        XCTAssertEqual(FoodText.detail(e), "2 × portion · estimated by McFly")
-        XCTAssertEqual(FoodText.addUp([entry(["protein_g": 10]), entry(["protein_g": 5, "water_ml": 250])]), ["protein_g": 15, "water_ml": 250])
+        let v: [String: Double] = ["energy_kcal": 512.4, "protein_g": 6.4, "carbs_g": 0.5, "fat_g": 12, "alcohol_drinks": 1, "water_ml": 250, "fiber_g": 3]
+        func words(_ v: [String: Double], _ units: Units = .metric) -> String { FoodText.inWords(v, units).replacing("\u{a0}", with: " ") }
+        XCTAssertEqual(words(v), "512 kcal, 6.4 g protein, 0.5 g carbs, 12 g fat, 1 drink, 250 mL water")
+        XCTAssertEqual(words(["water_ml": 473.176], .imperial), "16 fl oz water")
+        XCTAssertEqual(words(["energy_kcal": 0, "protein_g": 0]), "0 kcal", "a food without protein doesn't list it")
+        XCTAssertEqual(words([:]), "", "nothing at all in \"none\"")
+
+        let yogurt = FoodEntry(id: "x", date: "2026-10-21", time: "08:00", name: "Yogurt", portion: "1 cup (245 g)", quantity: 1.5, values: ["energy_kcal": 219, "protein_g": 30],
+                               method: "barcode", ref: "off:3017620422003", version: 1, origin: "iphone")
+        XCTAssertEqual(FoodText.note(yogurt, .metric).replacing("\u{a0}", with: " "), "\(FoodText.clock("08:00")), 1.5 × 1 cup (245 g). 30 g protein. From Open Food Facts".replacing("\u{a0}", with: " "))
+        XCTAssertEqual(FoodText.value(yogurt, .metric), "219\u{a0}kcal")
+        let toast = FoodEntry(id: "x", date: "2026-10-21", time: "08:00", name: "Toast", portion: "", quantity: 2, values: [:], method: "estimate", ref: nil, version: 1, origin: "iphone")
+        XCTAssertEqual(FoodText.note(toast, .metric), "\(FoodText.clock("08:00")), 2 × portion. McFly's estimate")
+        XCTAssertNil(FoodText.value(toast, .metric), "no energy to end the row with")
+        XCTAssertEqual(FoodText.addUp([["protein_g": 10], ["protein_g": 5, "water_ml": 250]]), ["protein_g": 15, "water_ml": 250])
+        // Water is a drink of water and nothing else.
+        XCTAssertTrue(entry(["water_ml": 250]).isWater)
+        XCTAssertFalse(entry(["water_ml": 250, "energy_kcal": 90]).isWater)
+        XCTAssertEqual(FoodText.value(entry(["water_ml": 250]), .metric), "250\u{a0}mL")
+    }
+
+    /// num() in src/pages/FoodLog.tsx: a trace, or one drink in a month, is never 0.
+    func testAnAmountAboveZeroNeverReadsAsZero() {
+        XCTAssertEqual([0, 0.03, 0.05, 0.5, 5.96, 6, 9.96, 12.4, 1240].map(FoodText.number), ["0", "<0.1", "0.1", "0.5", "6", "6", "10", "12", "1,240"])
+        XCTAssertEqual(FoodText.written("alcohol_drinks", 1.0 / 30, .metric), "<0.1\u{a0}drinks")
+        XCTAssertEqual(FoodText.written("alcohol_drinks", 1, .metric), "1\u{a0}drink")
+        XCTAssertEqual(FoodText.written("sodium_mg", 2476, .metric), "2,476\u{a0}mg")
     }
 
     // MARK: The photo for an estimate
@@ -255,9 +277,6 @@ final class FoodLogTests: XCTestCase {
         XCTAssertNil(log.draftBatch)
         XCTAssertEqual(log.entries.map(\.id), ["a"], "an entry the app can't read is left out, not the whole log")
         XCTAssertFalse(log.can.estimate)
-        XCTAssertEqual(FoodAddMode.available(log), [.search, .scan, .quick], "no estimate without McFly")
-        let none = try JSONDecoder().decode(FoodLog.self, from: Data(#"{"enabled":true,"numbers":"none","today":"2026-10-21","start":"2026-10-08","end":"2026-10-21","entries":[],"drafts":[],"can":{"estimate":true,"usda":true}}"#.utf8))
-        XCTAssertEqual(FoodAddMode.available(none), [.search, .scan, .estimate], "no quick add without amounts")
 
         let search = try JSONDecoder().decode(FoodSearch.self, from: Data(#"""
         {"results":[{"ref":"off:3017620422003","name":"Hazelnut spread","brand":"Ferrero","source":"off","portions":[{"label":"15 g","values":{"energy_kcal":81}},{"label":"100 g","values":{"energy_kcal":539}}]}],
@@ -273,26 +292,36 @@ final class FoodLogTests: XCTestCase {
         XCTAssertEqual(reviewing.draftBatch, "5c1d")
     }
 
-    /// Water in one tap, as on the web: a glass or a bottle in the person's units, posted as a quick entry named Water.
-    func testWaterButtonsMatchTheWeb() {
-        XCTAssertEqual(FoodWater.choices(.metric).map(\.label), ["Glass, 250 mL", "Bottle, 500 mL"])
-        XCTAssertEqual(FoodWater.choices(.metric).map(\.ml), [250, 500])
-        XCTAssertEqual(FoodWater.choices(.imperial).map(\.label), ["Glass, 8 fl oz", "Bottle, 16.9 fl oz"])
-        XCTAssertEqual(FoodWater.choices(.imperial)[0].ml, 8 * 29.5735, accuracy: 0.0001)
-        XCTAssertEqual(FoodWater.choices(.imperial)[1].ml, 500, "a 16.9 fl oz bottle is the 500 mL one")
-        XCTAssertEqual(FoodWater.choices(.metric)[0].added, "Added a glass (250 mL).")
-        XCTAssertEqual(FoodWater.choices(.imperial)[1].added, "Added a bottle (16.9 fl oz).")
+    /// Water and "Log again", in one tap: quick entries, at the day and time worked out as they're tapped.
+    func testOneTapSendsAQuickEntry() throws {
+        let when = FoodMoment(date: "2026-10-21", time: "12:00")
+        let water = FoodBody.water(8, units: .imperial, at: when)
+        XCTAssertEqual(water["method"] as? String, "quick")
+        XCTAssertEqual(water["name"] as? String, "Water")
+        XCTAssertEqual(try XCTUnwrap(water["values"] as? [String: Double])["water_ml"]!, 236.588, accuracy: 0.0001, "always kept in mL")
+        XCTAssertEqual(water["origin"] as? String, "iphone")
+        XCTAssertEqual([water["date"], water["time"]] as? [String], ["2026-10-21", "12:00"])
+        XCTAssertNil(water["portion"])
 
-        let b = FoodWater.choices(.metric)[1].body(id: "0b9f3c4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f", date: "2026-10-21", time: "12:00")
-        XCTAssertEqual(b["method"] as? String, "quick")
-        XCTAssertEqual(b["name"] as? String, "Water")
-        XCTAssertEqual(b["portion"] as? String, "1 bottle (500 mL)")
-        XCTAssertEqual(b["values"] as? [String: Double], ["water_ml": 500])
-        XCTAssertEqual(b["origin"] as? String, "iphone")
-        XCTAssertEqual(b["date"] as? String, "2026-10-21")
-        XCTAssertEqual(b["time"] as? String, "12:00")
-        XCTAssertEqual(b["id"] as? String, "0b9f3c4e-1a2b-4c3d-8e9f-0a1b2c3d4e5f")
-        XCTAssertNil(FoodBody.quick(name: "Snack", values: ["protein_g": 5], date: "2026-10-21", time: "12:00")["portion"], "quick add sends no portion")
+        // The server multiplies the amounts by how many, so they go for one.
+        let soup = FoodEntry(id: "e2", date: "2026-10-20", time: "12:30", name: "Lentil soup", portion: "1 bowl", quantity: 1.5, values: ["energy_kcal": 330, "protein_g": 18],
+                             method: "estimate", ref: nil, version: 2, origin: "web")
+        let again = FoodBody.again(soup, at: when)
+        XCTAssertEqual([again["name"], again["portion"], again["method"], again["origin"]] as? [String], ["Lentil soup", "1 bowl", "quick", "iphone"])
+        XCTAssertEqual(again["quantity"] as? Double, 1.5)
+        let values = try XCTUnwrap(again["values"] as? [String: Double])
+        XCTAssertEqual(try XCTUnwrap(values["energy_kcal"]), 220, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(values["protein_g"]), 12, accuracy: 0.001)
+        XCTAssertNotEqual(again["id"] as? String, "e2", "a new entry")
+    }
+
+    /// LogAgain in src/pages/FoodLog.tsx: the five logged most, a tie to the one had last; never water, nor one with no amounts.
+    func testLogAgainOffersWhatsLoggedMost() {
+        func e(_ name: String, _ values: [String: Double] = ["protein_g": 5]) -> FoodEntry { entry(values, id: UUID().uuidString, name: name) }
+        let log = [e("Oats"), e("Eggs"), e("oats"), e("Water", ["water_ml": 250]), e("Water", ["water_ml": 250]), e("Water", ["water_ml": 250]), e("Hidden", [:]),
+                   e("Soup"), e("Toast"), e("Rice"), e("Beans")]
+        XCTAssertEqual(FoodAgain.often(log).map(\.name), ["oats", "Beans", "Rice", "Toast", "Soup"])
+        XCTAssertTrue(FoodAgain.often([]).isEmpty)
     }
 
     /// Saving and discarding name the estimate, so a newer one made on another device is left alone.

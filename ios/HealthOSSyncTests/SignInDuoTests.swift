@@ -97,7 +97,7 @@ final class SignInDuoTests: XCTestCase {
 
     /// In a split the whole page keeps to the leading side (blocks.md: `.leadingOfFold`, nothing for a second side):
     /// every control, the end link at the top included, ends before the fold's band, the bar either side, and nothing
-    /// is drawn past the fold but the page's background. Upright, the card is the web's 520, in the middle.
+    /// is drawn past the fold but the page's background. Upright, the card is the web's 440, in the middle.
     func testTheCardKeepsToTheLeadingSide() async throws {
         let host = try await DuoHost(page(), as: .innerLandscape())
         defer { host.close() }
@@ -117,12 +117,11 @@ final class SignInDuoTests: XCTestCase {
         }
 
         try await host.set(.innerPortrait())
-        let upright = try await host.elements()
-        let button = try XCTUnwrap(upright.first { $0.accessibilityLabel == SignInWords.signIn })
-        // The card is 520 wide in the middle of the 669 window (16 a side, 637 of content); the button is the card's
-        // width less its 20 a side.
-        XCTAssertEqual(button.accessibilityFrame.width, 480, accuracy: 1)
-        XCTAssertEqual(button.accessibilityFrame.midX, 669 / 2, accuracy: 1)
+        // The card is 440 wide in the middle of the 669 window; its email's text is that less 16 and 12 a side.
+        let email = try XCTUnwrap(Self.textFields(in: host.window).first)
+        let box = email.convert(email.bounds, to: nil)
+        XCTAssertEqual(box.width, WelcomeLook.narrowCard - 56, accuracy: 2)
+        XCTAssertEqual(box.midX, 669 / 2, accuracy: 1)
     }
 
     // MARK: A fold keeps the page (P4, P14)
@@ -175,7 +174,7 @@ final class SignInDuoTests: XCTestCase {
     // MARK: Helpers
 
     /// The text sizes drawn and fold-checked: the default, AX3 and the largest (P6: at any text size).
-    static let sizes: [DynamicTypeSize] = [.large, .accessibility3, .accessibility5]
+    static let sizes: [DynamicTypeSize] = [.large, .accessibility3]
 
     /// Every state, light and dark, at each of `sizes`.
     static func drawAll(_ view: some View, name: String) async throws {

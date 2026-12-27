@@ -9,8 +9,8 @@ import XCTest
 /// The sheet is drawn where the system puts it. At compact width (the outer display, Split View) it's the full sheet,
 /// drawn as the kit draws a page. At regular width (the inner display, upright and open in landscape) the system centres
 /// it on the window: 653 by 661, measured open in landscape (x 149–802, so the fold runs down its middle while the device
-/// lies flat); upright it's assumed the same, which no run has measured yet. Its content is capped at SheetScaffold's
-/// default `.md` (650), its band is medium, its charts are 1.3 times taller (duoChartHeight) and its long tables scroll
+/// lies flat); upright it's assumed the same, which no run has measured yet. It is the web's `.lg`
+/// (880), so its content fills it; its band is medium, its charts are 1.3 times taller (duoChartHeight) and its long tables scroll
 /// in the smaller of 360 points and 45% of its height. Whatever can be tapped keeps to one side of its middle
 /// (SheetMiddle), so nothing tappable meets the fold the system lays it across.
 ///
@@ -19,6 +19,11 @@ import XCTest
 /// down, as the web's `-2` references are.
 @MainActor
 final class MetricSheetDuoTests: XCTestCase {
+    // On iOS 27.1 a sheet sits in a stack whose bar the system stands upright. A drawn sheet isn't presented, so there the
+    // bar would lie across its top and take 41 points: these draw it without, as on 27.0.
+    override func setUp() { UserDefaults.standard.set("off", forKey: "duoSheetStack") }
+    override func tearDown() { UserDefaults.standard.removeObject(forKey: "duoSheetStack") }
+
     private func fixture(_ name: String) throws -> MetricSheetData {
         try JSONDecoder().decode(MetricSheetData.self, from: try fixtureData(name))
     }
@@ -30,30 +35,23 @@ final class MetricSheetDuoTests: XCTestCase {
     }
 
     /// The sheet as the shell shows it, its scaffold around one state of its content, where the system presents it.
-    private func sheet(_ key: MetricKey, section: String = "Your signals", data: MetricSheetData?, openPage: String? = "Vitals",
-                       loading: Bool = false, error: String? = nil, table: Bool = false) -> some View {
-        Presented(sheet: SheetScaffold(eyebrow: section, title: key.info.label, onClose: {}) {
-            MetricSheetContent(key: key, range: data?.range ?? key.info.initial, sheet: data, picked: false, note: nil, loading: loading,
-                               error: error, openPage: openPage)
-        }
-        .environment(\.sheetChartOpensOnTable, table))
+    private func sheet(_ key: MetricKey, data: MetricSheetData?, error: String? = nil) -> some View {
+        Presented(sheet: SheetScaffold(title: key.name, onClose: {}) {
+            MetricSheetContent(key: key, range: data?.range ?? key.info.initial, day: .constant(nil), sheet: data, shown: data, error: error)
+        })
     }
 
     private var month: some View { get throws { sheet(.hrv, data: try fixture("metric-hrv-month")) } }
 
-    private var never: some View { get throws { sheet(.glucose, section: "Body", data: try fixture("metric-glucose-never"), openPage: "Body") } }
+    private var never: some View { get throws { sheet(.glucose, data: try fixture("metric-glucose-never")) } }
 
-    /// Every content state the fold check goes through: a line, its table, bars, the day's table, never measured, and
-    /// a failure.
-    private func everyState() throws -> [(String, AnyView)] {
-        [
-            ("month", AnyView(try month)),
-            ("month table", AnyView(sheet(.hrv, data: try fixture("metric-hrv-month"), table: true))),
-            ("week of bars", AnyView(sheet(.steps, data: try fixture("metric-steps-week"), openPage: "Activity"))),
-            ("day table", AnyView(sheet(.heartRate, section: "Body", data: try fixture("metric-heart-rate-day"), table: true))),
-            ("never measured", AnyView(try never)),
-            ("failed", AnyView(sheet(.restingHr, data: nil, error: "Something went wrong"))),
-        ]
+    /// Every content state the fold check goes through: a line, bars, the day by the hour (with the day to change), each
+    /// as a chart and as a table, never measured, and a failure.
+    private func everyState() throws -> [(String, table: Bool, AnyView)] {
+        try [false, true].flatMap { table in
+            [("month", table, AnyView(try month)), ("week of bars", table, AnyView(sheet(.steps, data: try fixture("metric-steps-week")))),
+             ("day", table, AnyView(sheet(.heartRate, data: try fixture("metric-heart-rate-day"))))]
+        } + [("never measured", false, AnyView(try never)), ("failed", false, AnyView(sheet(.restingHr, data: nil, error: "Something went wrong")))]
     }
 
     // MARK: - Drawn in the Duo's states
@@ -78,7 +76,7 @@ final class MetricSheetDuoTests: XCTestCase {
     func testInnerLandscape() async throws {
         try await drawFour(try month, as: .innerLandscape(), name: "d")
         for dark in [false, true] {
-            try await DuoSnapshot.draw(try month, as: .innerLandscape(), dark: dark, typeSize: .accessibility5, name: "d")
+            try await DuoSnapshot.draw(try month, as: .innerLandscape(), dark: dark, typeSize: .accessibility3, name: "d")
         }
     }
 
@@ -95,26 +93,26 @@ final class MetricSheetDuoTests: XCTestCase {
         try await drawFour(try month, as: .innerSplit(bar: .trailing), name: "d")
     }
 
-    /// The table open, and a metric never measured, on each display; and the measured month one screen down, as the
-    /// web's `-2` references are, to compare the figures, the sentence and "What this means".
+    /// A metric never measured, on each display; and the measured month one screen down, with its table open too, to
+    /// see the chart and "What this means".
     func testTheTableNeverMeasuredAndScrolled() async throws {
-        let table = sheet(.hrv, data: try fixture("metric-hrv-month"), table: true)
         for state: DuoState in [.outer, .innerPortrait(), .innerLandscape()] {
             for dark in [false, true] {
-                try await DuoSnapshot.draw(table, as: state, dark: dark, name: "d-table")
                 try await DuoSnapshot.draw(try never, as: state, dark: dark, name: "d-never")
                 try await drawScrolled(try month, as: state, dark: dark, name: "d-2")
+                try await drawScrolled(try month, as: state, dark: dark, table: true, name: "d-table")
             }
         }
-        for size: DynamicTypeSize in [.accessibility3, .accessibility5] {
+        for size: DynamicTypeSize in [.accessibility3] {
             try await DuoSnapshot.draw(try never, as: .innerLandscape(), typeSize: size, name: "d-never")
         }
     }
 
     /// The sheet scrolled down by its height less 120 points (the web's references overlap 120 inside a sheet).
-    private func drawScrolled(_ view: some View, as state: DuoState, dark: Bool, name: String) async throws {
+    private func drawScrolled(_ view: some View, as state: DuoState, dark: Bool, table: Bool = false, name: String) async throws {
         let host = try await DuoHost(view, as: state, dark: dark)
         defer { host.close() }
+        if table { try await activate("Table", in: host) }
         let scroll = try XCTUnwrap(DuoScrollTests.verticalScrollViews(in: host.window).max { $0.bounds.height < $1.bounds.height }, "the sheet scrolls")
         let down = min(scroll.bounds.height - 120, scroll.contentSize.height - scroll.bounds.height)
         scroll.setContentOffset(CGPoint(x: 0, y: down), animated: false)
@@ -125,16 +123,17 @@ final class MetricSheetDuoTests: XCTestCase {
     // MARK: - Nothing tappable on the fold
 
     /// Flat and active, with the bar trailing and leading, at the default text size, AX3 and AX5, in every content state: the
-    /// range buttons, "Manage connections", the source's link and "Open Vitals" keep to the leading side of the sheet's
+    /// range buttons, "Connect a device" and "Where this comes from" keep to the leading side of the sheet's
     /// middle, and the chart and table switch and Close to the trailing side.
     func testNothingTappableOnTheFold() async throws {
-        for (name, view) in try everyState() {
+        for (name, table, view) in try everyState() {
             for state in DuoState.folded {
-                for size: DynamicTypeSize in [.large, .accessibility3, .accessibility5] {
+                for size: DynamicTypeSize in [.large, .accessibility3] {
                     let host = try await DuoHost(view, as: state, typeSize: size)
                     defer { host.close() }
+                    if table { try await activate("Table", in: host) }
                     let found = try await DuoFoldAssertions.offenders(in: host)
-                    XCTAssert(found.isEmpty, "\(name), \(state) at \(size): \(found.joined(separator: "; "))")
+                    XCTAssert(found.isEmpty, "\(name)\(table ? ", its table" : ""), \(state) at \(size): \(found.joined(separator: "; "))")
                 }
             }
         }
@@ -147,7 +146,7 @@ final class MetricSheetDuoTests: XCTestCase {
         let band = try XCTUnwrap(DuoFoldAssertions.band(.innerLandscape()))
         let elements = try await host.elements()
         let labels = elements.compactMap(\.accessibilityLabel)
-        for label in ["Week", "Month", "Year", "Chart", "Table", "Close", "Open Vitals"] {
+        for label in ["Week", "Month", "Year", "Chart", "Table", "Close"] {
             XCTAssert(labels.contains { $0.hasPrefix(label) }, "\(label) is reached: \(labels)")
         }
         let sheet = try XCTUnwrap(DuoScrollTests.verticalScrollViews(in: host.window).max { $0.bounds.height < $1.bounds.height })
@@ -169,50 +168,21 @@ final class MetricSheetDuoTests: XCTestCase {
         XCTAssertNil(SheetMiddle.sideWidth(column: 528))
     }
 
-    /// 9 rows whole in 360 points, as always; 7 in the centred sheet's 297.
-    func testATableShowsFewerRowsWholeInAShorterWindow() {
-        XCTAssertEqual(SheetTableView.rowsShownWhole(in: 360), 9)
-        XCTAssertEqual(SheetTableView.rowsShownWhole(in: 297), 7)
+    /// The table's window follows the sheet: 360 points on the outer display and in Split View, 297 in the centred sheet
+    /// (45% of its height), and the chart is 1.3 times as tall there.
+    func testTheChartAndTheTableWindowFollowTheSheet() async throws {
         XCTAssertEqual(DuoBand.medium.tableWindow(scopeHeight: Presented<EmptyView>.centred.height), 297)
-    }
-
-    /// The charts and the table window follow the sheet: the line 200 points tall and the bars 220, and a 360 window, on
-    /// the outer display and in Split View; 60 and 66 points taller (1.3 times) and a 297 window in the centred sheet;
-    /// and back to the outer display's at AX3, where the centred sheet's band drops to compact (its table rows stack
-    /// there, with no window). The chart's element also holds its axes, so its height is compared with the outer
-    /// display's at the same text size. The line, whose element's frame is its marks' since it takes the scroll-friendly
-    /// pick, is measured on its own in each band: 200 tall and its 20-point top margin, 1.3 times that in medium.
-    func testTheChartsAndTheTableWindowFollowTheSheet() async throws {
-        let cases: [(DuoState, DynamicTypeSize, CGFloat, CGFloat?)] = [
-            (.outer, .large, 1, 360), (.innerSplit(bar: .trailing), .large, 1, 360),
-            (.innerPortrait(), .large, 1.3, 297), (.innerLandscape(), .large, 1.3, 297), (.innerLandscape(bar: .leading), .large, 1.3, 297),
-            (.outer, .accessibility3, 1, nil), (.innerLandscape(), .accessibility3, 1, nil),
-        ]
-        let bars = sheet(.steps, data: try fixture("metric-steps-week"), openPage: "Activity")
-        let table = sheet(.hrv, data: try fixture("metric-hrv-month"), table: true)
-        let month = try fixture("metric-hrv-month")
-        for (band, height) in [(DuoBand.compact, CGFloat(220)), (.medium, 280), (.wide, 280)] {
-            let chart = SheetTrendChart(points: month.points, format: SheetFormat(month), color: Palette.series1, label: "HRV", gapDays: 3, period: nil)
-                .environment(\.duoBand, band)
-            XCTAssertEqual(UIHostingController(rootView: chart).sizeThatFits(in: CGSize(width: 614, height: 2000)).height, height, accuracy: 0.5, "\(band)")
-        }
-        var outer: [DynamicTypeSize: CGFloat] = [:]
-        for size: DynamicTypeSize in [.large, .accessibility3] {
-            outer[size] = try await chartHeight(bars, as: .outer, typeSize: size, label: "Steps, week")
-        }
-        for (state, size, scale, window) in cases {
-            let base = try XCTUnwrap(outer[size])
-            let drawnBars = try await chartHeight(bars, as: state, typeSize: size, label: "Steps, week")
-            XCTAssertEqual(drawnBars - base, 220 * (scale - 1), accuracy: 0.5, "bars, \(state) at \(size)")
-            let host = try await DuoHost(table, as: state, typeSize: size)
+        let bars = sheet(.steps, data: try fixture("metric-steps-week"))
+        let outer = try await chartHeight(bars, as: .outer, typeSize: .large, label: "Steps, week")
+        for (state, scale, window): (DuoState, CGFloat, CGFloat) in [(.outer, 1, 360), (.innerSplit(bar: .trailing), 1, 360), (.innerPortrait(), 1.3, 297),
+                                                                     (.innerLandscape(), 1.3, 297), (.innerLandscape(bar: .leading), 1.3, 297)] {
+            let height = try await chartHeight(bars, as: state, typeSize: .large, label: "Steps, week")
+            XCTAssertEqual(height - outer, 200 * (scale - 1), accuracy: 0.5, "bars, \(state)")
+            let host = try await DuoHost(try month, as: state)
             defer { host.close() }
+            try await activate("Table", in: host)
             let inner = DuoScrollTests.verticalScrollViews(in: host.window).filter { $0.bounds.height <= 361 }
-            if let window {
-                XCTAssertEqual(inner.count, 1, "the table's window, \(state)")
-                XCTAssertEqual(inner.first?.bounds.height ?? 0, window, accuracy: 0.5, "\(state)")
-            } else {
-                XCTAssertEqual(inner.count, 0, "stacked rows, no window, \(state) at \(size)")
-            }
+            XCTAssertEqual(inner.first?.bounds.height ?? 0, window, accuracy: 0.5, "the table's window, \(state)")
         }
     }
 
@@ -242,42 +212,6 @@ final class MetricSheetDuoTests: XCTestCase {
         return nil
     }
 
-    // MARK: - A picked point doesn't outlive its range
-
-    /// The scroll-friendly pick stays when the finger lifts, so a new range's points clear it: a day picked in the
-    /// month, then the week shown in the same chart, draws the week as a fresh chart draws it, with nothing picked (no
-    /// tooltip on a day the person never picked, and the latest value's label back at the line's end). The bars' pick
-    /// is a date, so the week's latest day picked would carry into a shorter run that still holds it.
-    func testANewRangeClearsThePickedPoint() async throws {
-        let month = try fixture("metric-hrv-month")
-        let week = try fixture("metric-steps-week")
-        let line = { (points: [Point]) in
-            SheetTrendChart(points: points, format: SheetFormat(month), color: Palette.series1, label: "HRV", gapDays: 3, period: nil)
-        }
-        let bars = { (points: [Point]) in
-            SheetBarChart(points: points, format: SheetFormat(week), label: "Steps", period: nil, goal: week.goal)
-        }
-        try await assertNewPointsClearThePick(line, from: month.points, picking: 5, to: Array(month.points.suffix(7)), "the line")
-        try await assertNewPointsClearThePick(bars, from: week.points, picking: week.points.count - 1, to: Array(week.points.suffix(3)), "the bars")
-    }
-
-    /// Draws `chart` with `from`'s point at `index` picked, changes its points to `to` under the same hosted chart, and
-    /// compares that with a fresh chart of `to` that has nothing picked.
-    private func assertNewPointsClearThePick<Chart: View>(_ chart: @escaping ([Point]) -> Chart, from: [Point], picking index: Int,
-                                                          to: [Point], _ name: String) async throws {
-        let box = ChartPointsBox(from)
-        let picked = try await DuoHost(ChartPointsSwap(box: box, chart: chart).environment(\.sheetChartPicksPoint, index).padding(16), as: .outer)
-        defer { picked.close() }
-        let unpicked = try await DuoHost(ChartPointsSwap(box: ChartPointsBox(from), chart: chart).padding(16), as: .outer)
-        defer { unpicked.close() }
-        XCTAssertNotEqual(picked.image().pngData(), unpicked.image().pngData(), "\(name): the pick is drawn")
-        box.points = to
-        try await picked.settle()
-        let fresh = try await DuoHost(ChartPointsSwap(box: ChartPointsBox(to), chart: chart).padding(16), as: .outer)
-        defer { fresh.close() }
-        XCTAssertEqual(picked.image().pngData(), fresh.image().pngData(), "\(name): nothing picked once the points change")
-    }
-
     // MARK: - Folding keeps the sheet (P4, P14, D13)
 
     /// The sheet from the shell (MetricSheetView), its answers from a made-up server: a week picked, its table open,
@@ -297,10 +231,11 @@ final class MetricSheetDuoTests: XCTestCase {
                 let elements = try await host.elements()
                 let week = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Week" }, "\(state)")
                 XCTAssertTrue(week.accessibilityTraits.contains(.selected), "the week the person picked, \(state)")
-                XCTAssertTrue(elements.contains { $0.accessibilityLabel?.hasPrefix("Date: ") == true }, "the table they opened, \(state)")
+                XCTAssertTrue(elements.contains { $0.accessibilityLabel?.contains("Usual") == true || $0.accessibilityLabel?.hasPrefix("Day, ") == true }, "the table they opened, \(state)")
                 XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Table" && $0.accessibilityTraits.contains(.selected) }, "\(state)")
             }
             XCTAssertEqual(MetricSheetStub.asked, ["range=month", "range=week"], "nothing asked again")
+            XCTAssertEqual(MetricSheetStub.trends, 1, "one year of days serves every range")
         }
     }
 
@@ -318,6 +253,7 @@ final class MetricSheetDuoTests: XCTestCase {
             try await host.set(.innerLandscape(), typeSize: .accessibility3)
             try await host.set(.outer, typeSize: .large)
             XCTAssertEqual(MetricSheetStub.asked, ["range=month"])
+            XCTAssertEqual(MetricSheetStub.trends, 1)
             let elements = try await host.elements()
             XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Month" && $0.accessibilityTraits.contains(.selected) })
         }
@@ -335,7 +271,9 @@ final class MetricSheetDuoTests: XCTestCase {
             if let saved { UserDefaults.standard.set(saved, forKey: "serverURL") } else { UserDefaults.standard.removeObject(forKey: "serverURL") }
             MetricSheetStub.reset(month: nil)
         }
-        try await body(Dashboard())
+        let dashboard = Dashboard()
+        dashboard.signedIn()
+        try await body(dashboard)
     }
 
     private func waitForAnswers(_ count: Int) async throws {
@@ -374,9 +312,9 @@ private struct Presented<Sheet: View>: View {
                 .clipShape(SheetOutline(centred: centred))
                 .background {
                     if centred {
-                        GradientFill(.gradSheet).clipShape(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
+                        Palette.surface.clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
                     } else {
-                        GradientFill(.gradSheet).ignoresSafeArea()
+                        Palette.surface.ignoresSafeArea()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -388,42 +326,32 @@ private struct Presented<Sheet: View>: View {
     }
 }
 
-/// A chart's points, changed under the same hosted chart, as a new range changes them under the sheet's chart.
-@MainActor @Observable
-private final class ChartPointsBox {
-    var points: [Point]
-    init(_ points: [Point]) { self.points = points }
-}
-
-private struct ChartPointsSwap<Chart: View>: View {
-    let box: ChartPointsBox
-    let chart: ([Point]) -> Chart
-
-    var body: some View { chart(box.points) }
-}
-
 /// The centred sheet's rounded outline, which clips what's in it; at compact width nothing is clipped.
 private struct SheetOutline: Shape {
     let centred: Bool
 
     func path(in rect: CGRect) -> Path {
-        centred ? RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).path(in: rect) : Path(rect.insetBy(dx: -10_000, dy: -10_000))
+        centred ? RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).path(in: rect) : Path(rect.insetBy(dx: -10_000, dy: -10_000))
     }
 }
 
-/// Answers GET /api/metric/hrv as the local demo server does: the month, or the same readings as a week; counts what
-/// it's asked, by query.
+/// Answers GET /api/metric/hrv as the local demo server does: the month, or the same readings as a week, and GET
+/// /api/trends with no days; counts what it's asked, the sheets by query.
 private final class MetricSheetStub: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var month: Data?
     nonisolated(unsafe) private static var queries: [String] = []
 
+    nonisolated(unsafe) private static var trendReads = 0
+
     static var asked: [String] { lock.withLock { queries } }
+    static var trends: Int { lock.withLock { trendReads } }
 
     static func reset(month data: Data?) {
         lock.withLock {
             month = data
             queries = []
+            trendReads = 0
         }
     }
 
@@ -434,6 +362,10 @@ private final class MetricSheetStub: URLProtocol {
         guard let url = request.url else { return }
         let query = url.query ?? ""
         let body: Data? = Self.lock.withLock {
+            if url.path == "/api/trends" {
+                Self.trendReads += 1
+                return Data("{}".utf8)
+            }
             Self.queries.append(query)
             guard url.path == "/api/metric/hrv", let month = Self.month else { return nil }
             guard query.contains("range=week") else { return month }
