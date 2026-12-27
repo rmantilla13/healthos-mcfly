@@ -7,8 +7,11 @@ import XCTest
 // Pro's iOS 27.0 simulator, where no iOS 27.1 branch runs. A UIWindow on the test host's scene with a
 // UIHostingController, drawn with drawHierarchy (which draws ScrollViews; ImageRenderer skips them). The safe area is
 // the Duo's, not the test iPhone's: the host's safeAreaRegions are [] and the root gets `.safeAreaPadding(state.insets)`,
-// so a top inset of 0 really is 0. Pages read the state through `duoDisplayOverride`, which each scope converts with
-// its own frame, and `duoBarEdge`.
+// so a top inset of 0 really is 0. A NavigationStack inside (every sheet, on 27.1) is a view controller of its own, which
+// takes neither: it reads UIKit's safe area, and on an iPhone Duo keeps room for that device's own vertical bar. So
+// `settle()` makes UIKit's safe area the state's too, and DuoHostController turns the device's bar off: a drawing is the
+// same whatever it runs on and however that's held. Pages read the state through `duoDisplayOverride`, which each scope
+// converts with its own frame, and `duoBarEdge`.
 //
 // PNGs are written only when TEST_RUNNER_DUO_SHOTS=<folder> is set; otherwise a drawing only asserts that something
 // was drawn. Nothing here skips.
@@ -111,6 +114,15 @@ private struct DuoHostRoot<Content: View>: View {
     }
 }
 
+/// Without the vertical bar of the device the test runs on: a state's own is in its insets.
+private final class DuoHostController: UIHostingController<AnyView> {
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior { .disabled }
+    /// Not a NavigationStack's inside, which would keep the bar.
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? { nil }
+}
+
 /// One view hosted in a window at a Duo state. `set(_:)` changes the state under the same hosted view (its @State and
 /// models stay), as a fold does; `image()` draws it; `elements()` reads what VoiceOver reaches.
 @MainActor
@@ -122,7 +134,7 @@ final class DuoHost {
     init(_ view: some View, as state: DuoState, dark: Bool = false, typeSize: DynamicTypeSize = .large) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         box = DuoHostBox(state: state, typeSize: typeSize)
-        controller = UIHostingController(rootView: AnyView(DuoHostRoot(box: box, content: view)))
+        controller = DuoHostController(rootView: AnyView(DuoHostRoot(box: box, content: view)))
         controller.safeAreaRegions = []
         window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -150,6 +162,10 @@ final class DuoHost {
     /// Fonts, the first layout pass and anything a geometry change sets off.
     func settle() async throws {
         for _ in 0..<3 {
+            // What the state has, less what the simulator's own scene already gives the window (known once it's shown).
+            let state = box.state.insets, own = window.safeAreaInsets
+            controller.additionalSafeAreaInsets = UIEdgeInsets(top: state.top - own.top, left: state.leading - own.left,
+                                                               bottom: state.bottom - own.bottom, right: state.trailing - own.right)
             controller.view.setNeedsLayout()
             controller.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(250))
@@ -285,6 +301,19 @@ final class DuoKitTests: XCTestCase {
         try await DuoSnapshot.draw(DuoTestContent(), as: .innerLandscape(), typeSize: .accessibility3, name: "duo-test-page")
         try await DuoSnapshot.draw(DuoTestPanes(), as: .innerLandscape(), name: "duo-test-panes")
         try await DuoSnapshot.draw(DuoTestPanes(), as: .outer, name: "duo-test-panes")
+    }
+
+    /// What's inside a NavigationStack (every sheet, on 27.1) gets the state's safe area too, not the simulator's own.
+    func testAStackGetsTheStatesSafeArea() async throws {
+        for state in DuoState.all {
+            let probe = DuoProbe()
+            let stack = NavigationStack { probe.view("stack").toolbar(.hidden, for: .navigationBar) }
+            let host = try await DuoHost(stack.environment(probe), as: state)
+            defer { host.close() }
+            let insets = state.insets
+            XCTAssertEqual(probe.frames["stack"], CGRect(x: insets.leading, y: insets.top, width: state.size.width - insets.leading - insets.trailing,
+                                                         height: state.size.height - insets.top - insets.bottom), "\(state)")
+        }
     }
 
     func testNothingTappableOnTheFoldOfTheTestPage() async throws {
