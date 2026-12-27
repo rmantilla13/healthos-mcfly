@@ -1,8 +1,7 @@
 import SwiftUI
 
 // Ask McFly: the dashboard's health assistant (server/mcfly.ts). The conversation lives in memory only, never on
-// disk, and goes with a sign-out, another person's sign-in or another server. Home's pill (AskMcFlyEntry, below) opens
-// its page under More (AI/McFlyPage.swift), as the web's AskPill links to #/mcfly.
+// disk, and goes with a sign-out, another person's sign-in or another server. Its page is AI/McFlyPage.swift, under More.
 
 /// GET /api/mcfly (shared/types.ts McflyStatus). On the shared key, limit and usedToday are the admin's daily limit; on
 /// the person's own key they're its anti-abuse cap, and `limited` is false. provider, source and limited are missing
@@ -63,13 +62,19 @@ enum McFlyUnavailable: Equatable {
 
 /// Ask McFly's words, quoted from src/pages/McFly.tsx (a test checks them against it).
 enum McFlyWords {
-    static let sub = "Questions about your own sleep, recovery, heart and activity. McFly reads your data to answer. It isn't a doctor."
-    static let suggestions = [
-        "How did I sleep this week compared with last week?",
-        "Is my resting heart rate trending up or down?",
-        "What does my HRV say about my recovery lately?",
-        "How active was I this month?",
-        "When do I usually go to bed and wake up?",
+    /// What McFly may read. Food and cycle are named only while that person has them on.
+    static func reads(food: Bool, cycle: Bool) -> String {
+        let also = [food ? "food" : nil, cycle ? "cycle" : nil].compactMap { $0 }.joined(separator: " and ")
+        return "Questions about your own readings, workouts and blood results\(also.isEmpty ? "" : ", and your \(also)"). McFly reads your data to answer. It isn't a doctor."
+    }
+
+    /// Questions to start with, and the readings each one is about: a question shows only when there are some.
+    static let starters: [(ask: String, about: [String])] = [
+        ("How did I sleep this week compared with last week?", ["sleep_hours"]),
+        ("Is my resting heart rate trending up or down?", ["resting_hr"]),
+        ("What does my HRV say about my recovery lately?", ["hrv_rmssd", "hrv_sdnn"]),
+        ("How active was I this month?", ["steps", "active_energy"]),
+        ("When do I usually go to bed and wake up?", ["sleep_hours"]),
     ]
     static let tryThese = "Try one of these, or ask your own."
     static let thinking = "McFly is thinking…"
@@ -77,6 +82,7 @@ enum McFlyWords {
     static let stopped = "Stopped."
     static let noAnswer = "McFly had no answer. Try asking another way."
     static let couldNotAnswer = "McFly could not answer right now."
+    static let unreachable = "Couldn't reach McFly. Check your connection, then ask again."
     static let connect = "Connect your own key"
 
     static func title(_ why: McFlyUnavailable) -> String { why == .off ? ServerWords.mcflyOff : ServerWords.mcflyNotSetUp }
@@ -86,25 +92,19 @@ enum McFlyWords {
         let first: String
         if admin {
             first = why == .off ? "Set a daily question limit above 0 in Admin → Settings."
-                : "Add ANTHROPIC_API_KEY (from the Claude Console) to the Vercel project, then redeploy."
+                : "Connect the Vercel project to Claude with Workload Identity Federation (see the README), or add ANTHROPIC_API_KEY, then redeploy."
         } else if byok {
             first = why == .off ? "The shared assistant is off right now." : "There's no shared assistant on this server."
         } else {
             first = "Ask the admin to turn it on."
         }
-        return byok ? first + " You can connect your own AI key in Profile → Chatbot: OpenAI, Claude or Gemini." : first
+        return byok ? first + " You can connect your own AI key: OpenAI, Claude or Gemini." : first
     }
 
-    /// The line beside Ask: whose key answers, or the questions left today. Empty while there's nothing to say.
-    static func composerLine(_ s: McFlyStatus?) -> String {
-        guard let s else { return "" }
-        let left = s.questionsLeft
-        if s.own, left != 0 {
-            return AIProvider.label(s.provider).map { "On your \($0) key" } ?? "On your key"
-        }
-        guard let left else { return "" }
-        if s.own { return "You've reached today's limit on your own key." }
-        return "\(left) question\(left == 1 ? "" : "s") left today"
+    /// The line under the box: whose key answers, or the questions left today.
+    static func leftLine(_ s: McFlyStatus) -> String {
+        guard let left = s.questionsLeft else { return "Answers come from your \(AIProvider.label(s.provider).map { "\($0) " } ?? "")key." }
+        return s.own ? "You've reached today's limit on your own key." : "\(left) question\(left == 1 ? "" : "s") left today."
     }
 
     static func placeholder(_ s: McFlyStatus?) -> String {
@@ -218,7 +218,12 @@ extension APIClient {
             let task = Task {
                 do {
                     let body = try JSONEncoder().encode(["messages": Array(turns.suffix(40))])
-                    let (bytes, http) = try await stream("/mcfly/chat", body: body)
+                    let bytes: URLSession.AsyncBytes, http: HTTPURLResponse
+                    do {
+                        (bytes, http) = try await stream("/mcfly/chat", body: body)
+                    } catch where !(error is CancellationError) {
+                        throw APIError.network(McFlyWords.unreachable)
+                    }
                     guard (200..<300).contains(http.statusCode) else {
                         var data = Data()
                         for try await b in bytes { data.append(b) }
@@ -230,6 +235,8 @@ extension APIClient {
                     }
                     try await McFlySSEParser.read(bytes) { continuation.yield($0) }
                     continuation.finish()
+                } catch let error as URLError where error.code != .cancelled {
+                    continuation.finish(throwing: APIError.network(McFlyWords.unreachable))
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -255,6 +262,10 @@ struct McFlyMessage: Identifiable, Equatable {
     var steps: [String] = []
     /// The answer is still coming in.
     var pending = false
+    /// The one McFly is on, until words or a chart come.
+    var doing: String?
+    /// Why the answer ended early, when nothing went wrong.
+    var note: String?
     /// What went wrong, shown under whatever of the answer had already arrived.
     var error: String?
 
@@ -263,24 +274,25 @@ struct McFlyMessage: Identifiable, Equatable {
     var hasVisual: Bool { parts.contains { if case .visual = $0 { true } else { false } } }
     private var hasWords: Bool { !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// The step McFly is on: the last one, until its answer starts (the web's shimmering step). nil once it's working
-    /// on words or a chart, or done.
-    var workingStep: Int? {
-        pending && content.isEmpty && !hasVisual && !steps.isEmpty ? steps.count - 1 : nil
+    /// What's said beside the turning mark. Once words are coming in, the mark alone says there's more.
+    var working: String {
+        if let doing { return doing }
+        if case .text = parts.last { return "" }
+        return McFlyWords.thinking
     }
-
-    /// "McFly is thinking…": waiting, with nothing read or said yet.
-    var thinking: Bool { pending && content.isEmpty && steps.isEmpty }
 
     /// Folds one streamed event into the answer.
     mutating func apply(_ event: McFlyEvent) {
         switch event {
         case .text(let t):
+            doing = nil
             content += t
             if case .text(let run)? = parts.last { parts[parts.count - 1] = .text(run + t) } else { parts.append(.text(t)) }
         case .visual(let v):
+            doing = nil
             parts.append(.visual(v))
         case .tool(let label):
+            doing = label
             steps.append(label)
         case .refusal(let e):
             // A refusal can arrive after some text: the partial answer and its charts go, like the web.
@@ -300,15 +312,14 @@ struct McFlyMessage: Identifiable, Equatable {
         if error == nil { error = message }
     }
 
-    /// Stop was pressed: what arrived stays as the answer; with nothing yet, it says so.
-    mutating func stop() {
-        if content.isEmpty, !hasVisual { fail(McFlyWords.stopped) }
-    }
+    /// Stop was pressed: what arrived stays as the answer, and it says so.
+    mutating func stop() { note = McFlyWords.stopped }
 
     /// After the stream ends: an answer with neither words nor charts says so.
     mutating func finishAnswer() {
         pending = false
-        if error == nil, !hasWords, !hasVisual { error = McFlyWords.noAnswer }
+        doing = nil
+        if error == nil, note == nil, !hasWords, !hasVisual { error = McFlyWords.noAnswer }
     }
 
     /// What McFly reads back next time: its words, with a one-line note where each chart was (spoken() on the web).
@@ -351,6 +362,10 @@ final class McFlyChat {
     var messages: [McFlyMessage] = []
     /// GET /api/mcfly, read after every load and every answer. Availability sees it (`mcflyState`).
     var status: McFlyStatus?
+    /// What's typed and not sent yet. A question that failed comes back here, and Search hands one over.
+    var draft = ""
+    /// Why the status couldn't be read, while there's none to show.
+    private(set) var statusError: String?
     var streaming = false
     /// Goes up when the conversation is forgotten, so an answer still streaming stops writing into it.
     private var thread = 0
@@ -390,12 +405,15 @@ final class McFlyChat {
             if thread == self.thread { sessionEnded() }
             return
         } catch {
+            if thread == self.thread, !APIClient.isCancellation(error) { statusError = error.localizedDescription }
             return
         }
         #if targetEnvironment(simulator)
         if let preview { return self.status = preview }
         #endif
-        if thread == self.thread { self.status = status }
+        guard thread == self.thread else { return }
+        self.status = status
+        statusError = nil
     }
 
     /// The server says nobody's signed in (a session ended elsewhere, or ran out): the sign-in screen comes, and
@@ -412,7 +430,9 @@ final class McFlyChat {
         task?.cancel()
         task = nil
         messages = []
+        draft = ""
         status = nil
+        statusError = nil
         streaming = false
         stopping = false
         #if targetEnvironment(simulator)
@@ -487,7 +507,10 @@ final class McFlyChat {
         } catch {
             guard thread == self.thread else { return }
             if stopping || Task.isCancelled || APIClient.isCancellation(error) { messages[index].stop() }
-            else { messages[index].fail(error.localizedDescription) }
+            else {
+                messages[index].fail(error.localizedDescription)
+                if draft.isEmpty { draft = q }
+            }
         }
         messages[index].finishAnswer()
         // The answer is in: Ask, New chat and the suggestions come back now, not once the status read below returns
@@ -556,128 +579,4 @@ final class McFlyFollow {
     func chartTouched() { following = false }
 
     func sent() { following = true }
-}
-
-/// Ask McFly over Home (the web's AskPill, src/components/shell/AskPill.tsx). The shell mounts it at the bottom of Home
-/// in every phase. Like the web's, it shows on Home whenever someone is signed in, whether or not McFly can answer
-/// here: the page it opens (More → Ask McFly) says why not, and how to connect a key of your own. It sits at the bottom
-/// trailing corner, as on the web; on iPhone Duo it moves to the leading corner only when the system's bar is on the
-/// leading edge, never to the middle, and keeps clear of an active fold and the camera (DuoFloatingRow).
-struct AskMcFlyEntry: View {
-    @Environment(Dashboard.self) private var dashboard
-
-    var body: some View {
-        Group {
-            if dashboard.phase == .ready {
-                DuoFloatingRow {
-                    AskMcFlyPill { dashboard.open(.mcfly) }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                // Signed in: a 401 from McFly's status, which the shell reads after every load, brings up sign-in.
-                .onAppear { dashboard.mcfly.attach(to: dashboard) }
-            }
-        }
-        #if targetEnvironment(simulator)
-        .modifier(AISheetLaunchHook())
-        .modifier(McFlyLaunchHook())
-        #endif
-    }
-}
-
-/// The pill at the bottom right of Home (.ask-pill at phone width): McFly's orb, "Ask McFly" over "A little more
-/// clarity", on a white pill with the pop shadow, a light tap when pressed. Its message icon hides on a phone, as the
-/// web's does.
-struct AskMcFlyPill: View {
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var taps = 0
-
-    var body: some View {
-        Button {
-            taps += 1
-            action()
-        } label: {
-            HStack(spacing: 10) {
-                Orb(size: 24)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Ask McFly")
-                        .font(.app(size: 13, weight: .medium, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.ink)
-                    Text("A little more clarity")
-                        .font(.app(size: 11, relativeTo: .caption2))
-                        .foregroundStyle(Palette.ink3)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 16)
-            .padding(.vertical, 7)
-            .frame(minHeight: 44)
-            .background(Palette.surface, in: Capsule())
-            .tokenShadow(.pop, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PillPress(animate: !reduceMotion))
-        // It floats over Home: past the largest standard size it stops growing, and a long press shows it large, as
-        // the tab bar does.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityShowsLargeContentViewer {
-            Label("Ask McFly", systemImage: "text.bubble")
-        }
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Ask McFly")
-        .accessibilityValue("A little more clarity")
-        .accessibilityHint("Opens a chat about your health data")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("askMcFly")
-    }
-}
-
-/// Shrinks a touch while pressed (none with Reduce Motion).
-private struct PillPress: ButtonStyle {
-    let animate: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && animate ? 0.97 : 1)
-            .brightness(configuration.isPressed ? -0.03 : 0)
-            .animation(animate ? .easeOut(duration: 0.15) : nil, value: configuration.isPressed)
-    }
-}
-
-/// Paragraphs, "- " and "1. " lists, and **bold**. Insights' digest uses it; McFly's answers use McFlyAnswer, the web's
-/// own rules.
-struct LightMarkdown: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                if let marker = block.marker {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(marker).monospacedDigit()
-                        Text(Self.inline(block.text))
-                    }
-                } else {
-                    Text(Self.inline(block.text))
-                }
-            }
-        }
-    }
-
-    private var blocks: [(marker: String?, text: String)] {
-        text.components(separatedBy: "\n").compactMap { raw in
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { return nil }
-            if line.hasPrefix("- ") || line.hasPrefix("* ") { return ("•", String(line.dropFirst(2))) }
-            if let r = line.range(of: #"^\d+\.\s"#, options: .regularExpression) { return (String(line[r]).trimmingCharacters(in: .whitespaces), String(line[r.upperBound...])) }
-            return (nil, line)
-        }
-    }
-
-    static func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-    }
 }

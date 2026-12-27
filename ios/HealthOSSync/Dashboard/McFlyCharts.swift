@@ -1,9 +1,8 @@
-import Charts
 import SwiftUI
 
 // McFly's charts: the pictures in an answer (the SSE `visual` event from server/mcfly.ts, McflyVisual in
 // shared/types.ts, drawn on the web by src/components/McflyVisual.tsx). The server read every number from the
-// person's own data, in their units; this only draws them.
+// person's own data, in their units; this only draws them, with the app's own charts and a table for each.
 
 enum McFlyVisual: Equatable {
     case series(Series)
@@ -18,7 +17,7 @@ enum McFlyVisual: Equatable {
         var style: Style
         var title: String
         var unit: String
-        /// "day", "week" or "month"; anything but "day" is a period average, like the web.
+        /// "day" or "week"; anything but "day" is drawn week by week, like the web.
         var resolution: String
         var points: [Point]
         /// The average of the daily values (weekly charts too), over `days` days.
@@ -106,7 +105,7 @@ enum McFlyVisual: Equatable {
     /// The order and colours the stage charts use everywhere (STAGES in src/pages/Detail.tsx).
     static let stageKeys: [(key: String, label: String, color: Color)] = [
         ("sleep_deep", "Deep", Palette.stageDeep),
-        ("sleep_light", "Light / core", Palette.stageLight),
+        ("sleep_light", "Light", Palette.stageLight),
         ("sleep_rem", "REM", Palette.stageRem),
         ("sleep_awake", "Awake", Palette.stageAwake),
     ]
@@ -209,96 +208,63 @@ extension McFlyVisual: Decodable {
 
 // MARK: - Formatting
 
-/// How a unit's values read, the same as formats() in src/components/McflyVisual.tsx: hours as "7h 24m", per-unit
-/// decimals (a fever of 100.4 °F keeps its .4), and axis ticks with a decimal only when the range is narrow.
+/// How a unit's values read, as writer() and ticker() in src/components/McflyVisual.tsx: hours as "7h 24m", a fever of
+/// 100.4 °F with its .4, anything else with a decimal if one of them has it.
 struct McFlyFormat {
     let value: (Double) -> String
-    let tick: (Double) -> String
+    let tick: TickFormat
 
     static let oneDecimal: Set<String> = ["°C", "°F", "kg", "lb", "km", "mi", "mph", "km/h", "breaths/min", "mL/kg/min"]
     static let whole: Set<String> = ["steps", "kcal", "bpm", "min", "mL", "ms", "mg", "flights", "hours", "mmHg", "mg/dL"]
 
     init(unit: String, values: [Double]) {
-        let range = (values.max() ?? 0) - (values.min() ?? 0)
+        tick = { v, step in "\(step >= 1000 ? Fmt.compact(v) : Fmt.number(v, ChartMath.stepDigits(step)))\(unit == "h" ? "h" : "")" }
         if unit == "h" {
-            value = { Self.hoursMinutes($0) }
-            tick = { range < 3 ? "\(Fmt.number($0, 1))h" : "\(Fmt.number($0))h" }
+            value = Self.hoursMinutes
             return
         }
-        let decimals = Self.oneDecimal.contains(unit) ? 1 : Self.whole.contains(unit) ? 0 : values.contains { $0.rounded() != $0 } ? 1 : 0
-        let suffix = unit.isEmpty ? "" : unit == "%" ? "%" : " \(unit)"
-        let biggest = values.map(abs).max() ?? 0
-        value = { "\(Fmt.number($0, decimals))\(suffix)" }
-        tick = { biggest >= 10_000 ? Fmt.compact($0) : Fmt.number($0, range < 5 ? Swift.max(decimals, 1) : 0) }
+        let digits = Self.oneDecimal.contains(unit) || (!Self.whole.contains(unit) && values.contains { $0.rounded() != $0 }) ? 1 : 0
+        value = { "\(Fmt.number($0, digits))\(unit.isEmpty || unit == "%" ? "" : " ")\(unit)" }
     }
 
     /// "7h 24m", rounded to the minute first so 6.9999 h reads "7h 00m", not "6h 60m".
-    static func hoursMinutes(_ hours: Double) -> String { duration(minutes: hours * 60) }
-    static func duration(minutes: Double) -> String { Fmt.duration(minutes: Swift.max(0, minutes.rounded())) }
-
-    static func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(Fmt.number(Double(n))) \(n == 1 ? one : many)" }
-    /// "Tue, Mar 3"
-    static func dayLabel(_ day: String) -> String { Fmt.day(day, "EEEMMMd") }
-    static func weekLabel(_ day: String) -> String { "Week of \(Fmt.day(day))" }
-    static func monthLabel(_ day: String) -> String { Fmt.day(day, "yMMMM") }
+    static func hoursMinutes(_ hours: Double) -> String { Fmt.duration(minutes: max(0, (hours * 60).rounded())) }
+    static func count(_ n: Int, _ one: String) -> String { "\(Fmt.number(Double(n))) \(one)\(n == 1 ? "" : "s")" }
+    static func between(_ from: String, _ to: String) -> String { from == to ? Fmt.day(from) : "\(Fmt.day(from)) to \(Fmt.day(to))" }
+    static let notOver = "Today isn't over, so it isn't counted."
 }
 
 extension McFlyVisual.Series {
-    /// The line under the headline, word for word the web's.
-    var note: String {
-        let n = days ?? points.count
-        let first = weekly ? "daily average over \(McFlyFormat.plural(n, "day", "days")) · shown as \(resolution == "month" ? "monthly" : "weekly") averages"
-                           : "average of \(McFlyFormat.plural(n, "day", "days"))"
-        return partialToday ? "\(first) · today isn't counted until it's over" : first
+    /// The line under the title: the average is of the daily values, on weekly charts too.
+    var note: String? {
+        guard let mean else { return nil }
+        let average = McFlyFormat(unit: unit, values: points.map(\.value)).value(mean)
+        return "\(average) on average over \(McFlyFormat.count(days ?? points.count, "day"))\(weekly ? ", shown week by week" : "").\(partialToday ? " \(McFlyFormat.notOver)" : "")"
     }
-
-    func periodLabel(_ day: String) -> String {
-        resolution == "month" ? McFlyFormat.monthLabel(day) : weekly ? McFlyFormat.weekLabel(day) : McFlyFormat.dayLabel(day)
-    }
-
-    /// What VoiceOver reads for the whole chart.
-    func summary(_ f: McFlyFormat) -> String {
-        var parts: [String] = []
-        if let mean { parts.append("\(f.value(mean)), \(note)") } else { parts.append(note.prefix(1).uppercased() + String(note.dropFirst())) }
-        if let lo = points.min(by: { $0.value < $1.value }), let hi = points.max(by: { $0.value < $1.value }), points.count > 1 {
-            parts.append("Lowest \(f.value(lo.value)), \(periodLabel(lo.date)). Highest \(f.value(hi.value)), \(periodLabel(hi.date))")
-        }
-        if let last = points.last { parts.append("Latest \(f.value(last.value)), \(periodLabel(last.date))\(partialToday ? ", so far" : "")") }
-        if let goal { parts.append("Goal \(f.value(goal))") }
-        return parts.joined(separator: ". ") + "."
-    }
-
-    /// Runs of points without a gap longer than `gapDays`: the line breaks across missing stretches, like the web.
-    static func runs(_ points: [Point], gapDays: Int) -> [[Point]] {
-        var out: [[Point]] = []
-        for p in points {
-            if let prev = out.last?.last, Fmt.daysBetween(prev.date, p.date) <= gapDays { out[out.count - 1].append(p) } else { out.append([p]) }
-        }
-        return out
-    }
-
-    var gapDays: Int { resolution == "month" ? 40 : weekly ? 10 : 3 }
 }
 
 extension McFlyVisual.Compare {
-    /// The first period against the second, in percent; nil when either has no data.
-    var change: Double? {
-        guard periods.count == 2, let a = periods[0].mean, let b = periods[1].mean, b != 0 else { return nil }
-        return (a - b) / abs(b) * 100
+    /// The first period against the second; nil when either has no data.
+    var note: String? {
+        guard periods.count > 1, let a = periods[0].mean, let b = periods[1].mean, b != 0 else { return nil }
+        let change = Int(((a - b) / abs(b) * 100).rounded())
+        return change == 0 ? "About the same" : "\(change > 0 ? "Up" : "Down") \(abs(change))%"
     }
 }
 
 extension McFlyVisual.Compare.Period {
-    var caption: String {
-        "\(Fmt.day(from)) – \(Fmt.day(to)) · \(McFlyFormat.plural(days, "day", "days")) with data" + (partialToday ? " · today isn't counted yet" : "")
+    var note: String {
+        "\(days > 0 && from != to ? "Average of \(McFlyFormat.count(days, "day")), " : "")\(McFlyFormat.between(from, to))\(partialToday ? ". \(McFlyFormat.notOver)" : "")"
     }
 }
 
 extension McFlyVisual.Stats.Item {
+    /// The day it's from, or "Average of 7 days" and which ones.
     var caption: String {
-        if McFlyVisual.isDay(note) { return McFlyFormat.dayLabel(note) }
-        if let from, let to, value != nil { return "\(note), \(Fmt.day(from)) – \(Fmt.day(to))" }
-        return note
+        if McFlyVisual.isDay(note) { return Fmt.day(note, "EEEMMMd") }
+        let words = note.prefix(1).uppercased() + note.dropFirst()
+        if let from, let to, value != nil { return "\(words), \(McFlyFormat.between(from, to))" }
+        return words
     }
 }
 
@@ -316,376 +282,92 @@ extension EnvironmentValues {
     }
 }
 
-/// One of McFly's pictures, as its own card between the answer's paragraphs.
+/// One of McFly's charts or lists of numbers, in the app's own panel between the answer's paragraphs.
 struct McFlyVisualView: View {
     let visual: McFlyVisual
+    @Environment(\.mcflyChartTouched) private var touched
+    @State private var day: String?
 
     var body: some View {
         switch visual {
-        case .series(let v): SeriesCard(series: v)
-        case .compare(let v): CompareCard(compare: v)
-        case .stats(let v): StatsCard(stats: v)
-        case .stages(let v): StagesCard(stages: v)
-        case .sports(let v): SportsCard(sports: v)
-        }
-    }
-}
-
-private struct CardTitle: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.app(.subheadline, weight: .medium)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private func yAxis(_ f: McFlyFormat) -> some AxisContent {
-    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-        AxisGridLine().foregroundStyle(Palette.grid)
-        AxisValueLabel { if let n = v.as(Double.self) { Text(f.tick(n)).font(.axis).foregroundStyle(Palette.ink3) } }
-    }
-}
-
-private func dateAxis(monthly: Bool) -> some AxisContent {
-    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-        if monthly {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits)).font(.axis).foregroundStyle(Palette.ink3)
-        } else {
-            AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(.axis).foregroundStyle(Palette.ink3)
-        }
-    }
-}
-
-// MARK: trend and bars
-
-private struct SeriesCard: View {
-    let series: McFlyVisual.Series
-    @State private var selected: Date?
-    @Environment(\.mcflyChartTouched) private var touched
-
-    private var format: McFlyFormat { McFlyFormat(unit: series.unit, values: series.points.map(\.value)) }
-
-    var body: some View {
-        let f = format
-        VStack(alignment: .leading, spacing: 6) {
-            CardTitle(text: series.title)
-            if let mean = series.mean {
-                Text(f.value(mean)).font(.app(.title2, weight: .semibold)).foregroundStyle(Palette.ink).monospacedDigit()
+        case .series(let v): series(v)
+        case .compare(let v):
+            let f = McFlyFormat(unit: v.unit, values: v.periods.compactMap(\.mean))
+            Amounts(title: v.title, note: v.note, items: v.periods.map { .init(name: $0.label, note: $0.note, value: $0.mean.map(f.value) ?? "No data", size: abs($0.mean ?? 0)) })
+        case .stats(let v):
+            Panel(v.title) {
+                Stats(items: v.items.map { it in
+                    .init(name: it.label, value: it.value.map { McFlyFormat(unit: it.unit, values: [$0]).value($0) } ?? "—", note: it.caption)
+                })
             }
-            Text(series.note).font(.app(.caption)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
-            chart(f).duoChartHeight(170).padding(.top, 6)
+        case .stages(let v): stages(v)
+        case .sports(let v):
+            Amounts(title: v.title, items: v.items.map { .init(name: $0.sport, note: McFlyFormat.count($0.count, "workout"), value: McFlyFormat.hoursMinutes($0.minutes / 60), size: $0.minutes) })
         }
-        .card()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(series.style == .bars ? "Bar chart: \(series.title)" : "Line chart: \(series.title)")
-        .accessibilityValue(series.summary(f))
     }
 
-    private struct Plot: Identifiable {
-        let point: Point
-        let run: String
-        var id: String { point.date }
-    }
-
-    private var unit: Calendar.Component { series.resolution == "month" ? .month : series.weekly ? .weekOfYear : .day }
-
-    private func domain(_ extra: [Double]) -> ClosedRange<Double> {
-        let values = series.points.map(\.value) + extra
-        let lo = values.min() ?? 0, hi = values.max() ?? 1
-        let pad = Swift.max((hi - lo) * 0.15, Swift.max(abs(hi) * 0.02, 0.5))
-        if series.style == .bars { return Swift.min(0, lo)...(hi + pad) }
-        let bottom = lo >= 0 ? Swift.max(0, lo - pad) : lo - pad
-        return bottom...(hi + pad)
+    /// The day under a finger. Touching a chart keeps the thread where it is.
+    private var cursor: Binding<String?> {
+        Binding(get: { day }, set: { day = $0; if $0 != nil { touched() } })
     }
 
     @ViewBuilder
-    private func chart(_ f: McFlyFormat) -> some View {
-        let points = series.points
-        let partial = series.partialToday ? points.last : nil
-        let solid = partial == nil ? points : Array(points.dropLast())
-        let domain = domain([series.mean, series.goal].compactMap { $0 })
-        let picked = selected.flatMap { s in points.min { abs(Fmt.chartDate($0.date).timeIntervalSince(s)) < abs(Fmt.chartDate($1.date).timeIntervalSince(s)) } }
-        let runs = McFlyVisual.Series.runs(solid, gapDays: series.gapDays)
-        let plots = runs.enumerated().flatMap { i, run in run.map { Plot(point: $0, run: "run\(i)") } }
-        let lone = Set(runs.filter { $0.count == 1 }.map { $0[0].date })
-
-        Chart {
-            if series.style == .bars {
-                ForEach(points) { p in
-                    let isLast = p.date == points.last?.date
-                    let accent = series.goal.map { p.value >= $0 } ?? isLast
-                    BarMark(x: .value("Date", Fmt.chartDate(p.date), unit: unit), y: .value(series.title, p.value))
-                        .foregroundStyle(accent ? Palette.series1 : Palette.bar)
-                        .opacity(partial != nil && isLast ? 0.4 : 1)
-                        .cornerRadius(3)
-                }
+    private func series(_ v: McFlyVisual.Series) -> some View {
+        let f = McFlyFormat(unit: v.unit, values: v.points.map(\.value))
+        let today = v.partialToday && !v.weekly ? v.points.last?.date : nil
+        let period = v.weekly ? ChartMath.weekLabel : Fmt.longDate
+        ChartPanel(title: v.title, note: v.note,
+                   legend: v.style == .bars ? v.goal.map { ChartLegend([.init(label: "Your goal, \(f.value($0))", color: Palette.mark, kind: .dash)]) } : nil,
+                   table: ChartTable(columns: [v.weekly ? "Week of" : "Day", v.title],
+                                     rows: v.points.map { [Fmt.tableDate($0.date, long: true), "\(f.value($0.value))\($0.date == today ? " so far" : "")"] })) {
+            if v.style == .bars {
+                StackedBars(points: v.points, format: f.value, tick: f.tick, label: v.title, height: 180, cursor: cursor, periodLabel: period,
+                            goal: v.goal, partial: today, stepDays: v.weekly ? 7 : 1)
             } else {
-                ForEach(plots) { p in
-                    AreaMark(x: .value("Date", Fmt.chartDate(p.point.date)), yStart: .value("Base", domain.lowerBound), yEnd: .value(series.title, p.point.value), series: .value("Run", p.run))
-                        .foregroundStyle(LinearGradient(colors: [Palette.series1.opacity(0.22), Palette.series1.opacity(0)], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
-                    LineMark(x: .value("Date", Fmt.chartDate(p.point.date)), y: .value(series.title, p.point.value), series: .value("Run", p.run))
-                        .foregroundStyle(Palette.series1)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .interpolationMethod(.monotone)
-                    if lone.contains(p.point.date) {
-                        PointMark(x: .value("Date", Fmt.chartDate(p.point.date)), y: .value(series.title, p.point.value))
-                            .foregroundStyle(Palette.series1)
-                            .symbolSize(24)
-                    }
-                }
-                if let partial {
-                    // Today so far: a dashed step to an open dot, since the day isn't over.
-                    if let prev = solid.last, Fmt.daysBetween(prev.date, partial.date) <= series.gapDays {
-                        ForEach([prev, partial]) { p in
-                            LineMark(x: .value("Date", Fmt.chartDate(p.date)), y: .value(series.title, p.value), series: .value("Run", "partial"))
-                                .foregroundStyle(Palette.series1.opacity(0.7))
-                                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
-                        }
-                    }
-                    PointMark(x: .value("Date", Fmt.chartDate(partial.date)), y: .value(series.title, partial.value))
-                        .symbol {
-                            Circle().strokeBorder(Palette.series1, lineWidth: 2)
-                                .background(Circle().fill(Palette.surface))
-                                .frame(width: 9, height: 9)
-                        }
-                }
-            }
-            if let mean = series.mean {
-                RuleMark(y: .value("Average", mean))
-                    .foregroundStyle(Palette.ink3)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text("Average").font(.app(.caption2)).foregroundStyle(Palette.ink3)
-                            .padding(.horizontal, 4)
-                            .background(Palette.surface.opacity(0.85), in: Capsule())
-                    }
-            }
-            if let goal = series.goal {
-                RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(Palette.good)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                        Text("Goal \(Fmt.compact(goal))").font(.app(.caption2)).foregroundStyle(Palette.goodText)
-                            .padding(.horizontal, 4)
-                            .background(Palette.surface.opacity(0.85), in: Capsule())
-                    }
-            }
-            if let picked {
-                RuleMark(x: series.style == .bars ? .value("Date", Fmt.chartDate(picked.date), unit: unit) : .value("Date", Fmt.chartDate(picked.date)))
-                    .foregroundStyle(Palette.ink3.opacity(0.5))
-                    .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        VStack(spacing: 1) {
-                            Text(f.value(picked.value)).font(.app(.caption, weight: .semibold))
-                            Text(series.periodLabel(picked.date) + (partial?.date == picked.date ? " · so far" : "")).font(.app(.caption2))
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 8))
-                        .foregroundStyle(Palette.ink)
-                    }
+                // A line down to a day that isn't over would look like a drop.
+                TrendChart(points: v.points.count > 1 ? v.points.filter { $0.date != today } : v.points, format: f.value, tick: f.tick, label: v.title,
+                           height: 180, cursor: cursor, periodLabel: period, gapDays: v.weekly ? 10 : 3)
             }
         }
-        .chartYScale(domain: domain)
-        // A tap or a sideways drag picks a day; up or down scrolls the conversation.
-        .chartScrub($selected)
-        .chartYAxis { yAxis(f) }
-        .chartXAxis { dateAxis(monthly: series.resolution == "month") }
-        .chartLegend(.hidden)
-        .onChange(of: selected) { _, picked in if picked != nil { touched() } }
-    }
-}
-
-// MARK: compare and sports: a row per bar, so long names wrap instead of squeezing the bars
-
-/// One bar against a shared scale (0...max), drawn with Swift Charts on a soft track.
-private struct TrackBar: View {
-    let value: Double
-    let max: Double
-    let color: Color
-
-    var body: some View {
-        Chart {
-            BarMark(xStart: .value("Start", 0), xEnd: .value("Track", max), y: .value("Row", "row"), height: .ratio(1))
-                .foregroundStyle(Palette.surface2)
-                .cornerRadius(5)
-            if value > 0 {
-                BarMark(xStart: .value("Start", 0), xEnd: .value("Value", Swift.min(value, max)), y: .value("Row", "row"), height: .ratio(1))
-                    .foregroundStyle(color)
-                    .cornerRadius(5)
-            }
-        }
-        .chartXScale(domain: 0...max)
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .frame(height: 10)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct BarRow: View {
-    let label: String
-    let caption: String
-    let value: String
-    let amount: Double
-    let max: Double
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.app(.footnote, weight: .medium)).foregroundStyle(Palette.ink)
-                    Text(caption).font(.app(.caption2)).foregroundStyle(Palette.ink3)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Text(value).font(.app(.subheadline, weight: .semibold)).monospacedDigit().foregroundStyle(Palette.ink)
-            }
-            TrackBar(value: amount, max: max, color: color)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue("\(value), \(caption)")
-    }
-}
-
-private struct CompareCard: View {
-    let compare: McFlyVisual.Compare
-
-    var body: some View {
-        let f = McFlyFormat(unit: compare.unit, values: compare.periods.map { $0.mean ?? 0 })
-        let top = Swift.max(compare.periods.map { abs($0.mean ?? 0) }.max() ?? 0, 1e-9)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                CardTitle(text: compare.title)
-                Spacer(minLength: 8)
-                if let chip = changeChip { chip }
-            }
-            ForEach(Array(compare.periods.enumerated()), id: \.offset) { i, p in
-                BarRow(label: p.label, caption: p.caption, value: p.mean.map(f.value) ?? "No data",
-                       amount: abs(p.mean ?? 0), max: top, color: i == 0 ? Palette.series1 : Palette.bar)
-            }
-        }
-        .card()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(compare.title)
     }
 
-    private var changeChip: AnyView? {
-        guard let pct = compare.change, pct.isFinite, abs(pct.rounded()) >= 1 else { return nil }
-        let up = pct > 0
-        let a = compare.periods[0].label, b = compare.periods[1].label.lowercased()
-        let n = Fmt.number(abs(pct.rounded()))
-        return AnyView(
-            Label("\(n)%", systemImage: up ? "arrow.up.right" : "arrow.down.right")
-                .labelStyle(.titleAndIcon)
-                .font(.app(.caption, weight: .semibold))
-                .monospacedDigit()
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Tone.neutral.background, in: Capsule())
-                .foregroundStyle(Tone.neutral.ink)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(a) is \(n)% \(up ? "higher" : "lower") than \(b)")
-        )
-    }
-}
-
-private struct SportsCard: View {
-    let sports: McFlyVisual.Sports
-
-    var body: some View {
-        let top = Swift.max(sports.items.map(\.minutes).max() ?? 0, 1)
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(text: sports.title)
-            ForEach(Array(sports.items.enumerated()), id: \.offset) { _, it in
-                BarRow(label: it.sport, caption: McFlyFormat.plural(it.count, "workout", "workouts"),
-                       value: McFlyFormat.duration(minutes: it.minutes), amount: it.minutes, max: top, color: Palette.series1)
-            }
-        }
-        .card()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(sports.title)
-    }
-}
-
-// MARK: stats
-
-private struct StatsCard: View {
-    let stats: McFlyVisual.Stats
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CardTitle(text: stats.title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], alignment: .leading, spacing: 10) {
-                ForEach(Array(stats.items.enumerated()), id: \.offset) { _, it in
-                    let value = it.value.map { McFlyFormat(unit: it.unit, values: [$0]).value($0) } ?? "—"
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(it.label).font(.app(.caption)).foregroundStyle(Palette.ink2)
-                        Text(value).font(.app(.title3, weight: .medium)).monospacedDigit().foregroundStyle(Palette.ink)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        Text(it.caption).font(.app(.caption2)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(it.label)
-                    .accessibilityValue(it.value == nil ? "No data" : "\(value), \(it.caption)")
-                }
-            }
-        }
-        .card()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(stats.title)
-    }
-}
-
-// MARK: sleep stages
-
-private struct StagesCard: View {
-    let stages: McFlyVisual.Stages
-
-    private struct Bar: Identifiable {
-        let date: String
-        let stage: String
-        let hours: Double
-        var id: String { date + stage }
-    }
-
-    private func average(_ key: String) -> Double {
-        stages.rows.map { $0.values[key] ?? 0 }.reduce(0, +) / Double(Swift.max(stages.rows.count, 1))
-    }
-
-    private var summary: String {
-        let each = McFlyVisual.stageKeys.map { "\($0.label) \(McFlyFormat.hoursMinutes(average($0.key)))" }.joined(separator: ", ")
-        return "\(McFlyFormat.plural(stages.rows.count, "night", "nights")). Average a night: \(each)."
-    }
-
-    var body: some View {
+    private func stages(_ v: McFlyVisual.Stages) -> some View {
         let keys = McFlyVisual.stageKeys
-        let bars = stages.rows.flatMap { r in keys.map { Bar(date: r.date, stage: $0.label, hours: r.values[$0.key] ?? 0) } }
-        VStack(alignment: .leading, spacing: 6) {
-            CardTitle(text: stages.title)
-            Text(McFlyFormat.plural(stages.rows.count, "night", "nights")).font(.app(.caption)).foregroundStyle(Palette.ink3)
-            Chart(bars) { b in
-                BarMark(x: .value("Night", Fmt.chartDate(b.date), unit: .day), y: .value("Hours", b.hours))
-                    .foregroundStyle(by: .value("Stage", b.stage))
-            }
-            .chartForegroundStyleScale(domain: keys.map(\.label), range: keys.map(\.color))
-            .chartLegend(position: .bottom, alignment: .leading) { ChartLegend(keys.map { ($0.label, $0.color) }) }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
-                    AxisGridLine().foregroundStyle(Palette.grid)
-                    AxisValueLabel { if let h = v.as(Double.self) { Text("\(Fmt.number(h))h").font(.axis).foregroundStyle(Palette.ink3) } }
+        return ChartPanel(title: v.title, legend: ChartLegend(keys.map { .init(label: $0.label, color: $0.color) }),
+                          table: ChartTable(columns: ["Night"] + keys.map(\.label),
+                                            rows: v.rows.map { r in [Fmt.tableDate(r.date, long: true)] + keys.map { McFlyFormat.hoursMinutes(r.values[$0.key] ?? 0) } })) {
+            StackedBars(rows: v.rows.map { BarRow(date: $0.date, values: $0.values) }, series: keys.map { BarSeries(key: $0.key, label: $0.label, color: $0.color) },
+                        format: McFlyFormat.hoursMinutes, tick: McFlyFormat(unit: "h", values: []).tick, label: v.title, height: 190, cursor: cursor)
+        }
+    }
+}
+
+/// A few amounts under each other, each with a bar as long as its share of the largest.
+private struct Amounts: View {
+    struct Item {
+        let name: String
+        let note: String
+        let value: String
+        let size: Double
+    }
+
+    let title: String
+    var note: String?
+    let items: [Item]
+
+    var body: some View {
+        let most = items.map(\.size).max() ?? 0
+        Panel(title, note: note) {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { Hairline() }
+                    VStack(spacing: 0) {
+                        PanelRow(item.name, note: item.note) { Text(item.value).font(.app(.text, weight: .semibold)).monospacedDigit() }
+                        if item.size > 0 { Bar(share: item.size / most).padding(.bottom, 12) }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .chartXAxis { dateAxis(monthly: false) }
-            .duoChartHeight(200)
-            .padding(.top, 6)
         }
-        .card()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Stacked bar chart: \(stages.title)")
-        .accessibilityValue(summary)
     }
 }

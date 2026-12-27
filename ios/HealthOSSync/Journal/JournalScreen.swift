@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The Journal page (src/pages/Journal.tsx), under More: "How are you feeling today?". A private check-in (a few words,
-/// and a mood if you like), the earlier ones by day, each changed in place or deleted, and the privacy line with
-/// "Delete all check-ins". `new` is the web's ?new=1 (Home's "Write a check-in"), which puts the cursor in the composer
-/// once. Check-ins are the person's alone: held in memory for this page only, never kept on disk or logged.
+/// The Journal page (src/pages/Journal.tsx), under More: a new check-in (a few words, and a mood if you like), the moods
+/// of the last 90 days, the earlier check-ins by day, each opened to change or delete, and the privacy line with "Delete
+/// all check-ins". `new` is the web's ?new=1 (Home's "Write a check-in"), which puts the cursor in the box once.
+/// Check-ins are the person's alone: held in memory for this page only, never kept on disk or logged.
 ///
-/// On the open Duo in landscape it's two screens (decisions.md Q4(b), Q5): the composer, the privacy line and the journal
-/// art on the leading side of the fold, the check-ins on the trailing side, each scrolling on its own. Everywhere else it's the web's one column.
+/// On the open Duo in landscape it's two screens (decisions.md Q4(b), Q5): writing, moods and the privacy line on the
+/// leading side of the fold, the check-ins on the trailing side, each scrolling on its own.
 struct JournalScreen: View {
     var new = false
     @Environment(Dashboard.self) private var dashboard
@@ -44,8 +44,8 @@ extension EnvironmentValues {
 /// The rows the panes hand between them when a fold swaps one column for two panes (DuoPanes' scroll handoff): the same
 /// ids in the single column and in the panes.
 enum JournalRow {
-    static let intro = "journal.intro"
     static let composer = "journal.composer"
+    static let moods = "journal.moods"
     static let history = "journal.history"
     static let privacy = "journal.privacy"
 }
@@ -98,7 +98,7 @@ private struct JournalPage: View {
 private struct JournalContent: View {
     let model: JournalModel
     var composerFocused: FocusState<Bool>.Binding
-    @Environment(Dashboard.self) private var dashboard
+    @State private var editing: JournalEntry?
 
     var body: some View {
         Group {
@@ -111,29 +111,24 @@ private struct JournalContent: View {
             } else if let data = model.data {
                 ScrollViewReader { proxy in
                     DuoPage { _ in
-                        // Both sides scroll (a composer above check-ins that grow): the leading one only when the
-                        // composer and what's under it are taller than the pane (the larger text sizes).
-                        // With no check-ins to show, the trailing side would be one short card: the privacy line
-                        // (Delete all) and the art go under it there, as the single column has them after the
-                        // check-ins, so neither side is left mostly empty. Each row is in one pane only (its id).
-                        let historyEmpty = model.groups.isEmpty
+                        // With no check-ins to show, the trailing side would be one short panel: the privacy line goes
+                        // under it there. Each row is in one pane only (its id).
+                        let empty = model.groups.isEmpty
                         DuoPanes(anchor: .secondary, leadScrolls: true) {
                             JournalRows {
-                                lead
-                                // The privacy line and Delete all under the composer, and the journal's orb (the web's,
-                                // beside its composer above 640) below them: the leading side used, not left empty.
-                                if !historyEmpty { privacyAndArt }
+                                lead(data)
+                                if !empty { privacy }
                             }
                         } secondary: {
                             JournalRows {
-                                JournalHistory(model: model, data: data, split: true)
-                                    .id(JournalRow.history)
-                                if historyEmpty { privacyAndArt }
+                                history(data, split: true)
+                                if empty { privacy }
                             }
                         } single: {
                             JournalRows {
-                                lead
-                                entries(data)
+                                lead(data)
+                                history(data, split: false)
+                                privacy
                             }
                         }
                     }
@@ -141,11 +136,13 @@ private struct JournalContent: View {
                         if focused { withAnimation { proxy.scrollTo(JournalRow.composer) } }
                     }
                 }
+                .sheet(item: $editing) { JournalEditSheet(entry: $0, when: JournalText.when($0, today: data.today), model: model) }
             } else {
                 // Opening, or a failed read: one short column, left of the fold on the open Duo.
                 DuoPage(side: .leadingOfFold) { _ in
                     DuoScroll {
-                        opening.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16)
+                        Loading(error: model.error, what: "your journal") { Task { await model.load() } }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16)
                     }
                 }
             }
@@ -155,51 +152,17 @@ private struct JournalContent: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    /// The page's lead, the leading side of the fold when it splits: the line and the composer.
-    @ViewBuilder private var lead: some View {
-        PageIntro(JournalWords.title, sub: JournalWords.sub)
-            .id(JournalRow.intro)
-        JournalComposer(model: model, focused: composerFocused, timeZone: dashboard.status?.settings?.timeZone)
-            .id(JournalRow.composer)
+    /// The leading side of the fold when it splits: writing, and the moods written.
+    @ViewBuilder private func lead(_ data: JournalData) -> some View {
+        JournalComposer(model: model, focused: composerFocused).id(JournalRow.composer)
+        JournalMoods(noted: model.noted, today: data.today).id(JournalRow.moods)
     }
 
-    /// The privacy line and Delete all, then the journal's orb, in whichever pane has the room.
-    @ViewBuilder private var privacyAndArt: some View {
-        JournalPrivacy(model: model)
-            .id(JournalRow.privacy)
-        // Kept to what's left of the pane at the default text sizes, so the side stays put.
-        JournalArt(width: 200, height: 160)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
+    private func history(_ data: JournalData, split: Bool) -> some View {
+        JournalHistory(model: model, today: data.today, split: split) { editing = $0 }.id(JournalRow.history)
     }
 
-    /// The check-ins and the privacy line, the single column.
-    @ViewBuilder private func entries(_ data: JournalData) -> some View {
-        JournalHistory(model: model, data: data)
-            .id(JournalRow.history)
-        JournalPrivacy(model: model)
-            .id(JournalRow.privacy)
-    }
-
-    /// Opening the journal, or what went wrong (a 500, offline: never "not on this server").
-    @ViewBuilder private var opening: some View {
-        if model.failed {
-            VStack(alignment: .leading, spacing: 12) {
-                ErrorNote(JournalWords.couldNotOpen)
-                Button(JournalWords.tryAgain) { Task { await model.load() } }
-                    .buttonStyle(.quietPill)
-                    .disabled(model.loading)
-                    .accessibilityIdentifier("journal.tryAgain")
-            }
-        } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(JournalWords.opening).font(.app(size: 12, relativeTo: .caption)).foregroundStyle(Palette.accentText)
-            }
-            .accessibilityElement(children: .combine)
-            .padding(.top, 4)
-        }
-    }
+    private var privacy: some View { JournalPrivacy(model: model).id(JournalRow.privacy) }
 }
 
 /// One pane's rows (or the single column's): a flat stack, each block a row with its id, as the fold's handoff reads
@@ -208,137 +171,90 @@ private struct JournalRows<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) { content }
+        VStack(alignment: .leading, spacing: 14) { content }
             .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 16)
     }
 }
 
-/// Earlier check-ins, by day (.journal-history).
+/// Earlier check-ins, by day.
 private struct JournalHistory: View {
     let model: JournalModel
-    let data: JournalData
+    let today: String
     /// Beside the composer on the open Duo, not under it: the empty line doesn't say "above".
-    var split = false
-    @AccessibilityFocusState private var headingFocused: Bool
+    let split: Bool
+    let edit: (JournalEntry) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(JournalWords.history)
-                .font(.app(size: 15, weight: .medium, relativeTo: .headline))
-                .foregroundStyle(Palette.ink)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($headingFocused)
-                .padding(.bottom, 6)
-            let groups = model.groups
-            if groups.isEmpty {
-                Text(model.emptyLine(split: split))
-                    .font(.app(size: 13, relativeTo: .footnote))
-                    .foregroundStyle(Palette.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
-                    .padding(.bottom, 8)
+        Panel(JournalWords.history) {
+            if model.groups.isEmpty {
+                Text(model.emptyLine(split: split)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("journal.empty")
-            } else {
-                ForEach(Array(groups.enumerated()), id: \.element.date) { index, group in
-                    let day = JournalText.day(group.date, today: data.today)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(day)
-                            .font(.app(size: 12, weight: .semibold, relativeTo: .caption))
-                            .foregroundStyle(Palette.ink2)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.top, 8)
-                            .padding(.bottom, 4)
-                        ForEach(group.entries) { entry in
-                            JournalEntryRow(entry: entry, day: day, model: model) { headingFocused = true }
-                        }
+            }
+            ForEach(model.groups, id: \.date) { date, entries in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(JournalText.day(date, today: today)).font(.app(.text, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                    ForEach(entries) { entry in
+                        if entry.id != entries.first?.id { Hairline() }
+                        row(entry)
                     }
-                    .padding(.top, index == 0 ? 0 : 14)
                 }
             }
-            if model.moreFailed {
-                ErrorNote(JournalWords.moreFailed).padding(.top, 8)
-            }
+            if model.moreFailed { Problem(JournalWords.moreFailed) }
             if model.showsMore {
-                Button(model.busyMore ? JournalWords.loading : JournalWords.showEarlier) {
-                    Task { await model.showEarlier() }
-                }
-                .buttonStyle(.quietPill)
-                .padding(.top, 12)
                 // Not disabled while they load, as the web keeps its button's focus (aria-disabled).
-                .accessibilityAddTraits(model.busyMore ? .updatesFrequently : [])
-                .accessibilityIdentifier("journal.more")
+                Button(model.busyMore ? JournalWords.loading : JournalWords.showEarlier) { Task { await model.showEarlier() } }
+                    .buttonStyle(.btn)
+                    .accessibilityIdentifier("journal.more")
             }
         }
-        .card()
+        .font(.app(.text))
+        .foregroundStyle(Palette.ink)
+        .refreshing(model.loading)
+    }
+
+    private func row(_ entry: JournalEntry) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.text).fixedSize(horizontal: false, vertical: true)
+                Text("\(Fmt.clockTime(entry.time))\(entry.mood.map { ", \($0.label)" } ?? "")").font(.app(.small)).foregroundStyle(Palette.muted)
+            }
+            .frame(maxWidth: 480, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(JournalWords.edit) { edit(entry) }
+                .buttonStyle(.btnPlain(small: true))
+                .accessibilityLabel(JournalWords.editLabel(JournalText.when(entry, today: today)))
+                .accessibilityIdentifier("journal.entry.\(entry.id).edit")
+        }
+        .padding(.vertical, 10)
     }
 }
 
-/// The privacy line, and clearing the journal (.journal-privacy).
+/// The privacy line, and clearing the journal.
 private struct JournalPrivacy: View {
     let model: JournalModel
     @State private var asking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(JournalWords.privacy).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "checkmark.shield").accessibilityHidden(true)
-            }
-            .labelStyle(JournalPrivacyLabelStyle())
-            .font(.app(size: 12, relativeTo: .caption))
-            .foregroundStyle(Palette.ink3)
+        VStack(alignment: .leading, spacing: 8) {
             if model.hasAny {
-                Button(JournalWords.deleteAll) { asking = true }
-                    .buttonStyle(JournalQuietButtonStyle(danger: true, size: 12, padding: 4))
-                    .accessibilityIdentifier("journal.deleteAll")
-                    // On its button, its anchor at regular width (P10).
-                    .confirmationDialog(JournalWords.deleteAllAsk, isPresented: $asking, titleVisibility: .visible) {
-                        Button(JournalWords.deleteAll, role: .destructive) { Task { await model.deleteAll() } }
-                        Button(JournalWords.cancel, role: .cancel) {}
-                    }
+                Notice(JournalWords.privacy, icon: "checkmark.shield") {
+                    Button(JournalWords.deleteAll) { asking = true }
+                        .buttonStyle(.btnDanger)
+                        .accessibilityIdentifier("journal.deleteAll")
+                        // On its button, its anchor at regular width (P10).
+                        .confirmationDialog(JournalWords.deleteAllAsk, isPresented: $asking, titleVisibility: .visible) {
+                            Button(JournalWords.deleteAll, role: .destructive) { Task { await model.deleteAll() } }
+                        } message: {
+                            Text(JournalWords.noUndoAll)
+                        }
+                }
+            } else {
+                Notice(JournalWords.privacy, icon: "checkmark.shield")
             }
-            if let error = model.deleteAllError { ErrorNote(error) }
+            Problem(model.deleteAllError)
         }
-        .padding(.horizontal, 4)
-        .padding(.top, -4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The shield beside the privacy line, on its first line of words.
-private struct JournalPrivacyLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            configuration.icon
-            configuration.title
-        }
-    }
-}
-
-/// The web's .btn-quiet: just its words, in the muted ink (in the critical colour for .btn-danger), a little darker
-/// while pressed. Its tap area is the row's height at least, whatever the words' size.
-struct JournalQuietButtonStyle: ButtonStyle {
-    var danger = false
-    var size: CGFloat = 12
-    var padding: CGFloat = 10
-    var height: CGFloat = 28
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.app(size: size, weight: .medium, relativeTo: .caption))
-            .foregroundStyle(danger ? Palette.critical : configuration.isPressed ? Palette.ink : Palette.ink3)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, padding)
-            .frame(minHeight: height)
-            // Taller to the touch than it looks, never wider: its frame keeps clear of the fold beside it.
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .padding(.vertical, -8)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
     }
 }

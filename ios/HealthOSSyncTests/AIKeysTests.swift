@@ -2,7 +2,7 @@ import XCTest
 @testable import HealthOSSync
 
 /// Profile's two key sheets (AI/), against the web's own src/components/ai/AiSheets.tsx and server/ai/routes.ts:
-/// their words, which choice and button the Chatbot sheet offers in each state, what each save sends, the server's
+/// their words, which choice and button the "Who answers" sheet offers in each state, what each save sends, the server's
 /// own words when a key is refused, and that a key is never kept: not after a save, not in what the app stores, not
 /// for whoever signs in next. ai.json is a local server's answer (no keys can be stored); ai-own-key.json a person
 /// with their own keys. No test reaches a provider or uses a real key.
@@ -40,36 +40,24 @@ final class AIKeysTests: XCTestCase {
     func testEveryFixedLineIsTheWebs() throws {
         let sheets = try web("src/components/ai/AiSheets.tsx")
         for words in [
-            AIWords.notHere, AIWords.geminiTip, AIWords.sharedAnswers, AIWords.openAILede, AIWords.openAIConnected, AIWords.openAIChatbotNote,
-            AIWords.whereQuestionsGo(.shared), "Using healthOS's shared Claude",
+            AIWords.notHere, AIWords.ask, AIWords.geminiTip, AIWords.sharedAnswers, AIWords.openAILede, AIWords.openAIConnected, AIWords.openAIWhere,
+            AIWords.whereQuestionsGo(.shared), "Using healthOS's shared Claude", ServerWords.mcflyNeedsKey, ServerWords.mcflyNotOnServer,
             AIWords.problem("auth")!, AIWords.problem("quota")!, AIWords.problem("unreadable")!,
-            AIWords.chatbotRemoveConsequence(AiStatus(shared: true, chatChoice: "openai"), .openai),
-            AIWords.chatbotRemoveConsequence(AiStatus(shared: false, chatChoice: "openai"), .openai),
-            AIWords.openAIRemoveConsequence(AiStatus(shared: true, chatChoice: "openai")),
-            AIWords.openAIRemoveConsequence(AiStatus(shared: false, chatChoice: "openai")),
-            AIWords.openAIPortraits(connected: true, serverPortraits: false), AIWords.openAIPortraits(connected: false, serverPortraits: true),
-            AIWords.openAIPortraits(connected: false, serverPortraits: false),
-            "Until then, meal estimates use your Claude key.", "Until then, meal estimates use healthOS's shared Claude.",
-            "Meal estimates need this key, or a Claude key in Chatbot.", "Voice notes and portraits use the server's OpenAI key.",
-            "Voice notes and portraits need this key.",
-            // The sheets' own words: eyebrows, titles, buttons, fields.
-            "Manage chatbot AI", "Chatbot", "OpenAI · Nutrition & portraits", "Connect AI key", "Who answers Ask McFly", "Key added",
-            "healthOS shared", "Verify & save", "In use", "Use the shared assistant", "Replace", "Remove key", "Keep it", "Removing…",
-            "Needs attention", "Paste your key", "The default model", "(optional)", "Loading…", "Ask McFly now uses healthOS's shared Claude.",
-            "Your OpenAI key is removed.", "Checking with OpenAI…", "Close", "Cancel", "Done",
+            AIWords.openAIForMcFly(connected: true), AIWords.openAIForMcFly(connected: false),
+            "Ask McFly goes back to healthOS's shared Claude.", "Ask McFly stops until you connect a key.",
+            "Ask McFly goes back to healthOS's shared Claude too.", "Ask McFly stops too, until you connect a key.", "You can connect it again any time.",
+            "Portrait photos stay in your account, where only you can see them. One goes to OpenAI only when you make a portrait",
+            ", on your key.", ": on this server's key until you connect yours.",
+            "Needs an OpenAI key", "Not set up", "Your OpenAI key", "This server's OpenAI key", "Needs an OpenAI or Claude key", "healthOS's shared Claude",
+            // The sheets' own words: titles, buttons, fields.
+            "Who answers Ask McFly", "Needs your own key", "No key needed, with a daily question limit", "In use", "Check and save key", "Use the shared Claude",
+            "Save changes", "Replace", "Remove", "Remove key", "Keep the key you have", "Paste your key", "Model (optional)", "The default model",
+            "Ask McFly now uses healthOS's shared Claude.", "Saved.", "Checking with OpenAI…", "Close", "Done",
         ] {
             XCTAssertTrue(sheets.contains(words), "“\(words)” isn't in AiSheets.tsx")
         }
         // Lines the web writes as templates: their fixed text, around each value.
-        for p in AIProvider.allCases {
-            assertTemplate(AIWords.whereQuestionsGo(.own(p)), filling: [p.company], in: sheets)
-            assertTemplate(AIWords.confirmRemove(p, consequence: ""), filling: [p.label], in: sheets.replacingOccurrences(of: "{LABEL[provider]}", with: "").replacingOccurrences(of: "{consequence} ", with: ""))
-        }
-        // The where-panel's first line is two halves either side of a choice.
-        XCTAssertTrue(sheets.contains("'Meal photos, descriptions and voice notes go'"))
-        XCTAssertTrue(sheets.contains("'Once your key is connected, meal photos, descriptions and voice notes go'"))
-        XCTAssertTrue(AIWords.openAIWhere(connected: true).hasSuffix(" to OpenAI on your key, for that one request, and aren't kept by healthOS. Estimates and voice notes on your key don't count toward healthOS's daily limits."))
-        XCTAssertTrue(sheets.replacingOccurrences(of: "\n                ", with: " ").contains("to OpenAI on your key, for that one request, and aren't kept by healthOS. Estimates and voice notes on your key don't count toward healthOS's daily limits."))
+        for p in AIProvider.allCases { assertTemplate(AIWords.whereQuestionsGo(.own(p)), filling: [p.company], in: sheets) }
     }
 
     func testTheProvidersAreTheWebsInItsOrderWithItsNames() throws {
@@ -98,31 +86,36 @@ final class AIKeysTests: XCTestCase {
         XCTAssertEqual(AIWords.using(AiStatus(byok: true, chat: .init(provider: "gemini", source: "own"))), "Using your Gemini key", "no last 4 known: none shown")
     }
 
-    func testWhatRunsUntilAnOpenAIKeyIsConnected() throws {
-        // A local server: no keys can be stored, nothing estimates, no voice notes.
-        XCTAssertEqual(AIWords.instead(try status("ai")), "\(ServerWords.estimatesNotHere) \(ServerWords.voiceAndPortraitsNotHere)")
-        // Production as the plan describes it: the shared Claude estimates, no OpenAI key, no data key.
-        XCTAssertEqual(AIWords.instead(AiStatus(shared: true, estimate: .init(provider: "anthropic", source: "shared"))),
-                       "Until then, meal estimates use healthOS's shared Claude. \(ServerWords.voiceAndPortraitsNotHere)")
-        XCTAssertEqual(AIWords.instead(AiStatus(byok: true, estimate: .init(provider: "anthropic", source: "own"), voice: true, portraits: true)),
-                       "Until then, meal estimates use your Claude key. Voice notes and portraits use the server's OpenAI key.")
-        XCTAssertEqual(AIWords.instead(AiStatus(byok: true)), "Meal estimates need this key, or a Claude key in Chatbot. Voice notes and portraits need this key.")
+    func testWhatAlreadyWorksWithoutAnOpenAIKey() throws {
+        XCTAssertNil(AIWords.meanwhile(try status("ai")), "nothing does on a local server")
+        XCTAssertEqual(AIWords.meanwhile(AiStatus(shared: true, estimate: .init(provider: "anthropic", source: "shared"))), "For now, meals use healthOS's shared Claude.")
+        XCTAssertEqual(AIWords.meanwhile(AiStatus(byok: true, estimate: .init(provider: "anthropic", source: "own"), voice: true, portraits: true)),
+                       "For now, meals use your Claude key, and voice notes and portraits use this server's OpenAI key.")
+        XCTAssertTrue(AIWords.runsOn(AiStatus(byok: true)) == ("Needs an OpenAI or Claude key", "Needs an OpenAI key", "Needs an OpenAI key"))
+        XCTAssertTrue(AIWords.runsOn(try status("ai-own-key")) == ("Your OpenAI key", "Your OpenAI key", "Your OpenAI key"))
     }
 
-    func testRemovingAKeySaysWhatHappensToAskMcFlyWithNoDoubleSpaces() {
-        let usesOpenAI = AiStatus(byok: true, shared: true, chatChoice: "openai")
-        XCTAssertEqual(AIWords.confirmRemove(.openai, consequence: AIWords.chatbotRemoveConsequence(usesOpenAI, .openai)),
-                       "Remove your OpenAI key from healthOS? Ask McFly goes back to healthOS's shared Claude. You can connect it again anytime.")
-        XCTAssertEqual(AIWords.confirmRemove(.gemini, consequence: AIWords.chatbotRemoveConsequence(usesOpenAI, .gemini)),
-                       "Remove your Gemini key from healthOS? You can connect it again anytime.", "a key the chat doesn't use changes nothing for it")
-        XCTAssertEqual(AIWords.openAIRemoveConsequence(AiStatus(byok: true, chatChoice: "openai")), "Ask McFly stops too, until you connect a key.")
-        XCTAssertEqual(AIWords.openAIRemoveConsequence(AiStatus(byok: true, chatChoice: "anthropic")), "")
+    func testRemovingAKeySaysWhatHappensToAskMcFly() {
+        let openAI = AiStatus.Use(provider: "openai", source: "own"), again = "You can connect it again any time."
+        XCTAssertEqual(AIWords.removing(.openai, AiStatus(shared: true, chat: openAI)), "Ask McFly goes back to healthOS's shared Claude. \(again)")
+        XCTAssertEqual(AIWords.removing(.openai, AiStatus(chat: openAI)), "Ask McFly stops until you connect a key. \(again)")
+        XCTAssertEqual(AIWords.removing(.openai, AiStatus(shared: true, chat: openAI), too: true), "Ask McFly goes back to healthOS's shared Claude too. \(again)")
+        XCTAssertEqual(AIWords.removing(.openai, AiStatus(chat: openAI), too: true), "Ask McFly stops too, until you connect a key. \(again)")
+        XCTAssertEqual(AIWords.removing(.gemini, AiStatus(shared: true, chat: openAI)), again, "a key the chat doesn't use changes nothing for it")
+    }
+
+    func testAStoredKeySaysWhenItWasAddedAndLastUsed() {
+        let noon = { (day: String) in Day.localMidnight(day)!.timeIntervalSince1970 * 1000 + 43_200_000 }
+        let key = AiStatus.Key(provider: "openai", last4: "Q7xa", addedAt: noon("2026-10-20"), lastUsedAt: noon("2026-10-25"))
+        XCTAssertEqual(AIWords.added(key, today: "2026-10-26"), "Added Oct 20, last used yesterday".replacingOccurrences(of: "Oct 20", with: "6 days ago"))
+        XCTAssertEqual(AIWords.added(key, today: "2026-11-26"), "Added Oct 20, last used Oct 25")
+        XCTAssertNil(AIWords.added(.init(provider: "openai", last4: "Q7xa")))
     }
 
     func testAStoredKeysTroubleIsAKindNeverTheProvidersText() throws {
         XCTAssertNotNil(AIWords.problem("auth"))
         XCTAssertNil(AIWords.problem(nil))
-        // A kind this app doesn't know: the badge still says it needs attention, with no line under it.
+        // A kind this app doesn't know: no line about it.
         let own = try status("ai-own-key")
         XCTAssertNotNil(own.key("anthropic")?.lastError)
         XCTAssertNil(AIWords.problem(own.key("anthropic")?.lastError))
@@ -133,15 +126,16 @@ final class AIKeysTests: XCTestCase {
 
     // MARK: The Chatbot sheet's choices and buttons
 
-    func testTheSheetOpensOnWhatTheChatUsesElseTheSharedAssistantElseOpenAI() throws {
-        XCTAssertEqual(ChatbotForm.opening(try status("ai")), .shared, "keys can't be stored here: the shared line only")
+    private let sharedNow = AiStatus(byok: true, shared: true, chat: .init(provider: "anthropic", source: "shared"))
+
+    func testTheSheetOpensOnWhatAnswersNowElseOpenAI() throws {
         XCTAssertEqual(ChatbotForm.opening(try status("ai-own-key")), .own(.openai))
-        XCTAssertEqual(ChatbotForm.opening(AiStatus(byok: true, shared: true)), .shared)
-        XCTAssertEqual(ChatbotForm.opening(AiStatus(byok: true, shared: false)), .own(.openai), "no shared assistant: the first provider")
-        XCTAssertEqual(ChatbotForm.opening(AiStatus(byok: true, chatChoice: "gemini")), .own(.gemini))
+        XCTAssertEqual(ChatbotForm.opening(sharedNow), .shared)
+        XCTAssertEqual(ChatbotForm.opening(AiStatus(byok: true)), .own(.openai), "nothing answers yet: the first provider")
+        XCTAssertEqual(ChatbotForm.opening(AiStatus(byok: true, chat: .init(provider: "gemini", source: "own"))), .own(.gemini))
     }
 
-    func testChoosingACardStartsOverWithThatKeysModel() throws {
+    func testChoosingStartsOverWithThatKeysModel() throws {
         let s = try status("ai-own-key")
         var form = ChatbotForm()
         form.choose(.own(.openai), s)
@@ -158,31 +152,30 @@ final class AIKeysTests: XCTestCase {
         var form = ChatbotForm()
 
         form.choose(.shared, s)
-        XCTAssertTrue(form.primary(s, busy: false) == ("Use the shared assistant", true))
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Use the shared Claude", true))
         form.choose(.own(.openai), s)
         XCTAssertFalse(form.entering(s), "a stored key isn't typed again unless it's replaced")
-        XCTAssertTrue(form.primary(s, busy: false) == ("Save", false), "nothing changed")
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Save changes", false), "nothing changed")
         form.model = " gpt-5.1-mini "
-        XCTAssertTrue(form.primary(s, busy: false) == ("Save", true))
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Save changes", true))
         form.choose(.own(.anthropic), s)
-        XCTAssertTrue(form.primary(s, busy: false) == ("Use Claude", true))
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Use Claude", true))
         form.choose(.own(.gemini), s)
         XCTAssertTrue(form.entering(s))
-        XCTAssertTrue(form.primary(s, busy: false) == ("Verify & save", false), "no key typed yet")
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Check and save key", false), "no key typed yet")
         form.key = "   "
-        XCTAssertTrue(form.primary(s, busy: false) == ("Verify & save", false), "spaces aren't a key")
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Check and save key", false), "spaces aren't a key")
         form.key = madeUpKey
-        XCTAssertTrue(form.primary(s, busy: false) == ("Verify & save", true))
-        XCTAssertTrue(form.primary(s, busy: true) == ("Checking with Gemini…", false))
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Check and save key", true))
+        XCTAssertTrue(form.primary(s, busy: true)! == ("Checking with Gemini…", false))
 
         form.choose(.own(.openai), s)
         form.replacing = true
         XCTAssertTrue(form.entering(s))
-        XCTAssertTrue(form.primary(s, busy: false) == ("Verify & save", false))
+        XCTAssertTrue(form.primary(s, busy: false)! == ("Check and save key", false))
 
-        let sharedNow = AiStatus(byok: true, shared: true)
         form.choose(.shared, sharedNow)
-        XCTAssertTrue(form.primary(sharedNow, busy: false) == ("In use", false))
+        XCTAssertNil(form.primary(sharedNow, busy: false), "in use already: only Done")
     }
 
     func testWhatEachSaveSendsAndSays() throws {
@@ -199,7 +192,7 @@ final class AIKeysTests: XCTestCase {
         form.key = "  \(madeUpKey)\n"
         form.model = " gemini-2.5-pro "
         XCTAssertEqual(form.save(s)?.steps, [.putKey(.gemini, key: madeUpKey, model: "gemini-2.5-pro"), .useChat(.own(.gemini))])
-        XCTAssertEqual(form.save(s)?.done, "Saved. Ask McFly now uses your Gemini key.")
+        XCTAssertEqual(form.save(s)?.done, "Ask McFly now uses your Gemini key.")
         form.model = ""
         XCTAssertEqual(form.save(s)?.steps.first, .putKey(.gemini, key: madeUpKey, model: nil), "an empty model is the default")
 
@@ -221,7 +214,7 @@ final class AIKeysTests: XCTestCase {
         // After it went through, nothing typed is left.
         form.key = madeUpKey
         form.replacing = true
-        form.saved()
+        form.settle()
         XCTAssertEqual(form.key, "")
         XCTAssertFalse(form.replacing)
     }
@@ -238,9 +231,9 @@ final class AIKeysTests: XCTestCase {
         XCTAssertEqual(ChatChoice.own(.anthropic).raw, "anthropic")
         // The web sends the same shapes.
         let sheets = try web("src/components/ai/AiSheets.tsx")
-        XCTAssertTrue(sheets.contains("{ key: key.trim(), model: model.trim() || null }"))
-        XCTAssertTrue(sheets.contains("sendJson('PUT', `/ai/keys/${p}`, { model: model.trim() || null })"))
-        XCTAssertTrue(sheets.contains("sendJson<AiStatus>('PUT', '/ai/keys/openai', { key: key.trim() })"))
+        XCTAssertTrue(sheets.contains("{ ...(entering && { key: ai.key.trim() }), model: model.trim() || null }"))
+        XCTAssertTrue(sheets.contains("sendJson('PUT', `/ai/keys/${provider}`, chosen)"))
+        XCTAssertTrue(sheets.contains("sendJson<AiStatus>('PUT', '/ai/keys/openai', { key: ai.key.trim() })"))
         XCTAssertTrue(sheets.contains("sendJson<AiStatus>('PUT', '/ai/chat', { provider: p })"))
     }
 
@@ -456,7 +449,7 @@ final class AIKeysTests: XCTestCase {
             return last
         }
         XCTAssertTrue(ok)
-        if ok { form.saved() }
+        if ok { form.settle() }
 
         // Sent once, in the body of the request that checks and stores it, and nowhere else.
         let put = try XCTUnwrap(server.requests("PUT /api/ai/keys/gemini").first)

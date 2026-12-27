@@ -57,7 +57,7 @@ struct IntegrationsRequests {
 }
 
 /// Integrations' state, held above the page's DuoPage so a fold that swaps its panes keeps it (P4): what's being done,
-/// each card's last error, the token shown once, the sheet and the open disclosures. One person's: it's forgotten the
+/// each source's last error, the token shown once and the sheet that's open. One person's: it's forgotten the
 /// moment the session changes (`follow`), and every answer that lands for another session is dropped.
 @MainActor
 @Observable
@@ -78,20 +78,21 @@ final class IntegrationsModel {
     var tokenError: String?
     var demoError: String?
     private(set) var shown: ShownToken?
-    /// The Fitbit import sheet (slice O's FitbitImportSheet).
-    var fitbitOpen = false
-    /// The question up now, if any: kept here, not in the card that asks, so a fold doesn't close it.
+    /// The question up now, if any: kept here, not in the row that asks, so a fold doesn't close it.
     enum Question: Hashable { case removeNoop, removeFitbit, removeApple, newToken, revokeToken }
     var asking: Question?
-    /// "Set up this iPhone" and "Set up a WHOOP developer app", opened in place.
-    var phoneSetupOpen = false
-    var whoopStepsOpen = false
-    /// The route's query: the ?whoop= banner after WHOOP's sign-in.
+    /// The source whose sheet is open.
+    enum Source: String, Identifiable {
+        case whoop, whoopSetup, apple, noop, fitbit
+        var id: String { rawValue }
+    }
+    var sheet: Source?
+    /// The route's query: the ?whoop= notice after WHOOP's sign-in.
     var query: [String: String]
     /// Copied: the field whose copy button says so for a moment.
     var copied: String?
 
-    @ObservationIgnored var phone: IntegrationsPhone = .none
+    var phone: IntegrationsPhone = .none
     @ObservationIgnored var requests = IntegrationsRequests()
     @ObservationIgnored private var session: Dashboard.Session?
 
@@ -117,12 +118,25 @@ final class IntegrationsModel {
         tokenError = nil
         demoError = nil
         shown = nil
-        fitbitOpen = false
         asking = nil
-        phoneSetupOpen = false
-        whoopStepsOpen = false
+        sheet = nil
         query = [:]
         copied = nil
+    }
+
+    /// Opens a source's sheet, without what went wrong in it the last time.
+    func open(_ source: Source) {
+        whoopError = nil
+        noopError = nil
+        fitbitError = nil
+        appleError = nil
+        tokenError = nil
+        sheet = source
+    }
+
+    /// The token on this iPhone is the signed-in account's.
+    func phoneIsTheirs(_ dashboard: Dashboard) -> Bool {
+        IntegrationsRules.phoneIsThisAccounts(hasToken: !phone.token().isEmpty, tokenOwner: dashboard.ingestOwner.account, signedIn: Self.account(dashboard))
     }
 
     // MARK: Reading the status
@@ -247,7 +261,6 @@ final class IntegrationsModel {
             let minted = try await dashboard.fetchForThisSession(requests.mint)
             phone.install(minted)
             shown = ShownToken(server: dashboard.session.server, token: minted)
-            phoneSetupOpen = true
             await refresh(dashboard)
         } catch is CancellationError {
         } catch {
@@ -267,7 +280,7 @@ final class IntegrationsModel {
             dashboard.showChanged(try await dashboard.fetchForThisSession(requests.revoke))
             shown = nil
             let token = phone.token()
-            guard IntegrationsRules.phoneIsThisAccounts(hasToken: !token.isEmpty, tokenOwner: dashboard.ingestOwner.account, signedIn: Self.account(dashboard)),
+            guard phoneIsTheirs(dashboard),
                   await phone.tokenRejected(token) == true,
                   phone.token() == token, dashboard.stillCurrent(asked) else { return }
             phone.remove()
@@ -316,9 +329,6 @@ final class IntegrationsModel {
 
     #if DEBUG
     /// Drawn tests only: a token as if just made.
-    func show(_ token: ShownToken) {
-        shown = token
-        phoneSetupOpen = true
-    }
+    func show(_ token: ShownToken) { shown = token }
     #endif
 }

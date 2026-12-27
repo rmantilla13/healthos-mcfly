@@ -1,9 +1,8 @@
 import Foundation
 
-/// Sleep's cards in this app (shared/cards.ts page 'sleep'): all seven are on the Sleep page's Overview, so Profile →
-/// Cards says "Sleep" for each.
+/// Sleep's cards in this app (shared/cards.ts page 'sleep').
 enum SleepCards {
-    static let places: [String: CardPlace] = [
+    static let places: [String: AppPage] = [
         "sleep.total": .sleep,
         "sleep.score": .sleep,
         "sleep.efficiency": .sleep,

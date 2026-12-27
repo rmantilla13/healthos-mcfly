@@ -5,7 +5,7 @@ import Foundation
 /// and Body (I) show it.
 ///
 /// `ServerStatus.Settings.perspective` stays the server's raw field: whether it's there at all is what says the server
-/// has the welcome and Edit preferences (an older server sends none), so a value this build doesn't know never hides
+/// has the welcome (an older server sends none), so a value this build doesn't know never hides
 /// them. `of` is how every page reads it.
 enum Perspective: String, CaseIterable, Identifiable {
     case portrait, digital, stats

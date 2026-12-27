@@ -3,13 +3,6 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// The charts of the pages not built in the app yet (TrendsPage, src/pages/Detail.tsx): Vitals, Sleep and Cycle show
-/// one each, Body shows Body and Activity.
-enum TrendsSection: String, CaseIterable, Identifiable {
-    case vitals = "Vitals", sleep = "Sleep", activity = "Activity", body = "Body", cycle = "Cycle"
-    var id: String { rawValue }
-}
-
 extension Notification.Name {
     /// Posted when a HealthKit sync sent new data, so the dashboard can reload.
     static let healthOSSynced = Notification.Name("healthOSSynced")
@@ -101,8 +94,6 @@ final class Dashboard {
     var requestCount = 0
     /// A page of the server's website showing over the app, until it's closed.
     var webPage: WebPage?
-    /// The account menu ("Your workspace") is up, from any page's avatar (Shell/AccountMenu.swift).
-    var accountMenuOpen = false
     /// Search is up (Search/SearchScreen.swift), from the toolbar's Search item, which shows only once Search is built
     /// (`SearchScreen.ready`).
     var searchOpen = false
@@ -111,7 +102,7 @@ final class Dashboard {
     /// The chart pages' range in days (RangeFilters), shared by Vitals, Body and Sleep as the web shares it in a
     /// session (useRange): 30 to start with; 1 is Day. Memory only.
     var rangeDays = 30
-    /// The welcome flow asked for again (#/welcome: Profile's Edit preferences), until it's closed (Shell/Welcome.swift).
+    /// The welcome flow asked for again (#/welcome), until it's closed (Shell/Welcome.swift).
     var welcomeEditing = false
     /// Ask McFly's conversation, for the Home pill's sheet and the page under More alike. In memory only, and gone with
     /// a sign-out, another person's sign-in or another server.
@@ -475,10 +466,10 @@ final class Dashboard {
     // `fetchForThisSession`: one that lands after a Sign out, a 401, someone else's sign-in or another server is dropped
     // with a CancellationError, never kept or shown for whoever is here now.
 
-    func trends(_ metrics: [String], days: Int) async throws -> Trends {
-        let key = "\(metrics.joined(separator: ","))|\(days)"
+    func trends(_ metrics: [String], days: Int, usual: Bool = false, date: String? = nil) async throws -> Trends {
+        let key = "\(metrics.joined(separator: ","))|\(days)|\(usual)|\(date ?? "")"
         if let hit = trendCache[key] { return hit }
-        let t = try await fetchForThisSession { try await $0.trends(metrics, days: days) }
+        let t = try await fetchForThisSession { try await $0.trends(metrics, days: days, usual: usual, date: date) }
         trendCache[key] = t
         return t
     }
@@ -538,11 +529,6 @@ final class Dashboard {
     /// The phone starts reading food once a sync hears it's on.
     func turnOnNutrition(_ mode: NutritionMode) async throws {
         try await save(settings: ["nutrition": true, "nutritionNumbers": mode.rawValue])
-    }
-
-    /// Sets or clears (nil) one of the person's own targets: "energy_kcal", "protein_g" or "water_ml".
-    func setNutritionTarget(_ key: String, _ value: Double?) async throws {
-        try await save(settings: ["nutritionTargets": [key: value.map { $0 as Any } ?? NSNull()]])
     }
 
     func sleepTiming(days: Int) async throws -> SleepTiming? {
@@ -643,12 +629,6 @@ final class Dashboard {
     func setFamilySharing(_ on: Bool) async throws {
         try await save(settings: ["familySharing": on])
         await loadFamily(force: true)
-    }
-
-    /// Shows or hides your cycle phase on your tile; the server keeps it off unless tracking and sharing are on.
-    func setShareCyclePhase(_ on: Bool) async throws {
-        try await save(settings: ["shareCyclePhase": on])
-        if familyBoard?.sharing == true { await loadFamily(force: true) }
     }
 
     /// The one-time Today note: gone at once, and for good once the server has it.
@@ -801,8 +781,8 @@ final class Dashboard {
     /// Shows or hides one card (Profile → Cards). Throws when the server refuses, after the switch went back.
     func setCard(_ id: String, shown: Bool) async throws { try await changeCards(.card(id, shown: shown)) }
 
-    /// Every default card back on (the web's Show all). The optional cards stay as they are: the list sent keeps the
-    /// ones that are off.
+    /// Every default card back on (the web's Show all). The optional cards stay as they are, and the ones no longer
+    /// offered: the list sent keeps the ones that are off.
     func showAllCards() async throws { try await changeCards(.list(Cards.afterShowAll(hiddenCards, optionalCards: optionalCards))) }
 
     /// Shows a change at once, then sends it after any still on their way (the web's useCardEditor). When the last
@@ -845,7 +825,7 @@ final class Dashboard {
     /// summary for the next launch. Throws the server's refusal ("Choose what to show before turning nutrition on."),
     /// with nothing saved. An older server ignores keys it doesn't know and still answers with its status, so check the
     /// answer, never that the save went through: a feature shows only where the status names its setting (onboarding
-    /// and "Edit preferences" only where settings.perspective is present).
+    /// only where settings.perspective is present).
     ///
     /// `reload`: the change moves what the data shows (units, name, step goal, demo data), so the summary is read again.
     /// Card changes go through `changeCards`, which keeps them in order. `send` is the request; tests pass their own.

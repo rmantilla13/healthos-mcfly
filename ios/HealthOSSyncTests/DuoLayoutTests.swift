@@ -205,35 +205,6 @@ final class DuoLayoutTests: XCTestCase {
                                               maxWidth: 560).margins.trailing, 16 + 77)
     }
 
-    func testFloatingEdge() async throws {
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: nil), .trailing)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: .trailing), .trailing)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.edge(barEdge: .leading), .leading)
-        // Never centred: the control sits at one end of its row.
-        let row = CGSize(width: 382, height: 46)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.place(CGSize(width: 157, height: 46), in: row, edge: .trailing).maxX, 382)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.place(CGSize(width: 157, height: 46), in: row, edge: .leading).minX, 0)
-        // Clear of an active occlusion by the smallest move, and below an active horizontal fold it meets.
-        let control = CGRect(x: 225, y: 600, width: 157, height: 46)
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [CGRect(x: 360, y: 590, width: 40, height: 40)], fold: nil),
-                       CGSize(width: -22, height: 0), "left, the smallest move")
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [CGRect(x: 0, y: 640, width: 466, height: 40)], fold: nil),
-                       CGSize(width: 0, height: -6))
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [], fold: CGRect(x: 0, y: 590, width: 669, height: 20)),
-                       CGSize(width: 0, height: 10))
-        XCTAssertEqual(DuoFloatingRow<EmptyView>.move(control: control, occlusions: [], fold: nil), .zero)
-        // Drawn: the pill's row with the bar leading, then trailing, then none.
-        let probe = DuoProbe()
-        let view = Color.clear.safeAreaInset(edge: .bottom) { DuoFloatingRow { probe.view("pill").frame(width: 120, height: 44) } }
-        let host = try await DuoHost(view.environment(probe), as: .innerLandscape(bar: .leading))
-        defer { host.close() }
-        XCTAssertEqual(probe.frames["pill"]?.minX, 84, "bottom-leading beside a leading bar")
-        try await host.set(.innerLandscape())
-        XCTAssertEqual(probe.frames["pill"]?.maxX, 867, "bottom-trailing")
-        try await host.set(.innerPortrait())
-        XCTAssertEqual(probe.frames["pill"]?.maxX, 669, "bottom-trailing with no bar")
-    }
-
     func testTableWindow() {
         XCTAssertEqual(DuoBand.compact.tableWindow(scopeHeight: 600), 360, "every iPhone and the outer display: as today")
         XCTAssertEqual(DuoBand.medium.tableWindow(scopeHeight: 661), 297, "the centred inner sheet: 45% of 661")
@@ -253,23 +224,23 @@ final class DuoLayoutTests: XCTestCase {
         let small = SheetScaffold(title: "Key", size: .sm) { probe.view("sm") }
         let host = try await DuoHost(small.environment(probe), as: .innerPortrait())
         defer { host.close() }
-        XCTAssertEqual(probe.frames["sm"]?.minX, 18 + 94.5, "(669 − 480) / 2 more on each side")
-        XCTAssertEqual(probe.frames["sm"]?.width, 480 - 36)
+        XCTAssertEqual(probe.frames["sm"]?.minX, Space.pad + 104.5, "(669 − 460) / 2 more on each side")
+        XCTAssertEqual(probe.frames["sm"]?.width, 460 - 2 * Space.pad)
         XCTAssertEqual(probe.bands["sm"], .compact)
         XCTAssertNil(probe.folds["sm"]?.span)
         let probe2 = DuoProbe()
         let medium = SheetScaffold(title: "Basics") { probe2.view("md") }
         let wide = try await DuoHost(medium.environment(probe2), as: .innerLandscape())
         defer { wide.close() }
-        XCTAssertEqual(probe2.frames["md"]?.width, 650 - 36, "capped at 650")
+        XCTAssertEqual(probe2.frames["md"]?.width, 620 - 2 * Space.pad, "capped at 620")
         XCTAssertEqual(probe2.bands["md"], .medium)
         XCTAssertNil(probe2.folds["md"]?.span, "a sheet never splits")
-        // A sheet narrower than .md (every iPhone's, and the outer display's): its 18 pt sides, as before.
+        // A sheet narrower than .md (every iPhone's, and the outer display's): only its padding.
         let probe3 = DuoProbe()
         let phone = try await DuoHost(SheetScaffold(title: "Phone") { probe3.view("phone") }.environment(probe3), as: .outer)
         defer { phone.close() }
-        XCTAssertEqual(probe3.frames["phone"]?.minX, 18)
-        XCTAssertEqual(probe3.frames["phone"]?.width, 382 - 36)
+        XCTAssertEqual(probe3.frames["phone"]?.minX, Space.pad)
+        XCTAssertEqual(probe3.frames["phone"]?.width, 382 - 2 * Space.pad)
     }
 
     /// Drawn tests run on iOS 27.0, where a sheet has no NavigationStack, so a bar of its own can't hold Close: with the

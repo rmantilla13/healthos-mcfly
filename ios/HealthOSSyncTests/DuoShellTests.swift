@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import HealthOSSync
 
-/// The shell on iPhone Duo (design §1 O3, §7's More and account menu rows; the shell stage of the foundation): More's
+/// The shell on iPhone Duo (design §1 O3 and §7's More row; the shell stage of the foundation): More's
 /// symbol, the keyboard's Done asked for around a sheet, the keyboard shapes the Debug flag can put up, and More kept to
 /// the leading side of the fold.
 @MainActor
@@ -66,12 +66,6 @@ final class DuoShellTests: XCTestCase {
         try await DuoSnapshot.drawAll(more, name: "more")
     }
 
-    /// The account menu draws in every state (its sheet's size is the system's; the menu is the same rows).
-    func testTheAccountMenuDraws() async throws {
-        let d = dashboard()
-        try await DuoSnapshot.draw(AccountMenuSheet { _ in }.environment(d), as: .outer, name: "account-menu")
-        try await DuoSnapshot.draw(AccountMenuSheet { _ in }.environment(d), as: .innerLandscape(), name: "account-menu")
-    }
 }
 
 /// What a probe view saw, by name.
@@ -98,9 +92,9 @@ private struct DuoInSheetReader: View {
     }
 }
 
-/// The foundation's own pages (design §7's Day view, Insights and Live heart rate, the shell stage's F5), drawn in the
+/// The foundation's own pages (design §7's Insights and Live heart rate, the shell stage's F5), drawn in the
 /// Duo's states from the fixtures, with the fold checked in the folded states at default text and AX3. On the open Duo
-/// held sideways Day and Insights follow decisions.md Q5: their lead in the leading pane, the rest in the trailing one.
+/// held sideways Insights (the weekly digest) keeps to the leading side.
 @MainActor
 final class DuoFoundationPagesTests: XCTestCase {
     private func fixture<T: Decodable>(_ name: String, as type: T.Type) throws -> T {
@@ -109,24 +103,10 @@ final class DuoFoundationPagesTests: XCTestCase {
         return try JSONDecoder().decode(T.self, from: try Data(contentsOf: url))
     }
 
-    private func day() throws -> some View {
-        let data = try fixture("day", as: DayData.self)
-        return DayPage(current: data.date, today: data.today, data: data, loaded: true, error: nil, goal: 10_000) { _ in }
-            .background(Palette.page)
-    }
-
     private func insights() throws -> some View {
-        let digest = try fixture("digest", as: DigestReply.self)
-        let patterns = try fixture("patterns", as: Patterns.self)
-        let trends = try fixture("trends-vitals", as: Trends.self)
-        return InsightsPage(digest: digest, patterns: patterns, trends: trends, trendsError: nil, end: patterns.end, stepGoal: 10_000)
+        DigestPage(reply: try fixture("digest", as: DigestReply.self), loaded: true)
             .environment(Dashboard(tokenStore: MemoryTokenStore()))
             .background(Palette.page)
-    }
-
-    func testDayDrawsInEveryState() async throws {
-        try await DuoSnapshot.drawAll(try day(), name: "day")
-        try await DuoSnapshot.draw(try day(), as: .innerLandscape(), typeSize: .accessibility3, name: "day")
     }
 
     func testInsightsDrawsInEveryState() async throws {
@@ -143,30 +123,14 @@ final class DuoFoundationPagesTests: XCTestCase {
     func testNothingTappableOnTheFold() async throws {
         for state in DuoState.folded {
             for size: DynamicTypeSize in [.large, .accessibility3] {
-                try await DuoFoldAssertions.assertNothingTappableOnTheFold(try day(), state: state, typeSize: size)
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(try insights(), state: state, typeSize: size)
             }
         }
     }
 
-    /// Q5 on the open Duo: Day's previous and next sit in the leading pane, left of the fold; its charts in the trailing
-    /// pane, right of it. On the outer display both are in the one column.
-    func testDaysLeadIsOnTheLeadingSide() async throws {
-        let host = try await DuoHost(try day(), as: .innerLandscape())
-        defer { host.close() }
-        let elements = try await host.elements()
-        let fold = try XCTUnwrap(DuoFoldAssertions.band(.innerLandscape()))
-        let previous = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Previous day" })
-        XCTAssertLessThan(previous.accessibilityFrame.maxX, fold.lowerBound, "previous day on the leading side")
-        // The charts' cards (their titles and legends) are all on the trailing side.
-        let trailing = elements.filter { $0.accessibilityFrame.minX > fold.upperBound }
-        XCTAssertFalse(trailing.isEmpty, "the charts on the trailing side")
-        XCTAssertTrue(trailing.contains { ($0.accessibilityLabel ?? "").contains("Typical") }, "a chart's legend on the trailing side")
-    }
-
     /// The same hosted page through a band change and back (P14): nothing it shows depends on being rebuilt.
-    func testDayAndInsightsSurviveABandChange() async throws {
-        for page in [AnyView(try day()), AnyView(try insights())] {
+    func testInsightsSurvivesABandChange() async throws {
+        for page in [try insights()] {
             let host = try await DuoHost(page, as: .outer)
             defer { host.close() }
             for state: DuoState in [.innerLandscape(), .innerPortrait(), .outer] {

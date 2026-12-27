@@ -1,11 +1,9 @@
-import Foundation
-
-/// Body's cards in this app (shared/cards.ts page 'body'), all on the Body page's Overview: the figure, the three
-/// measurements (one switch, body.composition), the story, and "From your devices". Profile → Cards says "Body ·
-/// Overview" for each.
+/// Body's parts a person can hide (shared/cards.ts page 'body', which it shares with Vitals), and where this app shows
+/// each. One hidden on Body is hidden on Vitals too.
 enum BodyCards {
-    static let ids = ["body.figure", "body.composition", "body.story", "body.rhr", "body.hrv", "body.strain", "body.recovery", "body.heart",
-                      "body.metrics", "body.energy", "body.steps", "body.workout", "body.glucose", "body.biomarkers"]
-
-    static let places: [String: CardPlace] = Dictionary(uniqueKeysWithValues: ids.map { ($0, CardPlace(.body, tab: "overview")) })
+    static let places: [String: AppPage] = {
+        var places = Dictionary(uniqueKeysWithValues: (["body.figure"] + BodyPart.places.compactMap(\.card)).map { ($0, AppPage.body) })
+        places["body.heart"] = .vitals
+        return places
+    }()
 }

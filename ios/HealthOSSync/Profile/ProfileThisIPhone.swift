@@ -1,40 +1,20 @@
 import SwiftUI
 
-/// What only the iPhone has, under the web's Profile: the server it reads from (reachable before sign-in, so the
-/// address can be changed from the sign-in screen), the Apple Health sync and its ingest token, Health access and
-/// background sync, the weekly digest reminder, the simulator's sample data, and sending all history again. Drawn
-/// with Profile's own rows, in the web's ink. The two that ask first (sample data, sending everything again) ask from
-/// their own buttons, so on a wide screen the question points at what was tapped (design §2.7, P10).
-struct ProfileThisIPhone: View {
+/// What only the iPhone has, last on Profile's Data tab: the server it reads from, the Apple Health sync and its ingest
+/// token, Health access and background sync, the weekly digest reminder, the simulator's sample data, and sending all
+/// history again. It's the whole page while nobody's signed in, so the address can be changed from there. The two that
+/// ask first ask from their own buttons, so on a wide screen the question points at what was tapped.
+struct ThisIPhonePanel: View {
     @Binding var confirmSample: Bool
     @Binding var confirmReupload: Bool
     @Environment(Dashboard.self) private var dashboard
 
     var body: some View {
-        let items = ProfileIPhoneItem.shown(dashboard)
-        ProfileCard("This iPhone") {
-            // The card's last row has no line under it.
-            ForEach(items, id: \.self) { item in
-                ProfileIPhoneRow(item: item, divider: item != items.last, confirmSample: $confirmSample, confirmReupload: $confirmReupload)
+        Panel("This iPhone") {
+            ForEach(ProfileIPhoneItem.shown(dashboard), id: \.self) { item in
+                if item != .server { Hairline() }
+                ProfileIPhoneRow(item: item, confirmSample: $confirmSample, confirmReupload: $confirmReupload)
             }
-        }
-    }
-}
-
-/// "This iPhone" on the open iPhone Duo's trailing side (decisions.md Q5): each row a card of its own; the server and the
-/// sync (fields and long lines) and the two with switches (their words beside the switch) across both columns, the
-/// sample data and sending everything again two to a row.
-struct ProfileThisIPhoneGrid: View {
-    @Binding var confirmSample: Bool
-    @Binding var confirmReupload: Bool
-    @Environment(Dashboard.self) private var dashboard
-
-    var body: some View {
-        DuoGrid(ProfileIPhoneItem.shown(dashboard), id: \.self, paneColumns: 2) { item in
-            let card = ProfilePaneCard {
-                ProfileIPhoneRow(item: item, divider: false, confirmSample: $confirmSample, confirmReupload: $confirmReupload)
-            }
-            if item.wide { card.duoSpans() } else { card }
         }
     }
 }
@@ -55,31 +35,27 @@ enum ProfileIPhoneItem: String, Hashable, CaseIterable {
         items.append(.upload)
         return items
     }
-
-    /// Needs a row of its own in two columns: a text field and long lines, or a switch with its words beside it.
-    var wide: Bool { self != .simulator && self != .upload }
 }
 
 /// One of the iPhone's rows.
 private struct ProfileIPhoneRow: View {
     let item: ProfileIPhoneItem
-    let divider: Bool
     @Binding var confirmSample: Bool
     @Binding var confirmReupload: Bool
     @Environment(AppModel.self) private var model
 
     var body: some View {
         switch item {
-        case .server: ProfileServerRow(divider: divider)
-        case .sync: ProfileSyncRow(divider: divider)
-        case .health: ProfileHealthRow(divider: divider)
-        case .digest: ProfileDigestRow(divider: divider)
+        case .server: ProfileServerRow()
+        case .sync: ProfileSyncRow()
+        case .health: ProfileHealthRow()
+        case .digest: ProfileDigestRow()
         case .simulator:
             #if targetEnvironment(simulator)
-            ProfileBlock("Simulator", divider: divider) {
+            ProfileBlock("Simulator") {
                 ProfileFine("Fake data for testing. Use a scratch server only, never your real dashboard.")
                 Button("Add sample Health data") { confirmSample = true }
-                    .buttonStyle(ProfilePillStyle())
+                    .buttonStyle(.btn(small: true))
                     .disabled(model.working)
                     .accessibilityIdentifier("addSampleData")
                     .confirmationDialog("Add fake Health data?", isPresented: $confirmSample, titleVisibility: .visible) {
@@ -92,10 +68,10 @@ private struct ProfileIPhoneRow: View {
             EmptyView()
             #endif
         case .upload:
-            ProfileBlock("Upload all history again", divider: divider) {
+            ProfileBlock("Upload all history again") {
                 ProfileFine("Use this after clearing Apple Health data on the server, or after deleting old entries in Health.")
                 Button("Upload all history again", role: .destructive) { confirmReupload = true }
-                    .buttonStyle(ProfilePillStyle(.danger))
+                    .buttonStyle(.btnDanger(small: true))
                     .disabled(model.syncing)
                     .accessibilityIdentifier("uploadAgain")
                     .confirmationDialog("Upload all history again?", isPresented: $confirmReupload, titleVisibility: .visible) {
@@ -113,43 +89,32 @@ private struct ProfileIPhoneRow: View {
     }
 }
 
-/// One of the iPhone's rows, as ProfileRow draws a row: its title in ink, whatever it holds under it, and a hairline
-/// under the row unless it's the card's last.
-struct ProfileBlock<Content: View>: View {
+/// One of the iPhone's rows: its name, and what it holds under it.
+private struct ProfileBlock<Content: View>: View {
     let title: String
-    var divider = true
     @ViewBuilder var content: Content
 
-    init(_ title: String, divider: Bool = true, @ViewBuilder content: () -> Content) {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
-        self.divider = divider
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.app(.subheadline, weight: .medium))
-                .foregroundStyle(Palette.ink)
-                .accessibilityAddTraits(.isHeader)
+            PanelHeading(title)
             content
         }
-        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(Palette.border).frame(height: 1) }
-        }
     }
 }
 
 private struct ProfileServerRow: View {
-    var divider = true
     @Environment(AppModel.self) private var model
     @Environment(Dashboard.self) private var dashboard
 
     var body: some View {
         @Bindable var model = model
-        ProfileBlock("Server", divider: divider) {
+        ProfileBlock("Server") {
             TextField("https://health.mcfly.bot", text: $model.serverText)
                 .keyboardType(.URL)
                 .textContentType(.URL)
@@ -157,18 +122,18 @@ private struct ProfileServerRow: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .onSubmit { Task { await dashboard.start() } }
-                .profileInput()
+                .inputBox()
                 .accessibilityLabel("Server address")
                 .accessibilityIdentifier("serverURL")
             Text(accountText)
-                .font(.app(.footnote))
-                .foregroundStyle(Palette.ink2)
+                .font(.app(.small))
+                .foregroundStyle(Palette.muted)
                 .accessibilityIdentifier("serverState")
             ProfileFine("The dashboard reads from your healthOS server, which merges Apple Health with WHOOP.")
             if dashboard.phase == .signIn {
                 // The sign-in screen is on Home.
                 Button("Sign in") { dashboard.open(.home) }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .accessibilityIdentifier("profileSignIn")
             }
         }
@@ -190,13 +155,12 @@ private struct ProfileServerRow: View {
 }
 
 private struct ProfileSyncRow: View {
-    var divider = true
     @Environment(AppModel.self) private var model
     @Environment(Dashboard.self) private var dashboard
 
     var body: some View {
         @Bindable var model = model
-        ProfileBlock("Sync", divider: divider) {
+        ProfileBlock("Sync") {
             // The token sends to one account (IngestTokenOwner): say why nothing goes up.
             if dashboard.ingestOwner.paused {
                 ProfileIconLine("pause.circle", "Signed out. This iPhone's Health data isn't sent until someone signs in.")
@@ -207,7 +171,7 @@ private struct ProfileSyncRow: View {
             }
             HStack(spacing: 10) {
                 Button("Sync now") { Task { await model.syncAll(force: true) } }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .disabled(model.syncingSources || !model.serverValid)
                     .accessibilityIdentifier("syncNow")
                 if model.syncingSources { ProgressView() }
@@ -220,16 +184,15 @@ private struct ProfileSyncRow: View {
                 ProfileIconLine("clock.arrow.circlepath", "Sending older history: \(model.backfillLeft) day\(model.backfillLeft == 1 ? "" : "s") left. Continues while the app is open.")
             }
             ProfileField("Ingest token") {
-                SecureField("", text: $model.token)
+                SecureField("Ingest token", text: $model.token, prompt: Text(""))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                    .profileInput()
-                    .accessibilityLabel("Ingest token")
+                    .inputBox()
                     .accessibilityIdentifier("token")
             }
             Button("Test connection") { Task { await model.testConnection() } }
-                .buttonStyle(ProfilePillStyle())
+                .buttonStyle(.btn(small: true))
                 .disabled(!model.serverValid || model.token.isEmpty || model.working)
                 .accessibilityIdentifier("testConnection")
             ProfileFine("One tap syncs both: this iPhone's Apple Health data goes to your account, and the server refreshes WHOOP. It also runs when you open the app. Get your ingest token on the dashboard under Integrations → iPhone app.")
@@ -237,7 +200,7 @@ private struct ProfileSyncRow: View {
     }
 }
 
-/// When it last synced, with Home's dot (orange syncing, green within 24 hours, red after), then how the last Sync
+/// When it last synced, as Home says it, then how the last Sync
 /// went: the last Sync this launch, or before one, the last Apple Health push (maybe from the background).
 private struct ProfileLastSync: View {
     let status: SourcesSyncStatus?
@@ -261,15 +224,14 @@ private struct ProfileLastSync: View {
 }
 
 private struct ProfileHealthRow: View {
-    var divider = true
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
-        ProfileBlock("Health data", divider: divider) {
+        ProfileBlock("Health data") {
             if !model.healthRequested {
                 Button("Allow Health access") { Task { await model.requestHealthAccess() } }
-                    .buttonStyle(ProfilePillStyle(.accent))
+                    .buttonStyle(.btnPrimary(small: true))
                     .accessibilityIdentifier("allowHealth")
             }
             ProfileSwitch("Sync in the background", text: "Background sync runs when Health gets new data, as often as iOS allows (hourly for steps). Health data can't be read while the phone is locked.",
@@ -277,7 +239,6 @@ private struct ProfileHealthRow: View {
                 .accessibilityIdentifier("backgroundSync")
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text("First upload covers")
-                    .font(.app(size: 14, weight: .medium, relativeTo: .subheadline))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
                 Menu {
@@ -287,10 +248,12 @@ private struct ProfileHealthRow: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(model.history.label)
-                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
                     }
-                    .font(.app(size: 14, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.accentText)
+                    .font(.app(.text))
+                    .foregroundStyle(Palette.ink)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("First upload covers")
                 .accessibilityValue(model.history.label)
@@ -302,7 +265,6 @@ private struct ProfileHealthRow: View {
 
 /// The Monday reminder for McFly's weekly digest (Insights under More).
 private struct ProfileDigestRow: View {
-    var divider = true
     @Environment(Dashboard.self) private var dashboard
     @Environment(\.openURL) private var openURL
     @State private var on = DigestNotifications.enabled
@@ -316,7 +278,7 @@ private struct ProfileDigestRow: View {
         case .available: true
         case .notSetUp, .off: false
         }
-        ProfileBlock("Notifications", divider: divider) {
+        ProfileBlock("Notifications") {
             ProfileSwitch("Weekly digest", text: footer(mcfly: mcfly), isOn: toggle)
                 .disabled(mcfly == false && !on)
                 .accessibilityIdentifier("weeklyDigest")
@@ -324,7 +286,7 @@ private struct ProfileDigestRow: View {
                 Button("Open notification settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 }
-                .buttonStyle(ProfilePillStyle())
+                .buttonStyle(.btn(small: true))
             }
         }
         .task {
@@ -378,8 +340,8 @@ private struct ProfileIconLine: View {
             Image(systemName: systemImage).imageScale(.small).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.app(.footnote))
-        .foregroundStyle(bad ? Palette.critical : Palette.ink2)
+        .font(.app(.small))
+        .foregroundStyle(bad ? Palette.error : Palette.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
