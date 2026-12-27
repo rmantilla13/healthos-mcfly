@@ -9,11 +9,6 @@ import Observation
 enum JournalWords {
     static let title = "How are you feeling today?"
     static let sub = "A few words, and a mood if you like. Only you can see your journal."
-    static let opening = "Opening your private journal…"
-    /// The web adds "Try Refresh." (its top bar's button); the iPhone has Try again under it, and pull to refresh.
-    static let couldNotOpen = "Couldn't open your journal."
-    static let tryAgain = "Try again"
-    static let newCheckIn = "New check-in"
     static let moods = "How you feel, if you'd like to say"
     static let box = "Your check-in"
     static let placeholder = "A thought, a feeling, a little context."
@@ -21,29 +16,39 @@ enum JournalWords {
     static let saving = "Saving…"
     static let saved = "Saved. Only you can see this."
     static let stillHere = "Your check-in is still here."
+    static let moodTitle = "Your mood, last \(JournalText.recentDays) days"
+    static let noMoods = "Choose a mood when you write, and it shows here day by day."
     static let history = "Earlier check-ins"
     static let empty = "Your journal is empty. Write your first check-in above."
     /// The open Duo's split, where the composer is beside the check-ins (leading, so no "left" or "right" either).
     static let emptyBeside = "Your journal is empty. Write your first check-in."
-    static func noneRecent(_ days: Int) -> String { "No check-ins in the last \(days) days." }
+    static let noneRecent = "No check-ins in the last \(JournalText.recentDays) days."
     static let showEarlier = "Show earlier check-ins"
     static let loading = "Loading…"
     static let moreFailed = "Couldn't load your earlier check-ins. Try again."
     static let privacy = "Your journal is private. It isn't shared on the Family board, in peer comparisons, or with Ask McFly."
     static let deleteAll = "Delete all check-ins"
-    static let deleteAllAsk = "Delete every check-in in your journal? This can’t be undone."
+    static let deleteAllAsk = "Delete every check-in in your journal?"
+    static let noUndoAll = "This can't be undone."
     static let edit = "Edit"
-    static let delete = "Delete"
+    static let delete = "Delete check-in"
+    static let noUndo = "It can't be undone."
     static let saveChanges = "Save changes"
-    static let cancel = "Cancel"
     static let writeAFew = "Write a few words, or delete the check-in instead."
-    static func deleteAsk(_ when: String) -> String { "Delete the check-in from \(when)? It can’t be undone." }
+    static func editTitle(_ when: String) -> String { "Check-in from \(when)" }
+    static func deleteAsk(_ when: String) -> String { "Delete the check-in from \(when)?" }
     static func editLabel(_ when: String) -> String { "Edit the check-in from \(when)" }
-    static func deleteLabel(_ when: String) -> String { "Delete the check-in from \(when)" }
     static func moodFor(_ when: String) -> String { "Mood for the check-in from \(when)" }
     static func boxFor(_ when: String) -> String { "The check-in from \(when)" }
     /// The iPhone's own: a server older than the journal (its catch-all 404) has none to show.
     static let notHere = "This server doesn't have a journal yet."
+
+    /// "Each mark is one check-in, most often Good and Okay." Three or more tied say nothing.
+    static func marks(_ moods: [Mood]) -> String {
+        let counts = Mood.allCases.map { mood in (mood, moods.filter { $0 == mood }.count) }
+        let most = counts.map(\.1).max() ?? 0, top = counts.filter { $0.1 == most }.map(\.0.label)
+        return "Each mark is one check-in\(most > 1 && top.count < 3 ? ", most often \(top.joined(separator: " and "))" : "")."
+    }
 }
 
 /// The web's rules for the words and the times a check-in shows.
@@ -78,49 +83,19 @@ enum JournalText {
         return "\(left.formatted(.number.locale(locale))) \(left == 1 ? "character" : "characters") left"
     }
 
-    /// A kept HH:MM as this device writes times: "9:41 PM", or "21:41" (the device's 12- or 24-hour setting).
-    static func clock(_ hhmm: String, locale: Locale = .autoupdatingCurrent) -> String {
-        let parts = hhmm.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2, let date = utc.date(from: DateComponents(year: 1970, month: 1, day: 1, hour: parts[0], minute: parts[1])) else { return hhmm }
-        let format = DateFormatter()
-        format.locale = locale
-        format.timeZone = utc.timeZone
-        format.dateStyle = .none
-        format.timeStyle = .short
-        return format.string(from: date)
-    }
-
     /// Today, Yesterday, or "Mon, Oct 19" (with the year when it isn't this year), against the person's own today.
-    static func day(_ date: String, today: String, locale: Locale = .autoupdatingCurrent) -> String {
-        guard let d = parse(date), let t = parse(today) else { return date }
-        let apart = utc.dateComponents([.day], from: d, to: t).day ?? 0
-        if apart == 0 { return "Today" }
-        if apart == 1 { return "Yesterday" }
-        let format = DateFormatter()
-        format.locale = locale
-        format.timeZone = utc.timeZone
-        format.setLocalizedDateFormatFromTemplate(date.prefix(4) == today.prefix(4) ? "EEEMMMd" : "EEEMMMdyyyy")
-        return format.string(from: d)
+    static func day(_ date: String, today: String) -> String {
+        switch Fmt.daysBetween(date, today) {
+        case 0: "Today"
+        case 1: "Yesterday"
+        default: Fmt.longDate(date)
+        }
     }
 
-    /// How a check-in is named to VoiceOver and in its delete question: "today at 9:41 PM", "Mon, Oct 19 at 8:05 AM".
-    static func when(day: String, clock: String) -> String {
-        "\(day == "Today" || day == "Yesterday" ? day.lowercased() : day) at \(clock)"
-    }
-
-    /// "Friday 9:41 PM" in the person's own time zone (the device's when the server names none, or one it doesn't know).
-    static func now(_ now: Date, timeZone: String?, locale: Locale = .autoupdatingCurrent) -> String {
-        let zone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .autoupdatingCurrent
-        let weekday = DateFormatter()
-        weekday.locale = locale
-        weekday.timeZone = zone
-        weekday.setLocalizedDateFormatFromTemplate("EEEE")
-        let time = DateFormatter()
-        time.locale = locale
-        time.timeZone = zone
-        time.dateStyle = .none
-        time.timeStyle = .short
-        return "\(weekday.string(from: now)) \(time.string(from: now))"
+    /// A check-in inside a sentence: "today at 9:41 PM", "Mon, Oct 19 at 8:05 AM".
+    static func when(_ entry: JournalEntry, today: String) -> String {
+        let day = day(entry.date, today: today)
+        return "\(day == "Today" || day == "Yesterday" ? day.lowercased() : day) at \(Fmt.clockTime(entry.time))"
     }
 
     /// The check-ins by day, in the order they came (newest first).
@@ -130,27 +105,6 @@ enum JournalText {
             if out.last?.date == entry.date { out[out.count - 1].entries.append(entry) } else { out.append((entry.date, [entry])) }
         }
         return out
-    }
-
-    /// Softer colours for the harder days, the app's sage for the good ones; the word always says which (MOOD_BADGE).
-    static func tone(_ mood: Mood) -> Badge.Tone {
-        switch mood {
-        case .rough, .low: .peach
-        case .okay: .muted
-        case .good, .great: .sage
-        }
-    }
-
-    private static let utc: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }()
-
-    private static func parse(_ date: String) -> Date? {
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 }
 
@@ -210,8 +164,9 @@ final class JournalModel {
     /// `data` is the answer for `days` (false while earlier check-ins are asked for and not here yet).
     private(set) var current = false
     private(set) var loading = false
-    /// The last read failed (a 500, offline): never "not on this server".
-    private(set) var failed = false
+    /// Why the last read failed (a 500, offline): never "not on this server".
+    private(set) var error: String?
+    var failed: Bool { error != nil }
     /// The server has no journal (an older one's catch-all 404).
     private(set) var missing = false
     @ObservationIgnored private var reads = 0
@@ -223,6 +178,12 @@ final class JournalModel {
     private(set) var saved = false
     private(set) var saveError: String?
     private(set) var deleteAllError: String?
+    /// The check-ins with a mood in the last 90 days, oldest first: the chart's marks.
+    var noted: [JournalEntry] {
+        guard let data else { return [] }
+        let from = Day.add(data.today, 1 - JournalText.recentDays)
+        return data.entries.filter { $0.mood != nil && $0.date >= from }.reversed()
+    }
 
     init(calls: Calls) { self.calls = calls }
 
@@ -240,7 +201,7 @@ final class JournalModel {
 
     /// The empty line, in the two panes without the web's "above" (the composer is beside it there).
     func emptyLine(split: Bool) -> String {
-        if data?.older == true { return JournalWords.noneRecent(JournalText.recentDays) }
+        if data?.older == true { return JournalWords.noneRecent }
         return split ? JournalWords.emptyBeside : JournalWords.empty
     }
 
@@ -254,7 +215,7 @@ final class JournalModel {
             let answer = try await calls.read(asked)
             guard mine == reads else { return }
             loading = false
-            failed = false
+            error = nil
             guard let answer else {
                 missing = true
                 return
@@ -262,14 +223,13 @@ final class JournalModel {
             missing = false
             data = answer
             current = asked == days
-            settle(answer.entries)
         } catch is CancellationError {
             // Someone else is here now: the page goes with the person.
             if mine == reads { loading = false }
         } catch {
             guard mine == reads else { return }
             loading = false
-            failed = true
+            self.error = Self.message(error)
         }
     }
 
@@ -326,122 +286,23 @@ final class JournalModel {
         return true
     }
 
-    // MARK: Changing a check-in in place
+    // MARK: Changing a check-in
 
-    /// A check-in being changed in place (the web's Entry state). It's kept here, not in the row, so a fold that
-    /// rebuilds the entries (the open Duo's panes) keeps the words being typed. Memory only.
-    struct Edit: Equatable {
-        var text: String
-        var mood: Mood?
-        var busy = false
-        var error: String?
+    /// Save changes (PATCH): the words and mood replace the kept ones, and show at once. What went wrong is thrown, so
+    /// the sheet stays open with what was typed.
+    func change(_ entry: JournalEntry, text: String, mood: Mood?) async throws {
+        let saved = try await calls.update(entry.id, Self.trimmed(text), mood)
+        if let i = data?.entries.firstIndex(where: { $0.id == saved.id }) { data?.entries[i] = saved }
+        Task { await load() }
     }
 
-    /// The check-ins open for changing, by id (the web lets several be open at once).
-    private(set) var edits: [String: Edit] = [:]
-    /// What a change saved, shown until a read brings the check-in as changed (or newer).
-    private(set) var justSaved: [String: JournalEntry] = [:]
-    /// What went wrong deleting a check-in, under it.
-    private(set) var rowErrors: [String: String] = [:]
-    /// The check-in whose box takes the cursor once it shows (Edit was pressed); taken once.
-    var focusEdit: String?
-    /// The Edit button VoiceOver goes back to when a change is closed; taken once.
-    var refocusEdit: String?
-
-    /// The words and mood a check-in shows: what was just saved until the read with it comes.
-    func shown(_ entry: JournalEntry) -> (text: String, mood: Mood?) {
-        let entry = justSaved[entry.id] ?? entry
-        return (entry.text, entry.mood)
-    }
-
-    /// Edit: the check-in as it is now (it may have changed on another device since), with the cursor after its words.
-    func startEdit(_ entry: JournalEntry) {
-        let now = justSaved[entry.id] ?? entry
-        edits[entry.id] = Edit(text: now.text, mood: now.mood)
-        rowErrors[entry.id] = nil
-        focusEdit = entry.id
-    }
-
-    func setEditText(_ id: String, _ text: String) {
-        guard edits[id] != nil else { return }
-        let kept = JournalText.clamp(text)
-        guard kept != edits[id]?.text else { return }
-        edits[id]?.text = kept
-    }
-
-    func setEditMood(_ id: String, _ mood: Mood?) {
-        edits[id]?.mood = mood
-    }
-
-    /// Cancel (Escape on the web): closed, nothing sent, and back to its Edit button. Not while it saves.
-    func cancelEdit(_ id: String) {
-        guard let edit = edits[id], !edit.busy else { return }
-        edits[id] = nil
-        refocusEdit = id
-    }
-
-    /// Save changes (PATCH): the words and mood replace the kept ones. On a failure the editor stays open with what
-    /// was typed and the server's words under it. True when it went through.
-    @discardableResult
-    func saveEdit(_ entry: JournalEntry) async -> Bool {
-        guard let edit = edits[entry.id], !edit.busy else { return false }
-        let words = Self.trimmed(edit.text)
-        guard !words.isEmpty else {
-            edits[entry.id]?.error = JournalWords.writeAFew
-            return false
-        }
-        edits[entry.id]?.busy = true
-        edits[entry.id]?.error = nil
-        do {
-            justSaved[entry.id] = try await calls.update(entry.id, words, edit.mood)
-        } catch is CancellationError {
-            edits[entry.id]?.busy = false
-            return false
-        } catch {
-            edits[entry.id]?.busy = false
-            edits[entry.id]?.error = Self.message(error)
-            return false
-        }
-        edits[entry.id] = nil
-        refocusEdit = entry.id
-        await load()
-        return true
-    }
-
-    /// Deletes a check-in, after asking: true when it's gone (a 404 says it already was), else what went wrong shows
-    /// under it.
-    @discardableResult
-    func delete(_ entry: JournalEntry) async -> Bool {
-        rowErrors[entry.id] = nil
+    /// Deletes a check-in, after asking; one that's already gone (a 404) counts as deleted.
+    func delete(_ entry: JournalEntry) async throws {
         do {
             try await calls.delete(entry.id)
-        } catch is CancellationError {
-            return false
-        } catch let error as APIError {
-            guard case .server(404, _) = error else {
-                rowErrors[entry.id] = Self.message(error)
-                return false
-            }
-        } catch {
-            rowErrors[entry.id] = Self.message(error)
-            return false
-        }
-        edits[entry.id] = nil
-        await load()
-        return true
-    }
-
-    /// After a read: what's open for a check-in that's gone goes with it, and a just-saved change goes once the read
-    /// has it (or something newer).
-    private func settle(_ entries: [JournalEntry]) {
-        var byId: [String: JournalEntry] = [:]
-        for entry in entries where byId[entry.id] == nil { byId[entry.id] = entry }
-        edits = edits.filter { byId[$0.key] != nil }
-        rowErrors = rowErrors.filter { byId[$0.key] != nil }
-        justSaved = justSaved.filter { id, saved in
-            guard let read = byId[id] else { return false }
-            return (read.updatedAt ?? 0) < (saved.updatedAt ?? 0)
-        }
+        } catch APIError.server(404, _) {}
+        data?.entries.removeAll { $0.id == entry.id }
+        Task { await load() }
     }
 
     /// "Delete all check-ins", after asking.

@@ -28,8 +28,8 @@ struct RootView: View {
             // DM Sans for any text that doesn't set its own font (Form rows, labels, fields), and the web's green switches.
             // No colour for all text here: a foreground style set this high also recolours Form headers, footers and
             // values and text buttons to the one ink, flattening the system's greys; views set ink themselves.
-            .font(.app(.body))
-            .tint(Palette.tint)
+            .font(.app(.text))
+            .tint(Palette.accent)
             .toggleStyle(.appSwitch)
             .onAppear {
                 sync.dashboard = dashboard

@@ -18,8 +18,8 @@ extension APIClient {
 
 /// A sheet built on the phone for a server without one for this metric: the window's values from GET /api/trends (the
 /// readings TrendsLoader shows), or the day's hours from GET /api/day, with the figures the server would put beside them.
-/// The server's own parts (where the latest reading sits, its sentence, which devices sent what) need the server, so
-/// they're left out rather than guessed. It reads through the Dashboard (`trends`, `day(date:)`), so what it reads also
+/// The server's own parts (the window before, which devices sent what) need the server, so they're left out rather than
+/// guessed. It reads through the Dashboard (`trends`, `day(date:)`), so what it reads also
 /// sits in the Dashboard's in-memory caches that every page shares: kept past the sheet, cleared on sign-out.
 enum MetricSheetFallback {
     /// The metric route is there but doesn't know this metric: a server from before it had a sheet.
@@ -92,21 +92,27 @@ enum MetricSheetFallback {
             days: counted.count, partialToday: partialToday, headline: headline, tiles: tiles, latest: last, goal: goal)
     }
 
-    /// One day by the hour from GET /api/day, headlined as the Day view says it (DayReading). nil `day` (a server
+    /// One day by the hour from GET /api/day: the day's total so far, or the latest hour's average. nil `day` (a server
     /// without hours, or none for this metric) has nothing to show, and the sheet says where hours come from.
     static func daySheet(_ key: MetricKey, day: DayData?, date: String, today: String, goal: Double?) -> MetricSheetData {
         let info = key.info
-        let on = day?.date ?? date
-        let isToday = on >= (day?.today ?? today)
+        let on = day?.date ?? date, today = day?.today ?? today, isToday = on >= today
         let series = day?.metrics[key.rawValue]
         let own = day.map { DayData(date: $0.date, today: $0.today, asOf: $0.asOf, metrics: series.map { [key.rawValue: $0] } ?? [:]) }
         var headline = MetricFigure(label: isToday ? "Today" : "That day", value: nil, unit: info.unit)
-        if let own, let series, let hour = key.hourMetric {
-            let reading = DayReading(metric: hour, series: series, data: own)
-            let label = hour.kind == .running ? (isToday ? "So far today" : "Whole day") : (isToday ? "Latest hour" : "Last hour with a reading")
-            headline = MetricFigure(label: label, value: reading.value, unit: info.unit, note: reading.note)
+        if let own, let series {
+            let through = DayMath.through(date: on, today: today, asOf: own.asOf)
+            if key == .heartRate {
+                if let h = DayMath.lastReading(series.hours, through: through) {
+                    headline = MetricFigure(label: isToday ? "Latest hour" : "Last hour with a reading", value: series.hours[h], unit: info.unit, note: "\(DayMath.hourSpan(h)) average")
+                }
+            } else {
+                // The day's own count stands when it's ahead of the hours: they're then only part of the day.
+                let run = through.flatMap { DayMath.cumulative(series.hours, through: $0)[$0] }
+                headline = MetricFigure(label: isToday ? "So far today" : "Whole day", value: [run, series.total?.value].compactMap { $0 }.max(), unit: info.unit, note: through == nil ? "no hourly readings" : nil)
+            }
         }
-        return MetricSheetData(key: key, range: .day, ranges: info.ranges, from: on, to: on, today: day?.today ?? today, day: own,
+        return MetricSheetData(key: key, range: .day, ranges: info.ranges, from: on, to: on, today: today, day: own,
                                days: headline.value == nil ? 0 : 1, headline: headline, goal: goal)
     }
 

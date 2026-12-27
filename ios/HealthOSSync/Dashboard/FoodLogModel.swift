@@ -3,7 +3,7 @@ import Foundation
 /// The food log's reads and writes, and keeping Apple Health in step with them. Every change reloads what the other
 /// Nutrition tabs show: healthOS's log is one of the apps a day's totals are picked from.
 extension Dashboard {
-    /// The last `days` days of the log; nil from a server without it (the Log tab then hides).
+    /// The last `days` days of the log; nil from a server without it.
     /// An answer that lands once someone else is signed in (or after a Sign out, or on another server) is dropped,
     /// so its `can` never says what the next person can do (`fetchForThisSession`).
     func loadFoodLog(days: Int = 14) async throws -> FoodLog? {
@@ -13,15 +13,14 @@ extension Dashboard {
         return log
     }
 
-    /// One day of the log (nil date: today), for Nutrition's Today; nil from a server older than it, which shows the
-    /// Log tab's days instead (`loadFoodLog`).
+    /// One day of the log (nil date: today), for Nutrition's Log tab; nil from a server older than it.
     func loadFoodLogDay(date: String?) async throws -> FoodLogDay? {
         let day = try await fetchForThisSession { try await $0.foodLogDay(date: date) }
         availability.heard(foodCan: day?.can)
         return day
     }
 
-    /// Asks once per server whether it has the food log, so the Log tab shows only where it works.
+    /// Asks once per server whether it has the food log, so nothing is kept in step with one that hasn't.
     func probeFoodLog() async {
         guard foodLogAvailable == nil, nutritionOn else { return }
         _ = try? await loadFoodLog(days: 1)

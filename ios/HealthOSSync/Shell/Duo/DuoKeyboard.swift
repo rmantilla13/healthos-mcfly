@@ -191,7 +191,7 @@ private struct DuoFieldDone: ViewModifier {
                 content
                 if focused && !inBar {
                     Button("Done", action: hideKeyboard)
-                        .buttonStyle(.quietPill)
+                        .buttonStyle(.btn)
                         .accessibilityHint("Closes the keyboard")
                         .accessibilityIdentifier("fieldDone")
                 }

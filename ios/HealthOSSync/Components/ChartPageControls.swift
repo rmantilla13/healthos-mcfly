@@ -2,14 +2,14 @@ import Charts
 import SwiftUI
 import UIKit
 
-// What the web's chart pages (Vitals, Body, Sleep) share from Detail.tsx: the day picker, the range picker and the
+// What the web's chart pages (Vitals, Body, Sleep) share from src/ui/ui.tsx: the day picker, the range picker and the
 // page's tabs. Here once, so slices H, I and J build their pages from the same pieces. A page keeps its own selection;
 // its first one comes from its route's query (`dashboard.request(for:)` on a tab, the `query` its init gets under More).
 // On a page split on the iPhone Duo's fold each keeps to one side (D10): the tabs to the leading side, the range and day
 // pickers no wider than the narrower side. They read the page's fold, so put them in the page's content, full width
 // (the tabs) or in a full-width header row (the pickers).
 
-/// A chart page's range (RANGES in Detail.tsx): 7 days to a year, and Day once the page has hourly data (DAY_RANGE).
+/// A chart page's range (RANGES in src/ui/ui.tsx): 7 days to a year, and Day once the page has hourly data (DAY_RANGE).
 struct ChartRange: Hashable, Identifiable {
     let days: Int
     let label: String
@@ -24,54 +24,101 @@ struct ChartRange: Hashable, Identifiable {
     static let withDay = [day] + standard
 }
 
-/// The range picker (RangeFilters): the ranges in a soft well, the chosen one raised on white. One row where they fit;
-/// at the largest text sizes they wrap onto more rows inside the well, never breaking a label or hiding one off the
-/// edge. Bind it to `dashboard.rangeDays` so the range follows the person from page to page, as the web's does in a
-/// session.
-struct RangeFilters: View {
-    @Binding var days: Int
-    var ranges: [ChartRange] = ChartRange.standard
+/// One of a few, side by side (.seg): the options in a well, the chosen one raised. An option with an icon shows only
+/// that; its label is read out. One row where they fit; at the largest text sizes they wrap onto more rows inside the
+/// well, never breaking a label or hiding one off the edge.
+struct Segmented<Value: Hashable>: View {
+    struct Option {
+        let value: Value
+        let label: String
+        var icon: String?
+    }
+
+    let label: String
+    @Binding var value: Value
+    let options: [Option]
     @Environment(\.duoFold) private var fold
     @Environment(\.duoContentWidth) private var contentWidth
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ label: String, value: Binding<Value>, options: [Option]) {
+        self.label = label
+        _value = value
+        self.options = options
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            well(HStack(spacing: 0) { chips }).fixedSize()
-            well(WrapLayout(spacing: 0, lineSpacing: 0) { chips }).fixedSize(horizontal: false, vertical: true)
+            well(HStack(spacing: 0) { choices }).fixedSize()
+            well(WrapLayout(spacing: 0, lineSpacing: 0) { choices }).fixedSize(horizontal: false, vertical: true)
         }
         // On a page split on the fold (the iPhone Duo open), never wider than the narrower side, so wherever its row
         // puts it (trailing, after the page's line, or under it) it sits wholly on one side. Elsewhere this changes
         // nothing.
-        .frame(maxWidth: contentWidth.flatMap { fold.narrowerSide(width: $0) })
+        .atMost(contentWidth.flatMap { fold.narrowerSide(width: $0) })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Date range")
+        .accessibilityLabel(label)
+        .sensoryFeedback(.selection, trigger: value)
     }
 
-    private var chips: some View {
-        ForEach(ranges) { range in
-            let on = range.days == days
-            Button(range.label) { days = range.days }
-                .buttonStyle(.plain)
-                .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                .foregroundStyle(on ? Palette.ink : Palette.ink2)
+    private var choices: some View {
+        ForEach(options, id: \.value) { option in
+            let on = option.value == value
+            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+            Button { value = option.value } label: {
+                Group {
+                    if let icon = option.icon { Image(systemName: icon).font(.system(size: 14, weight: .medium)) } else { Text(option.label) }
+                }
+                .font(.app(.small, weight: .medium))
+                .foregroundStyle(on && isEnabled ? Palette.ink : Palette.muted)
                 .lineLimit(1)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background {
-                    if on {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.surface)
-                            .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
-                    }
-                }
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .frame(minHeight: 34)
+                .background { if on { shape.fill(Palette.surface).overlay(shape.strokeBorder(Palette.mark)) } }
+                // The well's own edge counts as the option's, so each answers to a finger 44 points tall.
+                .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(option.label)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 
-    private func well(_ chips: some View) -> some View {
-        chips
-            .padding(3)
-            .background(Palette.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.border))
+    private func well(_ choices: some View) -> some View {
+        choices.padding(3).background(Palette.line, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// At most `width` wide, and no wider than its content: `.frame(maxWidth:)` would fill that width and centre a small
+/// control in it, away from the edge its row puts it at.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    private func capped(_ proposal: ProposedViewSize) -> ProposedViewSize { .init(width: proposal.width.map { min($0, width) }, height: proposal.height) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(capped(proposal)) ?? .zero
+        return CGSize(width: min(size.width, width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+private extension View {
+    /// nil: as wide as it likes.
+    func atMost(_ width: CGFloat?) -> some View { AtMost(width: width ?? .infinity) { self } }
+}
+
+/// The range picker (RangePicker). Bind it to `dashboard.rangeDays` so the range follows the person from page to page,
+/// as the web's does in a session.
+struct RangeFilters: View {
+    @Binding var days: Int
+    var ranges: [ChartRange] = ChartRange.standard
+
+    var body: some View {
+        Segmented("How far back", value: $days, options: ranges.map { .init(value: $0.days, label: $0.label) })
     }
 }
 
@@ -81,30 +128,34 @@ struct PageTab: Hashable, Identifiable {
     let label: String
 }
 
-/// A page's tabs (Tabs in Detail.tsx): pills, the chosen one in ink with white words. Scrolls sideways when they don't
-/// fit, never wrapping a label.
+/// A page's tabs (Tabs in src/ui/ui.tsx): words, the chosen one in ink over the accent. They scroll sideways when they
+/// don't fit, never wrapping a label.
 struct PageTabs: View {
     let tabs: [PageTab]
     @Binding var selection: String
     /// What the tabs are, for VoiceOver ("Sleep sections").
     let label: String
+    /// More rows instead of scrolling sideways, for tabs of any number (Family's people).
+    var wraps = false
 
     @Environment(\.duoFold) private var fold
 
     var body: some View {
         Group {
-            if fold.splits {
+            if fold.splits || wraps {
                 // On a page split on the fold, the tabs keep to the leading side (`duoOneSide`): one row where they
                 // fit, and at the largest text sizes more rows there, so no tab is hidden past the fold or cut off at it.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) { pills }.fixedSize()
-                    WrapLayout(spacing: 4, lineSpacing: 4) { pills }.fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 24) { words }.fixedSize()
+                    WrapLayout(spacing: 24, lineSpacing: 0) { words }.fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // A tab is pressed up to 8 pt past its word, which mustn't reach the fold.
+                .padding(.trailing, fold.splits ? 8 : 0)
             } else {
                 // Elsewhere they're as they were: one row that scrolls sideways when it doesn't fit.
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) { pills }
+                    HStack(spacing: 24) { words }
                 }
             }
         }
@@ -113,65 +164,76 @@ struct PageTabs: View {
         .accessibilityLabel(label)
     }
 
-    private var pills: some View {
+    private var words: some View {
         ForEach(tabs) { tab in
             let on = tab.id == selection
-            Button(tab.label) { selection = tab.id }
-                .buttonStyle(.plain)
-                .font(.app(size: 13, weight: .medium, relativeTo: .footnote))
-                .foregroundStyle(on ? Palette.surface : Palette.ink2)
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
-                .background(on ? Palette.ink : .clear, in: Capsule())
-                .accessibilityAddTraits(on ? .isSelected : [])
+            Button { selection = tab.id } label: {
+                Text(tab.label)
+                    .font(.app(.text, weight: .medium))
+                    .foregroundStyle(on ? Palette.ink : Palette.muted)
+                    .lineLimit(1)
+                    .frame(minHeight: 44)
+                    .overlay(alignment: .bottom) { if on { Rectangle().fill(Palette.accent).frame(height: 2) } }
+                    .contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 }
 
-/// The previous and next day (DayNav): the day in words ("Today", "Yesterday", "3 days ago", a date), then ‹ and ›.
-/// `date` nil is today; the next day never passes today.
+/// The day being shown, which opens a calendar, with the one before and after it (DayNav). `date` nil is today; the next
+/// day never passes today. `long`: "Tuesday, December 22", where there's room.
 struct DayNav: View {
     let today: String
     @Binding var date: String?
-    /// The day in words; Today, Yesterday, a few days ago or the date when nil.
-    var label: ((String) -> String)?
+    var long = false
+    @State private var picking = false
     @Environment(\.duoFold) private var fold
     @Environment(\.duoContentWidth) private var contentWidth
 
+    /// The first day a calendar goes back to.
+    private static let first = "2000-01-01"
+
+    static func words(_ day: String, today: String, long: Bool) -> String {
+        let near = day == today ? "Today" : day == Day.add(today, -1) ? "Yesterday" : nil
+        return long ? "\(near ?? Fmt.day(day, "EEEE")), \(Fmt.day(day, "MMMMd"))" : near ?? Fmt.day(day, "EEEMMMd")
+    }
+
     var body: some View {
-        let current = date ?? today
-        HStack(spacing: 6) {
-            Text(label?(current) ?? Fmt.relativeDay(current, today: today))
-                .font(.app(size: 13, relativeTo: .footnote))
-                .foregroundStyle(Palette.ink2)
-                .padding(.trailing, 6)
-            step("chevron.left", "Previous day") { date = Day.add(current, -1) }
-            step("chevron.right", "Next day") {
-                let next = Day.add(current, 1)
-                date = next >= today ? nil : next
+        let day = date ?? today
+        HStack(spacing: 0) {
+            Button { picking = true } label: {
+                Text(Self.words(day, today: today, long: long))
+                    .font(.app(.text, weight: .medium))
+                    .underline(pattern: .dot, color: Palette.mark)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .disabled(current >= today)
+            .buttonStyle(.plain)
+            .accessibilityHint("Go to a day")
+            .padding(.trailing, 4)
+            IconButton("chevron.left", "Previous day") { date = Day.add(day, -1) }.disabled(day <= Self.first)
+            IconButton("chevron.right", "Next day") { go(Day.add(day, 1)) }.disabled(day >= today)
         }
         // On a page split on the fold, never wider than the narrower side (put it in the header's trailing group, or as
         // its own leading and trailing groups); elsewhere this changes nothing.
-        .frame(maxWidth: contentWidth.flatMap { fold.narrowerSide(width: $0) })
+        .atMost(contentWidth.flatMap { fold.narrowerSide(width: $0) })
+        .popover(isPresented: $picking) {
+            DatePicker("Go to a day", selection: Binding(get: { Fmt.chartDate(day) }, set: { go(Day.of($0)); picking = false }),
+                       in: Fmt.chartDate(Self.first)...Fmt.chartDate(today), displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .tint(Palette.accent)
+                .padding(12)
+                .frame(minWidth: 320)
+                .presentationCompactAdaptation(.popover)
+                .presentationBackground(Palette.surface)
+        }
     }
 
-    private func step(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.footnote.weight(.semibold))
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(Palette.ink2)
-                .frame(width: 30, height: 30)
-                .background(Palette.surface, in: Circle())
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-    }
+    private func go(_ day: String) { date = day >= today ? nil : day }
 }
 
 // MARK: - Picking a point without stopping the page's scroll

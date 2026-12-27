@@ -3,8 +3,8 @@ import os
 
 // iPhone Duo: what the system says, read where it's used. Every iOS 27.1 read of the app lives here (D15): the vertical
 // bar's edge (toolbarVerticalEdge), the container margins and the reserved regions. Each is copied into plain values
-// (HorizontalEdge?, DuoMargins, CGRect), so no iOS 17 type ever stores a 27.1 one. Pages never call these; the scopes
-// (DuoScope, DuoFloatingRow) do.
+// (HorizontalEdge?, DuoMargins, CGRect), so no iOS 17 type ever stores a 27.1 one. Pages never call these; the scope
+// (DuoScope) does.
 //
 // In Debug builds only (F1, G0's control run, G1 and G2), launch arguments:
 // - `-duoLogDisplay YES`: readsDuoBarEdge() logs, on every change, the window size, the interface orientation, the size

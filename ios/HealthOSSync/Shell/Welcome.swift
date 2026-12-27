@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which welcome (the web's Onboarding `mode`): a new account's, over everything until it's done, or its steps again
-/// for anyone from Profile's Edit preferences (#/welcome).
+/// for anyone who opens #/welcome.
 enum OnboardingMode: String, Identifiable {
     case new, edit
     var id: String { rawValue }

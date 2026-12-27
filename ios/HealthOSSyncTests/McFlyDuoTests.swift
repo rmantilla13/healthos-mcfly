@@ -5,11 +5,11 @@ import XCTest
 
 // Ask McFly on iPhone Duo (duo/design.md §7 and §9c, slice E; decisions.md Q5): the page drawn in the Duo's states with
 // the fold put in, nothing tappable on the fold, the page kept whole across a band change (what's typed, the focus,
-// the thread's scroll view, the sheet, and nothing read again), the pill's corner, the key sheets, and the follow
+// the thread's scroll view, the sheet, and nothing read again), the key sheets, and the follow
 // across a reflow. The server is AIStubServer on 127.0.0.1, with made-up answers; nothing reaches a real server.
 //
 // TEST_RUNNER_DUO_SHOTS=<folder> writes the drawings (DuoSnapshot): d-<state>-<light|dark>[-<size>].png for the
-// conversation with charts, and d-empty-…, d-unavailable-…, d-pill-…, d-sheet-chatbot-…, d-sheet-openai-….
+// conversation with charts, and d-empty-…, d-unavailable-…, d-sheet-chatbot-…, d-sheet-openai-….
 
 /// What the page's conversation holds in a drawing.
 private enum McFlyScene: String, CaseIterable {
@@ -23,6 +23,7 @@ private enum McFlyScene: String, CaseIterable {
 
 @MainActor
 final class McFlyDuoTests: XCTestCase {
+    private let starters = McFlyWords.starters.map(\.ask)
     private var savedServer: String?
     private var stub: AIStubServer!
 
@@ -119,19 +120,19 @@ final class McFlyDuoTests: XCTestCase {
         var elements = try await host.elements()
         let question = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Your question" })
         XCTAssertLessThanOrEqual(question.accessibilityFrame.maxX, fold.lowerBound, "the composer keeps to the leading side")
-        let chart = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Bar chart: Sleep this week" })
+        let chart = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Sleep this week" })
         XCTAssertGreaterThanOrEqual(chart.accessibilityFrame.minX, fold.upperBound, "the chart is beside the conversation")
-        XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Chart: Sleep this week, beside the conversation" })
+        XCTAssertTrue(elements.contains { $0.accessibilityLabel == "Sleep this week, beside the conversation" })
         // The comparison and the sports go two to a row, side by side on the trailing side.
-        let compare = try XCTUnwrap(elements.first { $0.accessibilityLabel == "This month" })
-        let sport = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Running" })
+        let compare = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Steps a day" })
+        let sport = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Workouts this month" })
         XCTAssertEqual(compare.accessibilityFrame.minY, sport.accessibilityFrame.minY, accuracy: 40, "one row")
         XCTAssertLessThan(compare.accessibilityFrame.maxX, sport.accessibilityFrame.minX, "two columns")
 
         try await host.set(.innerLandscape(), typeSize: .accessibility3)
         elements = try await host.elements()
-        let compareAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "This month" })
-        let sportAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Running" })
+        let compareAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Steps a day" })
+        let sportAX = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Workouts this month" })
         XCTAssertGreaterThan(sportAX.accessibilityFrame.minY, compareAX.accessibilityFrame.maxY, "one column at AX3")
 
         try await host.set(.innerLandscape(), typeSize: .large)
@@ -144,16 +145,15 @@ final class McFlyDuoTests: XCTestCase {
         }
     }
 
-    /// Nothing asked yet, beside: the questions to start with are on the trailing side, two to a row, and the thread
+    /// Nothing asked yet, beside: the questions to start with are on the trailing side, and the thread
     /// doesn't repeat them. McFly can't answer here: nothing beside, the card keeps to the leading side.
     func testBesideAnEmptyConversationAreTheQuestionsToStartWith() async throws {
         let host = try await DuoHost(page(try dashboard(.empty)), as: .innerLandscape())
         defer { host.close() }
         let fold = try XCTUnwrap(DuoFoldAssertions.band(.innerLandscape()))
-        let chips = try await host.elements().filter { McFlyWords.suggestions.contains($0.accessibilityLabel ?? "") }
-        XCTAssertEqual(chips.count, McFlyWords.suggestions.count, "each once")
+        let chips = try await host.elements().filter { starters.contains($0.accessibilityLabel ?? "") }
+        XCTAssertEqual(chips.count, starters.count, "each once")
         XCTAssertTrue(chips.allSatisfy { $0.accessibilityFrame.minX >= fold.upperBound })
-        XCTAssertEqual(Set(chips.map { $0.accessibilityFrame.minX.rounded() }).count, 2, "two columns")
 
         // Once something's been asked, the questions to start with go, as in the thread on a phone, even before a chart.
         let started = try dashboard(.empty)
@@ -163,7 +163,7 @@ final class McFlyDuoTests: XCTestCase {
         defer { asked.close() }
         let askedElements = try await asked.elements()
         XCTAssertTrue(askedElements.contains { $0.accessibilityLabel == "Your question" })
-        XCTAssertFalse(askedElements.contains { McFlyWords.suggestions.contains($0.accessibilityLabel ?? "") }, "no starters once asked")
+        XCTAssertFalse(askedElements.contains { starters.contains($0.accessibilityLabel ?? "") }, "no starters once asked")
         XCTAssertFalse(askedElements.contains { $0.accessibilityLabel == McFlyWords.tryThese }, "nor their line")
 
         let unavailable = try await DuoHost(page(try dashboard(.unavailable)), as: .innerLandscape())
@@ -171,7 +171,7 @@ final class McFlyDuoTests: XCTestCase {
         let all = try await unavailable.elements()
         let connect = try XCTUnwrap(all.first { $0.accessibilityLabel == McFlyWords.connect })
         XCTAssertLessThanOrEqual(connect.accessibilityFrame.maxX, fold.lowerBound)
-        XCTAssertFalse(all.contains { McFlyWords.suggestions.contains($0.accessibilityLabel ?? "") }, "nothing beside")
+        XCTAssertFalse(all.contains { starters.contains($0.accessibilityLabel ?? "") }, "nothing beside")
     }
 
     // MARK: Band changes (P4, P14)
@@ -236,32 +236,9 @@ final class McFlyDuoTests: XCTestCase {
         XCTAssertEqual(stub.requests("GET /api/ai").count, before.1)
     }
 
-    // MARK: The pill and the key sheets
+    // MARK: The key sheets
 
-    /// Home's pill: bottom-trailing, and bottom-leading beside a leading bar; never centred.
-    func testThePillKeepsToTheBarsSide() async throws {
-        let d = try dashboard(.empty)
-        let home = Color.clear.safeAreaInset(edge: .bottom) { AskMcFlyEntry() }.background(Palette.page).environment(d)
-        for state: DuoState in [.outer, .innerPortrait(), .innerLandscape(), .innerLandscape(bar: .leading), .innerSplit(bar: .leading)] {
-            for dark in [false, true] {
-                let host = try await DuoHost(home, as: state, dark: dark)
-                defer { host.close() }
-                DuoSnapshot.write(host.image(), name: "d-pill", state: state, dark: dark)
-                let elements = try await host.elements()
-                let pill = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Ask McFly" }, "\(state)")
-                let frame = pill.accessibilityFrame
-                let content = state.size.width - state.insets.trailing
-                if state.barEdge == .leading {
-                    XCTAssertEqual(frame.minX, state.insets.leading + 16, accuracy: 1, "\(state): bottom-leading")
-                } else {
-                    XCTAssertEqual(frame.maxX, content - 16, accuracy: 1, "\(state): bottom-trailing")
-                }
-                XCTAssertGreaterThan(abs(frame.midX - state.size.width / 2), 40, "\(state): never centred")
-            }
-        }
-    }
-
-    /// The key sheets in the Duo's states: Manage chatbot AI at the web's md (650), Connect AI key at its sm (480).
+    /// The key sheets in the Duo's states: who answers at the web's md (620), your OpenAI key at its sm (460).
     func testTheKeySheets() async throws {
         let d = try dashboard(.empty)
         let sheets: [(String, AnyView, CGFloat)] = [
@@ -294,16 +271,16 @@ final class McFlyDuoTests: XCTestCase {
     func testWhatTheConversationShowedNewestFirst() throws {
         let d = try dashboard(.charts)
         let shown = McFlyShownAnswer.all(d.mcfly.messages)
-        XCTAssertEqual(shown.map(\.question), [McFlyWords.suggestions[3], McFlyWords.suggestions[0]])
+        XCTAssertEqual(shown.map(\.question), [starters[3], starters[0]])
         XCTAssertEqual(shown.map { $0.visuals.map(\.title) }, [["Steps a day", "Workouts this month", "Your heart this week"], ["Sleep this week"]])
         XCTAssertEqual(shown.first?.visuals.map(\.wide), [false, false, false], "two to a row")
         XCTAssertEqual(shown.last?.visuals.map(\.wide), [true], "a chart along the days takes the width")
         XCTAssertTrue(McFlyShownAnswer.all(try dashboard(.empty).mcfly.messages).isEmpty)
     }
 
-    /// The draft is the page's, as on the web: leave Ask McFly and open it again (from More or Home's pill), and the
-    /// box is empty, though the conversation is still there.
-    func testTheDraftGoesWhenThePageDoes() async throws {
+    /// What's typed is the conversation's, so Search and a failed question can put words in the box: leave Ask McFly and
+    /// open it again, and it's still there. Signing out forgets it.
+    func testTheDraftStaysUntilSignOut() async throws {
         let d = try dashboard(.charts)
         let first = try await DuoHost(page(d), as: .outer)
         let field = try XCTUnwrap(Self.questionField(in: first.window))
@@ -317,8 +294,10 @@ final class McFlyDuoTests: XCTestCase {
         let again = try await DuoHost(page(d), as: .outer)
         defer { again.close() }
         let fresh = try XCTUnwrap(Self.questionField(in: again.window))
-        XCTAssertEqual(Self.text(of: fresh), "", "an empty box")
+        XCTAssertEqual(Self.text(of: fresh), "How did I sleep?")
         XCTAssertEqual(d.mcfly.messages.count, 4, "the conversation stays")
+        d.mcfly.forget()
+        XCTAssertEqual(d.mcfly.draft, "")
     }
 
     // MARK: Helpers

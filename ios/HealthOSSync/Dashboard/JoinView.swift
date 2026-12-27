@@ -16,8 +16,7 @@ struct JoinView: View {
 
     var body: some View {
         WelcomeCard {
-            WelcomeHead(eyebrow: kind == .invite ? SignInWords.joinEyebrow : SignInWords.resetEyebrow,
-                        title: kind == .invite ? SignInWords.joinTitle : SignInWords.resetLinkTitle,
+            WelcomeHead(title: kind == .invite ? SignInWords.joinTitle : SignInWords.resetLinkTitle,
                         lede: kind == .invite ? SignInWords.joinLede : SignInWords.resetLinkLede)
             WelcomeField(kind == .invite ? SignInWords.codeLabel : SignInWords.resetLinkLabel, text: $code, focus: $focus, field: true, invalid: error != nil, id: "inviteCode")
                 // Codes are ABCD-EFGH, in capitals as you type; a pasted link keeps its case (link tokens are
@@ -28,14 +27,14 @@ struct JoinView: View {
                 .submitLabel(.go)
                 .onSubmit(next)
                 .onChange(of: code) { _, _ in error = nil }
-            if let error { ErrorNote(error).accessibilityIdentifier("codeError") }
+            if let error { Problem(error).accessibilityIdentifier("codeError") }
             WelcomeFoot {
-                Button(action: back) { BackLabel(SignInWords.backToSignIn) }
-                    .buttonStyle(.welcomeLink)
+                Button(action: back) { Text(SignInWords.backToSignIn) }
+                    .buttonStyle(.btnPlain)
                     .accessibilityIdentifier("backToSignIn")
             } main: {
-                Button(action: next) { WelcomeButtonLabel(SignInWords.continueButton, arrow: true) }
-                    .buttonStyle(.accentPill)
+                Button(action: next) { Text(SignInWords.continueButton) }
+                    .buttonStyle(.btnPrimary)
                     .disabled(!AccountLink.filled(code))
                     .accessibilityIdentifier("continue")
             }

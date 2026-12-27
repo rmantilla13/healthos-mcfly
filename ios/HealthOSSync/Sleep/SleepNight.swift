@@ -1,7 +1,7 @@
 import Foundation
 
 // One night for the Sleep page (GET /api/sleep/night?date=, shared/types.ts SleepNightDetail), the reads the page makes
-// beside it, and the clock arithmetic the web's night charts use (src/charts/Neka.tsx). Every figure is from one device
+// beside it, and the clock arithmetic the web's night charts use (src/charts/Night.tsx). Every figure is from one device
 // for that night; nothing here is a score the app makes up.
 
 /// The night that ended on `date` (the wake date). Read field by field: one the app can't read is nil, never the whole
@@ -70,18 +70,16 @@ struct SleepNightDetail: Decodable, Equatable {
     /// Stage by stage through the night, oldest first: only Apple Watch nights the iPhone sent.
     let segments: [Segment]
     let latencyMin: Double?
-    /// The middle of the longest stretch of deep sleep.
-    let deepPeak: String?
     let insights: [Insight]
 
     private enum CodingKeys: String, CodingKey {
         case date, today, source, fellAsleep, wokeUp, asleepHours, inBedHours, stages, performance, efficiency, lastNight, segments,
-             latencyMin, deepPeak, insights
+             latencyMin, insights
     }
 
     init(date: String, today: String, source: String? = nil, fellAsleep: String? = nil, wokeUp: String? = nil, asleepHours: Double? = nil,
          inBedHours: Double? = nil, stages: Stages? = nil, performance: Double? = nil, efficiency: Double? = nil,
-         lastNight: LastNight = .unknown, segments: [Segment] = [], latencyMin: Double? = nil, deepPeak: String? = nil,
+         lastNight: LastNight = .unknown, segments: [Segment] = [], latencyMin: Double? = nil,
          insights: [Insight] = []) {
         self.date = date
         self.today = today
@@ -96,7 +94,6 @@ struct SleepNightDetail: Decodable, Equatable {
         self.lastNight = lastNight
         self.segments = segments
         self.latencyMin = latencyMin
-        self.deepPeak = deepPeak
         self.insights = insights
     }
 
@@ -122,7 +119,6 @@ struct SleepNightDetail: Decodable, Equatable {
         }
         segments = ((value(.segments) as [Lossy<Segment>]?) ?? []).compactMap(\.wrappedValue)
         latencyMin = value(.latencyMin)
-        deepPeak = value(.deepPeak)
         insights = ((value(.insights) as [Lossy<Insight>]?) ?? []).compactMap(\.wrappedValue)
     }
 
@@ -138,28 +134,14 @@ struct SleepNightDetail: Decodable, Equatable {
     var stageTotals: Stages? { stages ?? (staged ? SleepClock.totals(segments) : nil) }
 }
 
-/// A resting heart rate reading (GET /api/trends?metrics=resting_hr&days=14&date=).
-private struct SleepRestingHrTrend: Decodable {
-    @LossyArray var resting_hr: [Point]
-}
-
 extension APIClient {
-    /// The night that ended on `date` (nil: today's); nil from a server without the Sleep page's night (an older one),
-    /// which hides the overview.
-    func sleepNight(date: String?) async throws -> SleepNightDetail? {
-        try await optional("/sleep/night", query: date.map { [URLQueryItem(name: "date", value: $0)] } ?? [])
-    }
-
-    /// The 14 days of resting heart rate up to `date`, for the Sleep page's resting heart rate card.
-    func sleepRestingHr(date: String?) async throws -> [Point] {
-        var query = [URLQueryItem(name: "metrics", value: "resting_hr"), URLQueryItem(name: "days", value: "14")]
-        if let date { query.append(URLQueryItem(name: "date", value: date)) }
-        let trend: SleepRestingHrTrend = try await get("/trends", query: query)
-        return trend.resting_hr
+    /// The night that ended on `date` (nil: today's).
+    func sleepNight(date: String?) async throws -> SleepNightDetail {
+        try await get("/sleep/night", query: date.map { [URLQueryItem(name: "date", value: $0)] } ?? [])
     }
 }
 
-/// Instants and wall clocks in a night, as the web works them out (Neka.tsx): a time is read with the offset it was
+/// Instants and wall clocks in a night, as the web works them out (Night.tsx): a time is read with the offset it was
 /// written in, never the phone's time zone, so "woke up 06:34" is the time on the wearer's clock that night.
 enum SleepClock {
     private static let plain: ISO8601DateFormatter = {
@@ -185,45 +167,6 @@ enum SleepClock {
         return m.1 == "-" ? -minutes : minutes
     }
 
-    /// "HH:MM" as recorded (lib.ts clock): the timestamp's own wall time.
-    static func wall(_ iso: String) -> String {
-        let chars = Array(iso)
-        guard chars.count >= 16 else { return iso }
-        return String(chars[11..<16])
-    }
-
-    /// "HH:MM" of an instant, in the offset `offsetIso` was written with.
-    static func local(_ t: TimeInterval, offsetIso: String) -> String {
-        let seconds = Int((t + Double(offset(offsetIso) * 60)).rounded(.down))
-        let minutes = ((seconds / 60) % 1440 + 1440) % 1440
-        return String(format: "%02d:%02d", minutes / 60, minutes % 60)
-    }
-
-    /// The wall clock at an instant, in the offset the night was recorded in then: that of the latest timestamp at or
-    /// before it, so a night the clocks change on keeps the axis and the facts in step.
-    static func at(_ t: TimeInterval, segments: [SleepNightDetail.Segment], fallback: String) -> String {
-        var iso = segments.first?.start ?? fallback
-        for g in segments {
-            if let s = time(g.start), s <= t { iso = g.start }
-            if let e = time(g.end), e <= t { iso = g.end }
-        }
-        return local(t, offsetIso: iso)
-    }
-
-    /// Whole local hours between two instants, every `every` hours, each labelled in the offset in force then.
-    static func hourTicks(from: TimeInterval, to: TimeInterval, every: Int, offsetIso: String,
-                          label: (TimeInterval) -> String) -> [(at: TimeInterval, label: String)] {
-        let off = Double(offset(offsetIso) * 60)
-        var out: [(at: TimeInterval, label: String)] = []
-        var t = ((from + off) / 3600).rounded(.up) * 3600 - off
-        while t <= to {
-            let text = label(t)
-            if let hour = Int(text.prefix(2)), hour % max(1, every) == 0 { out.append((t, text)) }
-            t += 3600
-        }
-        return out
-    }
-
     /// Hours in each stage, added up from a night's stretches ("asleep" counts as light; "in_bed" not at all).
     static func totals(_ segments: [SleepNightDetail.Segment]) -> SleepNightDetail.Stages {
         var awake = 0.0, rem = 0.0, light = 0.0, deep = 0.0
@@ -239,18 +182,5 @@ enum SleepClock {
             }
         }
         return SleepNightDetail.Stages(awake: awake, rem: rem, light: light, deep: deep)
-    }
-
-    /// The stage in words (Neka.tsx STAGE_LABEL).
-    static func label(_ stage: String) -> String {
-        switch stage {
-        case "awake": "Awake"
-        case "in_bed": "In bed"
-        case "rem": "REM"
-        case "light": "Light"
-        case "asleep": "Asleep"
-        case "deep": "Deep"
-        default: stage
-        }
     }
 }

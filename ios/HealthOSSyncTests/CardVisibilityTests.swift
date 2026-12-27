@@ -54,7 +54,6 @@ final class CardVisibilityTests: XCTestCase {
             XCTAssertFalse(d.cardShown(id), id)
             XCTAssertTrue(d.cardsOff.contains(id), id)
         }
-        XCTAssertFalse(Cards.allHidden(in: .home, hidden: d.cardsOff))
 
         // Turned on (on the web or here), they show.
         let on = try dashboard(hidden: [], shown: ["home.week", "home.load"])
@@ -79,8 +78,8 @@ final class CardVisibilityTests: XCTestCase {
         XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: true), ["home.hrv", "sleep.rhr"])
         // On an older server every hidden card it knows counts. home.week isn't one of them: it came with the optional
         // cards, so that server never stores it, and Settings doesn't offer it there.
-        XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: false), ["home.hrv", "home.food", "sleep.rhr"],
-                       "every hidden card on an older server, in the registry's order")
+        XCTAssertEqual(Cards.hiddenOffered(Set(hidden), nutrition: true, optionalCards: false), ["home.hrv", "sleep.rhr"],
+                       "every hidden card this app still shows, in the registry's order")
         XCTAssertEqual(Cards.hiddenOffered(["home.week", "home.load"], nutrition: false, optionalCards: true), [], "All shown, and no Show all")
     }
 
@@ -97,15 +96,16 @@ final class CardVisibilityTests: XCTestCase {
         // It answers 400 to a change to any other card, and the switch would flip back with that error.
         XCTAssertEqual(olderServerCards.count, 33)
         let offered = Cards.pages(nutrition: true, optionalCards: false).flatMap(\.cards).map(\.id)
-        XCTAssertEqual(offered.count, 33)
-        XCTAssertEqual(Set(offered), Set(olderServerCards))
+        // Less the parts this app no longer has (testWhatThisAppNoLongerShowsIsWhatTheWebLeavesOut).
+        XCTAssertEqual(Set(offered), Set(olderServerCards.filter { Cards.place(of: $0) != nil }))
+        XCTAssertEqual(offered.count, Set(offered).count)
         XCTAssertEqual(Set(Cards.all.map(\.id)).subtracting(olderServerCards), Cards.newerThanOlderServers, "the newer ones, and only those")
-        XCTAssertEqual(Cards.pages(nutrition: true).flatMap(\.cards).count, 41, "a current server is offered every card")
+        XCTAssertEqual(Cards.pages(nutrition: true).flatMap(\.cards).count, 36, "a current server is offered every card this app shows")
 
         // There the sleep score still hides sleep efficiency too, as before it had its card, and keeps that server's name.
         let d = try dashboard(hidden: ["sleep.score"], shown: nil)
         XCTAssertFalse(d.cardShown("sleep.efficiency"))
-        XCTAssertEqual(Cards.visible(Cards.ids(in: .sleep), hidden: d.cardsOff), ["sleep.total", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
+        XCTAssertEqual(Cards.visible(Cards.ids(on: .sleep), hidden: d.cardsOff), ["sleep.total", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
         XCTAssertTrue(try dashboard(hidden: [], shown: nil).cardShown("sleep.efficiency"))
         let score = try XCTUnwrap(Cards.card("sleep.score"))
         XCTAssertEqual(Cards.label(score, optionalCards: false), "Sleep score")
@@ -249,20 +249,17 @@ final class CardVisibilityTests: XCTestCase {
     }
 
     func testSleepEfficiencyIsItsOwnCard() throws {
-        let sleep = Cards.ids(in: .sleep)
+        let sleep = Cards.ids(on: .sleep)
         XCTAssertEqual(Cards.visible(sleep, hidden: try dashboard(hidden: ["sleep.efficiency"], shown: []).cardsOff), ["sleep.total", "sleep.score", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
         XCTAssertEqual(Cards.visible(sleep, hidden: try dashboard(hidden: ["sleep.score"], shown: []).cardsOff), ["sleep.total", "sleep.efficiency", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"])
-        // Without WHOOP there's no performance card to show, so the rest hidden is all of them.
-        let noPerformance = sleep.filter { $0 != "sleep.score" }
-        XCTAssertTrue(Cards.allHidden(noPerformance, hidden: ["sleep.total", "sleep.efficiency", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"]))
-        XCTAssertFalse(Cards.allHidden(sleep, hidden: ["sleep.total", "sleep.efficiency", "sleep.rhr", "sleep.stages", "sleep.insights", "sleep.timeline"]))
-        XCTAssertFalse(Cards.allHidden([], hidden: []), "nothing to hide, so no note")
     }
 }
 
 extension Cards {
-    /// A sample list for the card-visibility tests (here, DashboardTests and HomeFigureTests) to filter: the grid this app
-    /// had before it took the web's Home, four signal cards and the two optional ones. Home itself lays out
-    /// `HomeCards.signals` and `HomeCards.optionalRow`.
+    static func visible(_ ids: [String], hidden: Set<String>) -> [String] { ids.filter { !hidden.contains($0) } }
+    /// The cards this app shows on one page, in the registry's order.
+    static func ids(on page: CardPage) -> [String] { all.filter { $0.page == page && $0.place != nil }.map(\.id) }
+
+    /// A sample list for the card tests (here and in DashboardTests) to filter: four of Home's parts and two optional ones.
     static let todayGrid = ["home.readiness", "home.spo2", "home.hrv", "home.sleep", "home.load", "home.activity"]
 }

@@ -6,10 +6,8 @@ import XCTest
 // The Journal page on the iPhone Duo (design §7, decisions.md Q4(b) and Q5), drawn at the Duo's sizes with the fold
 // injected (§8.2): the web's one column on the outer display, upright and in Split View; the composer on the leading
 // side of the fold and the check-ins on the trailing side in landscape. Nothing tappable on the fold, flat or active,
-// at default text and AX3, with a check-in open for changing too; what's typed (the draft and a change in place)
-// survives every fold with no second read; and the page is one person's on one server. With
-// TEST_RUNNER_DUO_SHOTS=…/duo/shots/b25/k set, the drawings are written as d-<state>-<light|dark>[-<size>].png.
-// Every check-in here is made up. Slice K owns this file.
+// at default text and AX3; the draft survives every fold with no second read; and the page is one person's on one
+// server. With TEST_RUNNER_DUO_SHOTS set, the drawings are written as PNGs. Every check-in here is made up.
 
 /// Seven made-up check-ins over six days, and older ones.
 private let pageJSON = #"""
@@ -42,20 +40,19 @@ final class JournalDuoTests: XCTestCase {
         for state in Self.drawn {
             for dark in [false, true] {
                 for size: DynamicTypeSize in [.large, .accessibility3] {
-                    try await DuoSnapshot.draw(page(FakeJournalCalls(pageJSON)), as: state, dark: dark, typeSize: size, name: "d")
+                    try await DuoSnapshot.draw(page(FakeJournalCalls(pageJSON)), as: state, dark: dark, typeSize: size, name: "journal")
                 }
             }
         }
     }
 
-    /// A check-in open for changing, drawn where it shows the most: the outer display and the open Duo.
-    func testDrawnWithACheckInOpen() async throws {
-        for state: DuoState in [.outer, .innerPortrait(), .innerLandscape()] {
+    /// A check-in's sheet, drawn as it opens.
+    func testTheEditSheetDraws() async throws {
+        let entry = try JSONDecoder().decode(JournalEntry.self, from: Data(#"{"id":"e1","date":"2026-10-26","time":"08:10","mood":4,"text":"Made-up morning line."}"#.utf8))
+        for state: DuoState in [.outer, .innerPortrait()] {
             for dark in [false, true] {
-                let host = try await DuoHost(page(FakeJournalCalls(pageJSON)), as: state, dark: dark)
-                defer { host.close() }
-                try await activate("journal.entry.e1.edit", in: host)
-                DuoSnapshot.write(host.image(), name: "d-editing", state: state, dark: dark)
+                let sheet = JournalEditSheet(entry: entry, when: "today at 8:10 AM", model: JournalModel(calls: FakeJournalCalls().calls)).environment(Dashboard())
+                try await DuoSnapshot.draw(sheet, as: state, dark: dark, name: "journal-edit")
             }
         }
     }
@@ -66,11 +63,6 @@ final class JournalDuoTests: XCTestCase {
         for state in DuoState.folded {
             for size: DynamicTypeSize in [.large, .accessibility3] {
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(page(FakeJournalCalls(pageJSON)), state: state, typeSize: size)
-                // With a check-in open: its moods, its box, Save changes and Cancel.
-                let host = try await DuoHost(page(FakeJournalCalls(pageJSON)), as: state, typeSize: size)
-                defer { host.close() }
-                try await activate("journal.entry.e1.edit", in: host)
-                try await DuoFoldAssertions.assertNothingTappableOnTheFold(in: host)
             }
         }
     }
@@ -108,18 +100,12 @@ final class JournalDuoTests: XCTestCase {
 
     // MARK: State across a fold (P4, P14)
 
-    /// The draft and a change in place survive every fold (the single column and the two panes swap), with no second read.
+    /// The draft survives every fold (the single column and the two panes swap), with no second read.
     func testWhatsTypedSurvivesEveryFoldWithNoSecondRead() async throws {
         let fake = FakeJournalCalls(pageJSON)
         let host = try await DuoHost(page(fake), as: .outer)
         defer { host.close() }
         XCTAssertEqual(fake.reads, [90])
-
-        try await activate("journal.entry.e1.edit", in: host)
-        let editBox = try XCTUnwrap(textViews(in: host.window).first { $0.text == "Made-up morning line." }, "the change's box")
-        editBox.becomeFirstResponder()
-        editBox.selectedRange = NSRange(location: (editBox.text as NSString).length, length: 0)
-        editBox.insertText(" More made up.")
         let composer = try XCTUnwrap(textViews(in: host.window).first { $0.text.isEmpty }, "the composer's box")
         composer.becomeFirstResponder()
         composer.insertText("A made-up draft.")
@@ -127,9 +113,7 @@ final class JournalDuoTests: XCTestCase {
 
         for state: DuoState in [.innerLandscape(), .innerPortrait(), .innerLandscape(foldActive: true, bar: .leading), .innerSplit(bar: .trailing), .outer] {
             try await host.set(state)
-            let texts = textViews(in: host.window).map { $0.text ?? "" }
-            XCTAssertTrue(texts.contains("A made-up draft."), "the draft in \(state): \(texts.count) boxes")
-            XCTAssertTrue(texts.contains { $0.hasPrefix("Made-up morning line.") && $0.contains("More made up.") }, "the change in \(state)")
+            XCTAssertTrue(textViews(in: host.window).map { $0.text ?? "" }.contains("A made-up draft."), "the draft in \(state)")
             XCTAssertEqual(fake.reads, [90], "no second read in \(state)")
         }
         for state: DuoState in [.innerLandscape(), .outer] {
@@ -167,12 +151,12 @@ final class JournalDuoTests: XCTestCase {
         var host = try await DuoHost(page(older), as: .outer)
         var labels = try await host.elements().compactMap(\.accessibilityLabel)
         XCTAssertTrue(labels.contains { $0.contains(JournalWords.notHere) }, "\(labels)")
-        DuoSnapshot.write(host.image(), name: "d-older-server", state: .outer)
+        DuoSnapshot.write(host.image(), name: "journal-older-server", state: .outer)
         host.close()
         // On the open Duo it's one screen, left of the fold, with nothing on it.
         for state: DuoState in [.innerLandscape(), .innerLandscape(bar: .leading)] {
             host = try await DuoHost(page(older), as: state)
-            DuoSnapshot.write(host.image(), name: "d-older-server", state: state)
+            DuoSnapshot.write(host.image(), name: "journal-older-server", state: state)
             try await DuoFoldAssertions.assertNothingTappableOnTheFold(in: host)
             host.close()
         }
@@ -182,9 +166,9 @@ final class JournalDuoTests: XCTestCase {
             failing.readError = error
             host = try await DuoHost(page(failing), as: .outer)
             labels = try await host.elements().compactMap(\.accessibilityLabel)
-            XCTAssertTrue(labels.contains(JournalWords.couldNotOpen), "\(error): \(labels)")
+            XCTAssertTrue(labels.contains { $0.hasPrefix("Couldn't load your journal.") }, "\(error): \(labels)")
             XCTAssertFalse(labels.contains { $0.contains(JournalWords.notHere) }, "\(error) is never \"not on this server\"")
-            if case .server = error as? APIError { DuoSnapshot.write(host.image(), name: "d-failed", state: .outer) }
+            if case .server = error as? APIError { DuoSnapshot.write(host.image(), name: "journal-failed", state: .outer) }
             host.close()
         }
         let failing = FakeJournalCalls()
@@ -197,7 +181,7 @@ final class JournalDuoTests: XCTestCase {
                 let band = try XCTUnwrap(DuoFoldAssertions.band(state))
                 XCTAssertLessThan(tryAgain.accessibilityFrame.maxX, band.lowerBound, "Try again left of the fold in \(state)")
                 try await DuoFoldAssertions.assertNothingTappableOnTheFold(in: host)
-                if size == .large { DuoSnapshot.write(host.image(), name: "d-failed", state: state) }
+                if size == .large { DuoSnapshot.write(host.image(), name: "journal-failed", state: state) }
                 host.close()
             }
         }
@@ -209,7 +193,7 @@ final class JournalDuoTests: XCTestCase {
         let empty = FakeJournalCalls(#"{"today":"2026-10-26","older":false,"entries":[]}"#)
         for state: DuoState in [.outer, .innerLandscape()] {
             for dark in [false, true] {
-                try await DuoSnapshot.draw(page(empty), as: state, dark: dark, name: "d-empty")
+                try await DuoSnapshot.draw(page(empty), as: state, dark: dark, name: "journal-empty")
             }
         }
     }
@@ -235,7 +219,7 @@ final class JournalDuoTests: XCTestCase {
                 XCTAssertGreaterThan(privacy.accessibilityFrame.minY, line.accessibilityFrame.maxY, "under the empty line in \(state)")
                 XCTAssertFalse(line.accessibilityLabel?.contains("above") ?? true, "no \"above\" beside the composer")
                 if json == olderOnly {
-                    XCTAssertEqual(line.accessibilityLabel, JournalWords.noneRecent(JournalText.recentDays))
+                    XCTAssertEqual(line.accessibilityLabel, JournalWords.noneRecent)
                     let deleteAll = try XCTUnwrap(element("journal.deleteAll", in: elements), "Delete all in \(state)")
                     XCTAssertGreaterThan(deleteAll.accessibilityFrame.minX, band.upperBound, "Delete all trailing in \(state)")
                 } else {
@@ -264,7 +248,7 @@ final class JournalDuoTests: XCTestCase {
     private func element(_ id: String, in elements: [NSObject]) -> NSObject? {
         let labels: [String: [String]] = [
             "journal.save": [JournalWords.save], "journal.entry.e1.edit": ["Edit the check-in from today at"],
-            "journal.deleteAll": [JournalWords.deleteAll], "journal.tryAgain": [JournalWords.tryAgain],
+            "journal.deleteAll": [JournalWords.deleteAll], "journal.tryAgain": ["Try again"],
             "journal.privacyLine": [JournalWords.privacy],
             "journal.empty": ["Your journal is empty", "No check-ins in the last"],
         ]
@@ -274,21 +258,6 @@ final class JournalDuoTests: XCTestCase {
             guard let prefixes = labels[id], let own = o.accessibilityLabel else { return false }
             return prefixes.contains { own.hasPrefix($0) }
         }
-    }
-
-    /// Presses a control as VoiceOver would, by its identifier, then lets the page settle.
-    private func activate(_ id: String, in host: DuoHost, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let done = try await DuoAccessibility.whileOn { () async throws -> Bool in
-            for _ in 0..<40 {
-                var all: [NSObject] = []
-                DuoAccessibility.walk(host.controller.view, into: &all)
-                if let found = element(id, in: all) { return found.accessibilityActivate() }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            return false
-        }
-        XCTAssertTrue(done, "\(id) pressed", file: file, line: line)
-        try await host.settle()
     }
 
     private func textViews(in view: UIView) -> [UITextView] {

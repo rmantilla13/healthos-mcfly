@@ -7,7 +7,8 @@ import UIKit
 /// beside it, and registered in UIAppFonts. One variable file: each weight is a point on its wght axis, 100 to 1000.
 /// Characters outside latin fall back to the system face, as on the web.
 ///
-/// Text sizes follow Dynamic Type: a size is the one at the default text size, scaled like the text style it's relative to.
+/// There are five sizes and Home's sentence (TypeSize), as in src/ui/ui.css, in three weights: 400, 500 and 600. They
+/// follow Dynamic Type: a size is the one at the default text size, scaled like the text style it's relative to.
 /// SwiftUI text names the file's own instances (wght 100, 200 … 900), so it follows a text size change while the app
 /// is open; a Font made from a UIFont would keep the size it was made at. UIKit (bar titles) sets the axis directly.
 ///
@@ -50,16 +51,6 @@ enum AppFont {
         }
     }
 
-    /// The system's own weight for a text style: only the headline is semibold.
-    static func defaultWeight(_ style: Font.TextStyle) -> Font.Weight {
-        style == .headline ? .semibold : .regular
-    }
-
-    /// A text style's size at the default text size (the system's, at Large).
-    static func size(_ style: Font.TextStyle) -> CGFloat {
-        UIFontDescriptor.preferredFontDescriptor(withTextStyle: style.uiKit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
-    }
-
     /// DM Sans at a point on the wght axis, through the font descriptor's variation attribute. With a text style, scaled
     /// for the text size in `traits` (the app's own when nil). The system face if the font isn't registered.
     static func uiFont(size: CGFloat, weight: Font.Weight = .regular, relativeTo style: UIFont.TextStyle? = nil, compatibleWith traits: UITraitCollection? = nil) -> UIFont {
@@ -79,14 +70,14 @@ enum AppFont {
     @MainActor static func styleBars() {
         let bar = UINavigationBar.appearance()
         let ink = UIColor(Palette.ink)
-        bar.titleTextAttributes = [.font: uiFont(size: 17, weight: .medium, relativeTo: .headline), .foregroundColor: ink]
-        bar.largeTitleTextAttributes = [.font: uiFont(size: 34, weight: .medium, relativeTo: .largeTitle), .foregroundColor: ink]
+        bar.titleTextAttributes = [.font: uiFont(size: TypeSize.title.points, weight: .semibold, relativeTo: .headline), .foregroundColor: ink]
+        bar.largeTitleTextAttributes = [.font: uiFont(size: TypeSize.reading.points, weight: .medium, relativeTo: .largeTitle), .foregroundColor: ink]
         // The tab bar takes its label font only from a tab bar appearance (UITabBarItem's own is ignored). Its labels stay
         // at one size, as the system's do: at the large text sizes, a long press shows the label large instead. Only the
         // standard appearance is set, so UIKit still makes it see-through when a page is scrolled to its end.
         let tabs = UITabBarAppearance()
         tabs.configureWithDefaultBackground()
-        let label = uiFont(size: 10, weight: .medium)
+        let label = uiFont(size: 11, weight: .medium)
         for item in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
             item.normal.titleTextAttributes = [.font: label]
             item.selected.titleTextAttributes = [.font: label]
@@ -100,29 +91,62 @@ enum AppFont {
     }
 }
 
+/// The app's text sizes (--display to --small in src/ui/ui.css, as they are on a phone).
+enum TypeSize: CaseIterable {
+    /// Home's sentence, and nothing else.
+    case display
+    /// A page's title, and one number with its unit.
+    case reading
+    /// A panel's title.
+    case title
+    case text, small
+
+    var points: CGFloat {
+        switch self {
+        case .display: 28
+        case .reading: 24
+        case .title: 17
+        case .text: 15
+        case .small: 13
+        }
+    }
+
+    /// The text style it grows with.
+    var style: Font.TextStyle {
+        switch self {
+        case .display: .title
+        case .reading: .title2
+        case .title: .headline
+        case .text: .subheadline
+        case .small: .footnote
+        }
+    }
+
+    var weight: Font.Weight {
+        switch self {
+        case .display, .reading: .medium
+        case .title: .semibold
+        case .text, .small: .regular
+        }
+    }
+}
+
 extension Font {
-    /// DM Sans in a text style's size, at its own weight (semibold for the headline) unless one is given.
+    /// DM Sans in one of the app's sizes, at that size's own weight unless one is given.
     ///
-    ///     Text("Steps").font(.app(.subheadline, weight: .medium))
-    static func app(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> Font {
-        app(size: AppFont.size(style), weight: weight ?? AppFont.defaultWeight(style), relativeTo: style)
+    ///     Text("Steps").font(.app(.text, weight: .medium))
+    static func app(_ size: TypeSize, weight: Font.Weight? = nil) -> Font {
+        .custom(AppFont.instanceName(weight ?? size.weight), size: size.points, relativeTo: size.style)
     }
 
-    /// DM Sans in the web's own size (its px are points here), scaled for the text size like `style`.
-    ///
-    ///     Text("YOUR WORKSPACE").font(.app(size: 11, weight: .medium, relativeTo: .caption2))
-    static func app(size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom(AppFont.instanceName(weight), size: size, relativeTo: style)
-    }
-
-    /// DM Sans at one size whatever the text size, for text drawn to fit a shape (an avatar's initial, a ring's figure).
+    /// DM Sans at one size whatever the text size, for text drawn to fit a shape (an avatar's initial, a chart's axis).
     static func app(fixedSize size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .custom(AppFont.instanceName(weight), fixedSize: size)
     }
 
-    /// A chart's axis labels, on every `AxisValueLabel`: 11pt at every text size, as the web's .axis-label. Scaled, the
-    /// ticks piled on each other and ran off the card at the largest sizes; a chart's values are read out by VoiceOver.
-    static let axis = app(fixedSize: 11)
+    /// A chart's axis labels, on every `AxisValueLabel`: one size at every text size, as the web's .axis. Scaled, the
+    /// ticks piled on each other and ran off the panel at the largest sizes; a chart's values are read out by VoiceOver.
+    static let axis = app(fixedSize: 12)
 }
 
 extension Font.TextStyle {

@@ -11,7 +11,7 @@ import SwiftUI
 /// column. A cell marked `.duoSpans()` takes a row of its own across the pane there. Everywhere else (every iPhone, the
 /// outer display, the inner display upright, a page split on the fold) `paneColumns` and `.duoSpans()` change nothing.
 ///
-///     DuoGrid(signals, id: \.id) { SignalCard(signal: $0) }
+///     DuoGrid(signals, id: \.id) { Panel($0.name) { … } }
 ///     DuoGrid(sleepSignals, id: \.self, medium: 3) { … }      // Sleep's three signals, 3-up in medium
 ///     DuoGrid(vitals, id: \.self, loneSpans: false) { … }     // Vitals: a short last row stays short
 ///     DuoGrid(cards, id: \.id, paneColumns: 2) { card in      // Q5: two columns in the trailing pane

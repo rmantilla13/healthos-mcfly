@@ -38,10 +38,6 @@ final class AppFontTests: XCTestCase {
         XCTAssertEqual(large.pointSize, 13, accuracy: 0.01)
         XCTAssertGreaterThan(xxl.pointSize, 15)
         XCTAssertEqual(xxl.familyName, AppFont.family)
-        XCTAssertEqual(AppFont.size(.footnote), 13)
-        XCTAssertEqual(AppFont.size(.body), 17)
-        XCTAssertEqual(AppFont.defaultWeight(.headline), .semibold)
-        XCTAssertEqual(AppFont.defaultWeight(.body), .regular)
     }
 
     func testSwiftUIsInstancesAreTheSameAxisPoints() {
@@ -77,7 +73,7 @@ final class AppFontTests: XCTestCase {
             for state in [item.normal, item.selected] {
                 let font = try XCTUnwrap(state.titleTextAttributes[.font] as? UIFont)
                 XCTAssertEqual(font.familyName, AppFont.family)
-                XCTAssertEqual(font.pointSize, 10, "one size, as the system's tab labels are")
+                XCTAssertEqual(font.pointSize, 11, "one size, as the system's tab labels are")
             }
         }
         // A segmented picker's height is fixed, so a scaled font would be cut off at the larger text sizes.
@@ -93,7 +89,7 @@ final class AppFontTests: XCTestCase {
         // that set their own fonts, whatever the app's, go through the app's versions: Unavailable for
         // ContentUnavailableView, ChartLegend for a chart's legend, and Font.axis on each axis label (one size, as the
         // web's, so ticks never pile up at the largest text sizes). No filled system button either: its fill is the tint,
-        // which is the pale sage of words in dark mode (white on it reads under 2:1), so filled buttons are .accentPill.
+        // which is the pale sage of words in dark mode (white on it reads under 2:1), so filled buttons are .btnPrimary.
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("HealthOSSync")
         let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" }
@@ -106,7 +102,7 @@ final class AppFontTests: XCTestCase {
                 let at = "\(file.lastPathComponent):\(i + 1)"
                 if line.contains("ContentUnavailableView"), file.lastPathComponent != "Unavailable.swift" { problems.append("\(at): use Unavailable") }
                 if line.contains("AxisValueLabel"), !line.contains(".font(.axis)") { problems.append("\(at): an axis label without .font(.axis)") }
-                if line.contains(".borderedProminent") { problems.append("\(at): use .accentPill") }
+                if line.contains(".borderedProminent") { problems.append("\(at): use .btnPrimary") }
                 if line.contains(".chartLegend(position:"), !line.contains("ChartLegend(") { problems.append("\(at): use ChartLegend") }
                 let around = line + (i > 0 ? lines[i - 1] : "")
                 guard !around.contains("Image(systemName"), !around.contains("system face") else { continue }

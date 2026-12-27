@@ -38,8 +38,8 @@ struct DuoTestContent: View {
             DuoScroll {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Band: \(String(describing: band))")
-                        .font(.app(.footnote))
-                        .foregroundStyle(Palette.ink2)
+                        .font(.app(.small))
+                        .foregroundStyle(Palette.muted)
                         .accessibilityIdentifier("duoTest.band")
                     DuoGrid(1...5, id: \.self) { n in
                         DuoTestCard(title: "Card \(n)", id: "duoTest.card.\(n)")
@@ -52,7 +52,7 @@ struct DuoTestContent: View {
                     Button { sheetOpen = true } label: {
                         Text("Open the sheet").frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.accentPill)
+                    .buttonStyle(.btnPrimary)
                     .accessibilityIdentifier("duoTest.openSheet")
                     .duoOneSide()
                     // A plain system sheet with a field, no SheetScaffold: what a fold does to a sheet's focus without
@@ -82,15 +82,6 @@ struct DuoTestContent: View {
             }
         }
         .background(Palette.page.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            DuoFloatingRow {
-                Button("Floating") {}
-                    .buttonStyle(.accentPill)
-                    .accessibilityIdentifier("duoTest.floating")
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-        }
         .sheet(isPresented: $sheetOpen) { DuoTestSheet() }
         .sheet(isPresented: $bareSheetOpen) { DuoBareSheet() }
     }
@@ -106,9 +97,9 @@ private struct DuoTestCard: View {
     var body: some View {
         Button {} label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.app(.headline)).foregroundStyle(Palette.ink)
-                Text("band \(String(describing: band))").font(.app(.footnote)).foregroundStyle(Palette.ink2)
-                if tall { Text("A second line, so this half is the taller one.").font(.app(.footnote)).foregroundStyle(Palette.ink3) }
+                Text(title).font(.app(.title)).foregroundStyle(Palette.ink)
+                Text("band \(String(describing: band))").font(.app(.small)).foregroundStyle(Palette.muted)
+                if tall { Text("A second line, so this half is the taller one.").font(.app(.small)).foregroundStyle(Palette.muted) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .card()
@@ -124,7 +115,7 @@ private struct DuoTestSheet: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        SheetScaffold(eyebrow: "Duo test", title: "A sheet") {
+        SheetScaffold(title: "A sheet") {
             TextField("Type in the sheet", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
@@ -197,7 +188,7 @@ struct DuoTestPanes: View {
         .background(Palette.page.ignoresSafeArea())
         .sheet(isPresented: $plusOpen) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Add").font(.app(.headline)).padding(16)
+                Text("Add").font(.app(.title)).padding(16)
                 Button("Close") { plusOpen = false }.padding(16).accessibilityIdentifier("duoTest.plusClose")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,7 +200,7 @@ struct DuoTestPanes: View {
 
     private var primary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Primary pane").font(.app(.headline)).accessibilityIdentifier("duoTest.primary")
+            Text("Primary pane").font(.app(.title)).accessibilityIdentifier("duoTest.primary")
             TextField("Type in the pane", text: $typed)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("duoTest.paneField")
@@ -222,7 +213,7 @@ struct DuoTestPanes: View {
 
     private var secondary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Secondary pane").font(.app(.headline)).accessibilityIdentifier("duoTest.secondary")
+            Text("Secondary pane").font(.app(.title)).accessibilityIdentifier("duoTest.secondary")
             ForEach(1...6, id: \.self) { n in
                 Button("Detail \(n)") {}.accessibilityIdentifier("duoTest.detail.\(n)")
             }
