@@ -182,7 +182,7 @@ function Outside({ parts, onChoose }: { parts: Part[]; onChoose: (id: LearnKey) 
   if (!out.length) return <p className="quiet">{sayDay(parts.flatMap((p) => (p.reading ? [p.reading, ...p.also] : [])), units)}</p>;
   return (
     <section>
-      <h3>Outside your usual today</h3>
+      <h3>{out.some(({ r }) => r.latest.normal) ? 'Low, or outside your usual, today' : 'Outside your usual today'}</h3>
       <div className="rows">
         {out.map(({ id, r }) => (
           <Row key={r.metric} title={nameOf(r)} note={<UsualChip at={r.at} />} value={written(r.signal, r.latest.value, units)} onClick={() => onChoose(id)} />

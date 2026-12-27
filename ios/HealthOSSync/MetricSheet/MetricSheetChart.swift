@@ -17,7 +17,7 @@ struct SheetFigures: View {
         // A single reading, or several that read the same, is said once.
         let one = Set(([sheet.headline] + tiles).map { $0.value.map(writing.format) }).count == 1
         let when = latest.date == sheet.today ? (latest.note == nil ? "Today" : "So far today") : on(latest)
-        let usual = last.map { $0.low == nil ? Usual.none : "Usually \(Usual.text($0, format: writing.number))\(BigValue.suffix(writing.unit))" }
+        let usual = last.map { $0.low == nil ? Usual.none : "\($0.normal == true ? "Normal" : "Usually") \(Usual.text($0, format: writing.number))\(BigValue.suffix(writing.unit))" }
         var first = figure(latest, [when, usual] + (one ? averageNotes(one: true) : []))
         first?.at = last.flatMap { Against($0, format: writing.format) }
         return [first].compactMap { $0 } + (one ? [] : [figure(sheet.headline, average)] + tiles.dropLast().map { figure($0, [on($0)]) }).compactMap { $0 }
@@ -92,7 +92,7 @@ struct SheetDays: View {
 
     var table: ChartTable {
         let usual = whole.contains { $0.low != nil }
-        return ChartTable(columns: [weekly ? "Week of" : "Day", sheet.key.name] + (usual ? ["Your usual"] : []), rows: whole.map { p in
+        return ChartTable(columns: [weekly ? "Week of" : "Day", sheet.key.name] + (usual ? [Usual.bandName(whole)] : []), rows: whole.map { p in
             let at = p.date == partial ? nil : Against(p, format: writing.format)
             // "8h 06m, above": of what is in the next column.
             let said = p.date == partial ? " so far today" : at?.tone == nil ? "" : ", \(at!.rawValue.replacingOccurrences(of: "_", with: " "))"

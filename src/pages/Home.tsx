@@ -143,7 +143,7 @@ function Readings({ readings, today, lit, onPoint, onOpen }: { readings: Reading
                   {signal.name}
                 </button>
               </h3>
-              {soFar ? <small className="quiet">So far today</small> : age ? <small className="quiet">{relativeDay(latest.date, today)}</small> : <UsualChip at={at} normal={latest.normal} />}
+              {soFar ? <small className="quiet">So far today</small> : age ? <small className="quiet">{relativeDay(latest.date, today)}</small> : <UsualChip at={at} />}
             </div>
             <p className="stat">
               {signal.write(latest.value, units)}<Unit>{unitOf(signal, units)}</Unit>

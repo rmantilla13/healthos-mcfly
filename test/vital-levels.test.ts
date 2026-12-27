@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { addDays } from '../server/dates.ts';
 import { rangeStatus, vitalRange } from '../server/query.ts';
 import { SPO2_BANDS, SPO2_NORMAL, spo2Band } from '../shared/metrics.ts';
-import { against, wordsOf } from '../shared/usual.ts';
+import { AGAINST_WORDS, against } from '../shared/usual.ts';
 
 const D = '2026-10-19';
 /** 30 days of breathing alternating 13.9 and 14.1 (SD 0.1, so the band is its 0.5 minimum), then today's reading. */
@@ -54,7 +54,7 @@ test('blood oxygen has fixed bands: higher is better, 95 and up normal, under 95
     assert.equal(spo2Band(v), band, `${v}`);
     // The pages' words, from against() on the range the server sends, say the same, in their whole numbers.
     const at = against({ date: D, value: v, ...SPO2_NORMAL, normal: true }, (x) => x.toFixed(0));
-    assert.equal(wordsOf(at!, true), SPO2_BANDS[band].text, `${v} on the pages`);
+    assert.equal(AGAINST_WORDS[at!], SPO2_BANDS[band].text, `${v} on the pages`);
   }
   assert.deepEqual(
     Object.values(SPO2_BANDS).map((b) => [b.text, b.level]),

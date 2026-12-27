@@ -415,7 +415,9 @@ struct ChartLegend: View {
     /// What the band on a TrendChart means, and its marked days when there are any.
     static func usual(_ charts: [(points: [Point], format: (Double) -> String)]) -> ChartLegend {
         let out = charts.contains { c in c.points.indices.contains { ChartMath.marks(c.points, $0) && Against(c.points[$0], format: c.format)?.tone != nil } }
-        return ChartLegend([Item(label: "Your usual", color: Palette.usual)] + (out ? [Item(label: "Outside your usual", color: Palette.watch)] : []))
+        let points = charts.flatMap(\.points), mixed = Set(charts.map { Usual.bandName($0.points) }).count > 1
+        return ChartLegend([Item(label: mixed ? "Your usual, or normal for blood oxygen" : Usual.bandName(points), color: Palette.usual)]
+            + (out ? [Item(label: mixed ? "Outside it" : Usual.outsideName(points), color: Palette.watch)] : []))
     }
 }
 
@@ -520,7 +522,7 @@ struct TrendPanel: View {
         let long = points.first.map { Fmt.daysBetween($0.date, points[points.count - 1].date) > 90 } ?? false
         let usual = points.contains { $0.low != nil }
         ChartPanel(title: title, note: words, legend: usual ? .usual([(points, format)]) : nil,
-                   table: ChartTable(columns: ["Day", title] + (usual ? ["Your usual"] : []),
+                   table: ChartTable(columns: ["Day", title] + (usual ? [Usual.bandName(points)] : []),
                                      rows: points.map { [Fmt.tableDate($0.date, long: long), format($0.value)] + (usual ? [Usual.text($0, format: format)] : []) }),
                    onOpen: onOpen) {
             TrendChart(points: points, format: format, tick: tick, label: "\(title) over time", from: from, to: to, cursor: cursor, dots: dots)

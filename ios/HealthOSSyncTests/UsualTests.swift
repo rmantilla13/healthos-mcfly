@@ -33,6 +33,44 @@ final class UsualTests: XCTestCase {
         XCTAssertTrue(source.contains("'\(Usual.none)'"))
     }
 
+    /// Blood oxygen's range is everyone's normal one: higher is better, and a low that's usual is still low.
+    func testBloodOxygenIsHeldAgainstTheNormalRange() throws {
+        let sent = try JSONDecoder().decode(Point.self, from: Data(#"{"date":"2026-03-10","value":93,"low":95,"high":100,"normal":true}"#.utf8))
+        XCTAssertEqual(Against(sent), .slightlyLow)
+        func at(_ v: Double) -> Against? { Against(Point(date: sent.date, value: v, low: 95, high: 100, normal: true)) { Fmt.number($0) } }
+        for (v, a) in [(100, Against.normal), (95, .normal), (94.6, .normal), (94.4, .slightlyLow), (92.5, .slightlyLow), (92.4, .low), (92, .low), (80, .low)] { XCTAssertEqual(at(v), a, "\(v)") }
+        let reading = try XCTUnwrap(Reading.from(["spo2": [sent]], day: "2026-03-10", today: "2026-03-10", units: .metric).first)
+        XCTAssertEqual(reading.at, .slightlyLow)
+        let lane = VitalsLane(reading, units: .metric, from: "2026-03-01")
+        XCTAssertEqual(lane.points.last.flatMap { Against($0, format: lane.writing.format) }, .slightlyLow, "Vitals keeps whose range it is")
+        XCTAssertNil(Against.normal.tone)
+        XCTAssertEqual([Against.low.tone, Against.slightlyLow.tone], [.watch, .watch])
+        XCTAssertTrue(Against.low.isBelow && Against.slightlyLow.isBelow, "Explain puts the low side first")
+        XCTAssertEqual([Usual.bandName([sent]), Usual.outsideName([sent])], ["Normal range", "Below normal"])
+        XCTAssertEqual([Usual.bandName([point(55)]), Usual.outsideName([point(55)])], ["Your usual", "Outside your usual"])
+        let charts = [(points: [sent], format: { (v: Double) in Fmt.number(v) }), (points: [point(55)], format: { (v: Double) in Fmt.number(v) })]
+        XCTAssertEqual(ChartLegend.usual([charts[0]]).items.map(\.label), ["Normal range", "Below normal"])
+        XCTAssertEqual(ChartLegend.usual(charts).items.map(\.label), ["Your usual, or normal for blood oxygen", "Outside it"])
+        let (rule, chart) = (try web("shared/usual.ts"), try web("src/charts/Charts.tsx"))
+        for words in ["'Normal range'", "'Below normal'"] { XCTAssertTrue(rule.contains(words), words) }
+        XCTAssertTrue(chart.contains("['Your usual, or normal for blood oxygen', 'Outside it']"))
+        XCTAssertTrue(try web("src/body/Explain.tsx").contains("spo2: ['If it runs high', 'If it runs low']"))
+        XCTAssertTrue(try web("src/pages/Body.tsx").contains("'Low, or outside your usual, today'"))
+    }
+
+    /// The same sentences as test/usual.test.ts.
+    func testTheDaysSentenceSaysALowBloodOxygenFirst() {
+        func said(_ name: String, _ at: Against?, _ value: String = "51 bpm", _ usual: String = "52 to 55") -> Usual.Said { .init(name: name, at: at, value: value, usual: usual) }
+        let calm = said("resting heart rate", .within), low = said("blood oxygen", .slightlyLow, "93%", "95 to 100"), fine = said("blood oxygen", .normal, "97%", "95 to 100")
+        XCTAssertEqual(Usual.daySentence([low]), "Your blood oxygen is 93%, slightly low; normal is 95 to 100.")
+        XCTAssertEqual(Usual.daySentence([calm, low, said("sleep", .within)]), "Your blood oxygen is 93%, slightly low; normal is 95 to 100. Everything else here is within your usual.")
+        XCTAssertEqual(Usual.daySentence([said("resting heart rate", .below), said("blood oxygen", .low, "91%", "95 to 100")], past: true),
+                       "Your blood oxygen was 91%, low; normal is 95 to 100. Your resting heart rate was 51 bpm, below your usual 52 to 55.")
+        XCTAssertEqual(Usual.daySentence([calm, fine]), "Everything here is within your usual.")
+        XCTAssertEqual(Usual.daySentence([said("sleep", nil), fine]), "No usual yet. It takes seven readings within 30 days.")
+        XCTAssertEqual(Usual.daySentence([fine]), "Your blood oxygen is 97%, which is normal.")
+    }
+
     func testTheRange() {
         let whole: (Double) -> String = { Fmt.number($0) }
         XCTAssertEqual(Usual.text(point(55), format: whole), "50 to 60")

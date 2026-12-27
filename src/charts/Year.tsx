@@ -2,7 +2,7 @@
 // person's usual have a ring. On a phone it scrolls sideways inside itself, starting at the newest week.
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { Point } from '../../shared/types.ts';
-import { AGAINST_WORDS, against } from '../../shared/usual.ts';
+import { AGAINST_WORDS, against, outsideName } from '../../shared/usual.ts';
 import { daysBetween, fmtDate, shiftDate } from '../lib.ts';
 import { toneOf } from '../ui/Usual.tsx';
 import { Tooltip, TooltipRow, useWidth } from './core.tsx';
@@ -95,7 +95,7 @@ export function Year({ points, from, to, format, label }: { points: Point[]; fro
         {points.some(ringed) && (
           <li>
             <i style={{ boxShadow: 'inset 0 0 0 2px var(--watch)' }} />
-            Outside your usual
+            {outsideName(points)}
           </li>
         )}
       </ul>

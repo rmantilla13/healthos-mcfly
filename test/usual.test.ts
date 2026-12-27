@@ -54,7 +54,7 @@ test('a usual never goes past what can be measured', async (t) => {
   assert.ok(recovery[0].low! < 99);
   // Blood oxygen's range is everyone's normal one, not its own usual, so a low that's usual is still low.
   assert.deepEqual(spo2[0], { date: today, value: 92, low: 95, high: 100, normal: true });
-  assert.equal(against(spo2[0]), 'well_below');
+  assert.equal(against(spo2[0]), 'low');
 });
 
 test('where a reading sits: in the band, past it, or past twice it', () => {
@@ -102,9 +102,13 @@ test('the day in a sentence', () => {
   assert.equal(daySentence([calm, { ...calm, name: 'sleep' }], false, true), 'Everything here from today is within your usual.');
   assert.equal(daySentence([before, { ...calm, name: 'sleep' }], true, true), 'Your resting heart rate was 51 bpm, below your usual 52 to 55. Everything else here from that day was as usual.');
   // Blood oxygen goes by everyone's normal range: below it is said first, by itself; within it is as usual.
-  const spo2 = { name: 'blood oxygen', at: 'below' as const, value: '93%', usual: '95 to 100', normal: true };
+  const spo2 = { name: 'blood oxygen', at: 'slightly_low' as Against, value: '93%', usual: '95 to 100' };
+  const fine = { ...spo2, at: 'normal' as const, value: '97%' };
   assert.equal(daySentence([spo2]), 'Your blood oxygen is 93%, slightly low; normal is 95 to 100.');
   assert.equal(daySentence([calm, spo2, { ...calm, name: 'sleep' }]), 'Your blood oxygen is 93%, slightly low; normal is 95 to 100. Everything else here is within your usual.');
-  assert.equal(daySentence([before, { ...spo2, at: 'well_below', value: '91%' }], true), 'Your blood oxygen was 91%, low; normal is 95 to 100. Your resting heart rate was 51 bpm, below your usual 52 to 55.');
-  assert.equal(daySentence([calm, { ...spo2, at: 'within' }]), 'Everything here is within your usual.');
+  assert.equal(daySentence([before, { ...spo2, at: 'low', value: '91%' }], true), 'Your blood oxygen was 91%, low; normal is 95 to 100. Your resting heart rate was 51 bpm, below your usual 52 to 55.');
+  assert.equal(daySentence([calm, fine]), 'Everything here is within your usual.');
+  // Normal from the first night, when nothing has a usual yet.
+  assert.equal(daySentence([{ ...calm, at: null }, fine]), 'No usual yet. It takes seven readings within 30 days.');
+  assert.equal(daySentence([fine]), 'Your blood oxygen is 97%, which is normal.');
 });

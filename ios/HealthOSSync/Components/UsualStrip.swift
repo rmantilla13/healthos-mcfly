@@ -113,7 +113,7 @@ private struct StripDot: View {
     }
 }
 
-/// A reading on the person's own usual range. `past` is the days before; `format` writes the reading, without its unit.
+/// A reading on the person's own usual range, or everyone's normal range for a `normal` point (blood oxygen's). `past` is the days before; `format` writes the reading, without its unit.
 /// `old`: from an earlier day than the one shown, about which it says nothing, so it's never marked.
 struct UsualStrip: View {
     let point: Point
@@ -124,10 +124,10 @@ struct UsualStrip: View {
 
     var body: some View {
         if let low = point.low, let high = point.high {
-            let usual = Usual.text(point, format: format)
-            RangeStrip(value: point.value, low: low, high: high, past: past.map(\.value), tone: old ? .quiet : Against(point, format: format)?.tone, words: usual, showsBand: showsBand)
+            let usual = Usual.text(point, format: format), normal = point.normal == true
+            RangeStrip(value: point.value, low: low, high: high, past: past.map(\.value), tone: old ? .quiet : Against(point, format: format)?.tone, words: normal ? "Normal \(usual)" : usual, showsBand: showsBand)
                 .accessibilityElement()
-                .accessibilityLabel("Usually \(usual)")
+                .accessibilityLabel("\(normal ? "Normal" : "Usually") \(usual)")
         } else {
             NoUsual()
         }
@@ -155,6 +155,6 @@ struct UsualChip: View {
     let at: Against?
 
     var body: some View {
-        if let at, at != .within { Chip(at.words, tone: .watch) }
+        if let at, !at.isInside { Chip(at.words, tone: .watch) }
     }
 }

@@ -32,7 +32,7 @@ function laneOf({ signal, metric, points }: Reading, units: Units, from: string)
   const own = (v: number) => (signal.id === 'temperature' ? temp(v, units).value : v);
   const shown = points
     .filter((p) => p.date >= from)
-    .map((p) => (p.low === undefined || p.high === undefined ? { date: p.date, value: own(p.value) } : { date: p.date, value: own(p.value), low: own(p.low), high: own(p.high) }));
+    .map((p) => (p.low === undefined || p.high === undefined ? { ...p, value: own(p.value) } : { ...p, value: own(p.value), low: own(p.low), high: own(p.high) }));
   return { signal, points: shown, as: writing(metric, (v) => signal.write(v, 'metric'), unitOf(signal, units)), byDay: new Map(shown.map((p) => [p.date, p])) };
 }
 
@@ -177,7 +177,7 @@ function LaneRow({ lane: { signal, points, as, byDay }, from, to, cursor, last, 
         <p className="stat">{on ? <Value v={on.value} as={as} /> : <small>No reading</small>}</p>
         <p className="line small quiet">
           {day !== to && fmtDate(day)}
-          {on && <UsualChip at={against(on, as.format)} normal={on.normal} />}
+          {on && <UsualChip at={against(on, as.format)} />}
         </p>
       </div>
       {/* The last has the days along its bottom, and as much more height. */}

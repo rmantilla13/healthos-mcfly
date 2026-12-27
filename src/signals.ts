@@ -107,7 +107,7 @@ export function sayDay(readings: Reading[], units: Units, past = false) {
   const taken = readings.filter((r) => r.age === 0 && !r.soFar && !r.signal.plain);
   if (taken.length) {
     return daySentence(
-      taken.map(({ signal, latest, at }) => ({ name: signal.inline, at, value: written(signal, latest.value, units), usual: usualText(latest, (v) => signal.write(v, units)), normal: latest.normal })),
+      taken.map(({ signal, latest, at }) => ({ name: signal.inline, at, value: written(signal, latest.value, units), usual: usualText(latest, (v) => signal.write(v, units)) })),
       past,
       readings.some((r) => r.age > 0),
     );

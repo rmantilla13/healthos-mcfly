@@ -22,7 +22,7 @@ struct VitalsLane: Identifiable {
     init(_ reading: Reading, units: Units, from: String) {
         signal = reading.signal
         let own = { (v: Double) in reading.signal.id == "temperature" ? units.temp(v).value : v }
-        points = reading.points.filter { $0.date >= from }.map { Point(date: $0.date, value: own($0.value), low: $0.low.map(own), high: $0.high.map(own)) }
+        points = reading.points.filter { $0.date >= from }.map { Point(date: $0.date, value: own($0.value), low: $0.low.map(own), high: $0.high.map(own), normal: $0.normal) }
         writing = Writing(metric: reading.metric, unit: reading.signal.unit(units)) { reading.signal.write($0, .metric) }
     }
 

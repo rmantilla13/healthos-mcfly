@@ -2,10 +2,10 @@
 // in different units line up and one look down the column finds what's different.
 import type { ReactNode } from 'react';
 import type { Point } from '../../shared/types.ts';
-import { type Against, NO_USUAL, against, usualText, wordsOf } from '../../shared/usual.ts';
+import { AGAINST_WORDS, type Against, NO_USUAL, against, isInside, usualText } from '../../shared/usual.ts';
 import type { Tone } from './ui.tsx';
 
-export const toneOf = (at: Against | null): Tone | undefined => (at === null || at === 'within' ? undefined : 'watch');
+export const toneOf = (at: Against | null): Tone | undefined => (at === null || isInside(at) ? undefined : 'watch');
 
 /** In % of the strip. A range with one end only (a lab's "<200" or ">39") runs on to the side it has no end on. */
 function place(v: number, low: number | null, high: number | null) {
@@ -56,13 +56,13 @@ export function UsualStrip({ point, past, format, old }: { point: Point; past: P
 }
 
 /** The same in words, shown only when there's something to say: inside the usual it's just read out. */
-export function UsualChip({ at, normal }: { at: Against | null; normal?: boolean }) {
+export function UsualChip({ at }: { at: Against | null }) {
   if (at === null) return null;
-  return at === 'within' ? (
-    <span className="sr-only">{wordsOf(at, normal)}</span>
+  return isInside(at) ? (
+    <span className="sr-only">{AGAINST_WORDS[at]}</span>
   ) : (
     <span className="chip" data-tone="watch">
-      {wordsOf(at, normal)}
+      {AGAINST_WORDS[at]}
     </span>
   );
 }
