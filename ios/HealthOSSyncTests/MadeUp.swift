@@ -17,7 +17,7 @@ final class MadeUp: URLProtocol {
     /// The middle of each metric's usual range. Heart rate variability is a little below it on the last day.
     static let usual: [String: Double] = [
         "resting_hr": 52, "hrv_rmssd": 70, "spo2": 97, "sleep_hours": 7.5, "recovery": 65, "strain": 11, "resp_rate": 14.4, "steps": 9000,
-        "active_energy": 520, "exercise_min": 35, "wrist_temp": 36, "weight": 80, "vo2max": 46, "body_fat": 18, "lean_mass": 65, "glucose": 5.4, "bp_sys": 118, "bp_dia": 76,
+        "active_energy": 520, "resting_energy": 1690, "exercise_min": 35, "hr_recovery": 26, "wrist_temp": 36, "weight": 80, "vo2max": 46, "body_fat": 18, "lean_mass": 65, "glucose": 5.4, "bp_sys": 118, "bp_dia": 76,
     ]
 
     static func trends(_ query: [String: String]) -> Data {

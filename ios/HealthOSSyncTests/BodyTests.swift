@@ -132,4 +132,32 @@ final class BodyTests: MadeUpCase {
         XCTAssertTrue(card.contains("noop: 'NOOP'"))
         XCTAssertTrue(card.contains("'apple+noop': 'Apple Health and NOOP'"))
     }
+
+    /// Health's effort score, after strain; none for a workout without one.
+    func testAWorkoutListsItsEffort() throws {
+        let json = #"""
+        [{"id":"hk-1","source":"apple","sport":"Running","start":"2026-10-30T07:00:00-04:00","end":"2026-10-30T07:35:00-04:00",
+          "date":"2026-10-30","duration_min":35,"energy_kcal":380,"distance_m":6100,"avg_hr":151,"max_hr":172,"strain":9.4,"effort":7},
+         {"id":"hk-2","source":"apple","sport":"Yoga","start":"2026-10-28T18:00:00-04:00","end":"2026-10-28T18:40:00-04:00",
+          "date":"2026-10-28","duration_min":40,"energy_kcal":120,"distance_m":null,"avg_hr":98,"max_hr":115,"strain":null}]
+        """#
+        let list = try JSONDecoder().decode([Workout].self, from: Data(json.utf8))
+        let run = BodyWorkoutSheet.stats(list[0], units: .metric)
+        XCTAssertEqual(run.suffix(2).map(\.name), ["Strain", "Effort"])
+        XCTAssertEqual(run.last?.value, "7")
+        XCTAssertEqual(run.last?.unit, "of 10")
+        XCTAssertFalse(BodyWorkoutSheet.stats(list[1], units: .metric).contains { $0.name == "Effort" }, "a server before effort, or none rated")
+    }
+
+    /// The Activity tab reads the same metrics as the web's.
+    func testActivityReadsWhatTheWebDoes() throws {
+        let web = try webFile("src/pages/Activity.tsx"), app = try webFile("ios/HealthOSSync/Body/BodyActivity.swift")
+        let metrics = ["steps", "active_energy", "resting_energy", "exercise_min", "strain", "hr_recovery"]
+        XCTAssertTrue(web.contains("/trends?metrics=\(metrics.joined(separator: ","))&days="))
+        XCTAssertTrue(app.contains(".trends(\(metrics), days: reach"))
+        for words in ["Resting energy", "Heart rate recovery", "How far it drops in the minute after a workout"] {
+            XCTAssertTrue(web.contains(words), words)
+            XCTAssertTrue(app.contains(words), words)
+        }
+    }
 }

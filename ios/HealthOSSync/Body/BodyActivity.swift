@@ -10,8 +10,8 @@ extension BodySportKind {
 }
 
 /// Body's Activity tab (src/pages/Activity.tsx): a day's movement by the hour next to how this person's day usually
-/// goes, then steps, strain, active energy and exercise over the range, and the workouts. Today's totals are still
-/// growing, so they're called "so far" and are never averaged or held against a usual.
+/// goes, then steps, strain, active and resting energy, exercise and heart rate recovery over the range, and the
+/// workouts. Today's totals are still growing, so they're called "so far" and are never averaged or held against a usual.
 struct BodyActivity: View {
     let tabs: PageTabs
     @Environment(Dashboard.self) private var dashboard
@@ -35,7 +35,7 @@ struct BodyActivity: View {
         // Far enough back for the day picked by the hour too, which can be before the range.
         let reach = max(days, Fmt.daysBetween(date ?? today, today) + 1)
         DuoPage { _ in BodyActivityPage(tabs: tabs, date: $date, trends: $trends, day: $day, workouts: $workouts) { open = $0 } }
-            .reads($trends, reach) { try await $0.trends(["steps", "active_energy", "exercise_min", "strain"], days: reach, usual: true) }
+            .reads($trends, reach) { try await $0.trends(["steps", "active_energy", "resting_energy", "exercise_min", "strain", "hr_recovery"], days: reach, usual: true) }
             .reads($day, date) { try await $0.day(date: date) }
             .reads($workouts, since) { try await $0.workouts(days: Fmt.daysBetween(since, today) + 1) }
             .sheet(item: $open) { BodyWorkoutSheet(workout: $0, ticked: $ticked).environment(dashboard) }
@@ -54,6 +54,8 @@ struct BodyActivityPage: View {
     static let steps = Writing(metric: "steps", unit: "") { Fmt.number($0) }
     static let energy = Writing(metric: "active_energy", unit: "kcal") { Fmt.number($0) }
     static let heart = Writing(metric: "heart_rate", unit: "bpm") { Fmt.number($0) }
+    static let resting = Writing(metric: "resting_energy", unit: "kcal") { Fmt.number($0) }
+    static let recovery = Writing(metric: "hr_recovery", unit: "bpm") { Fmt.number($0) }
 
     var body: some View {
         @Bindable var dashboard = dashboard
@@ -83,8 +85,13 @@ struct BodyActivityPage: View {
                 }
                 DailyBars(title: "Steps", points: points["steps"] ?? [], days: days, today: today, format: Self.steps.format, tick: Self.steps.ticks, goal: dashboard.stepGoal) { sheet(.steps) }.id("body.steps")
                 DailyBars(title: "Active energy", points: points["active_energy"] ?? [], days: days, today: today, format: Self.energy.format, tick: Self.energy.ticks) { sheet(.activeEnergy) }.id("body.energy")
+                DailyBars(title: "Resting energy", points: points["resting_energy"] ?? [], days: days, today: today, format: Self.resting.format, tick: Self.resting.ticks).id("body.resting")
                 DailyBars(title: "Exercise", points: points["exercise_min"] ?? [], days: days, today: today, format: { Fmt.duration(minutes: $0) }, tick: { v, step in Fmt.number(v, ChartMath.stepDigits(step)) }).id("body.exercise")
                 strain(points["strain"] ?? [], days: days, from: from, today: today).id("body.strain")
+                if let recovery = points["hr_recovery"], !recovery.isEmpty {
+                    TrendPanel(title: "Heart rate recovery", points: recovery, format: Self.recovery.format, note: "How far it drops in the minute after a workout",
+                               tick: Self.recovery.ticks, from: from, to: today).id("body.hr-recovery")
+                }
             }
             .refreshing(trends.loading)
             let sport = Group {

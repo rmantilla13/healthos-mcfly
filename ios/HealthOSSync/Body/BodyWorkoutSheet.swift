@@ -38,6 +38,8 @@ struct BodyWorkoutSheet: View {
         if let v = num(w.maxHr) { items.append(.init(name: "Highest heart rate", value: Fmt.number(v), unit: "bpm")) }
         if let v = num(w.energyKcal) { items.append(.init(name: "Energy", value: Fmt.number(v), unit: "kcal")) }
         if let v = num(w.strain) { items.append(.init(name: "Strain", value: Fmt.number(v, 1), unit: "of 21")) }
+        // Apple Health's score: the person's own rating, else Apple Watch's estimate.
+        if let v = num(w.effort) { items.append(.init(name: "Effort", value: Fmt.number(v), unit: "of 10")) }
         return items
     }
 

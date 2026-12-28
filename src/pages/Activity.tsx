@@ -1,5 +1,6 @@
 // Body's Activity tab: a day's movement by the hour next to how this person's day usually goes, then steps, strain,
-// active energy and exercise over the range, and the workouts: minutes by kind, and each one with its details.
+// active and resting energy, exercise and heart rate recovery over the range, and the workouts: minutes by kind, and
+// each one with its details.
 // Today's totals are still growing, so they're called "so far" and are never averaged or held against a usual.
 import { type ReactNode, useState } from 'react';
 import type { MetricKey } from '../../shared/metrics.ts';
@@ -50,7 +51,7 @@ export function Activity({ tabs, status }: { tabs: ReactNode; status: Status }) 
   const sinceText = fmtDate(since);
   // Far enough back for the day picked by the hour too, which can be before the range.
   const reach = Math.max(days, daysBetween(date ?? today, today) + 1);
-  const trends = useApi<Trends>(`/trends?metrics=steps,active_energy,exercise_min,strain&days=${reach}&usual=1`);
+  const trends = useApi<Trends>(`/trends?metrics=steps,active_energy,resting_energy,exercise_min,strain,hr_recovery&days=${reach}&usual=1`);
   const day = useApi<DayData>(`/day?metrics=steps,active_energy,heart_rate${date ? `&date=${date}` : ''}`);
   const workouts = useApi<Workout[]>(`/workouts?days=${daysBetween(since, today) + 1}`);
 
@@ -66,14 +67,17 @@ export function Activity({ tabs, status }: { tabs: ReactNode; status: Status }) 
   const pointsOf = (metric: string) => (trends.data![metric] ?? []).filter((p) => p.date >= from);
   const steps = pointsOf('steps');
   const energy = pointsOf('active_energy');
+  const resting = pointsOf('resting_energy');
   const exercise = pointsOf('exercise_min');
   const strain = pointsOf('strain');
+  const recovery = pointsOf('hr_recovery');
+  const recoveryAs = writing('hr_recovery', fmt, 'bpm');
   const strainAs: Writing = { ...writing('strain', fmt, ''), format: (v) => written(signalOf('strain')!, v, units) };
   // Today's list can hold one that hasn't happened yet.
   const done = workouts.data.filter((w) => w.date >= since && !(Date.parse(w.end) > Date.now()));
   const goal = status.settings.stepGoal;
   const common = { days, from, today, refreshing: trends.loading };
-  const nothing = ![steps, energy, exercise, strain, done].some((list) => list.length);
+  const nothing = ![steps, energy, resting, exercise, strain, recovery, done].some((list) => list.length);
 
   return (
     <>
@@ -97,6 +101,7 @@ export function Activity({ tabs, status }: { tabs: ReactNode; status: Status }) 
       {steps.length > 0 && <Daily {...common} title="Steps" points={steps} as={HOURLY[0].as} goal={goal} onOpen={() => setOpen({ metric: 'steps' })} />}
       <div className="pairs">
         {energy.length > 0 && <Daily {...common} title="Active energy" points={energy} as={HOURLY[1].as} onOpen={() => setOpen({ metric: 'active_energy' })} />}
+        {resting.length > 0 && <Daily {...common} title="Resting energy" points={resting} as={writing('resting_energy', fmt, 'kcal')} />}
         {exercise.length > 0 && <Daily {...common} title="Exercise" points={exercise} as={{ ...writing('exercise_min', fmt, ''), format: duration }} />}
         {/* A year of days is a scribble as a line: past three months it's a bar a week, like the rest. */}
         {strain.length > 0 &&
@@ -114,6 +119,18 @@ export function Activity({ tabs, status }: { tabs: ReactNode; status: Status }) 
               className={trends.loading ? 'is-refreshing' : ''}
             />
           ))}
+        {recovery.length > 0 && (
+          <TrendPanel
+            title="Heart rate recovery"
+            note="How far it drops in the minute after a workout"
+            points={recovery}
+            format={recoveryAs.format}
+            tickFormat={recoveryAs.ticks}
+            from={from}
+            to={today}
+            className={trends.loading ? 'is-refreshing' : ''}
+          />
+        )}
       </div>
       {done.length > 0 && <WorkoutTime list={done} since={since} sinceText={sinceText} today={today} byWeek={days > 7} refreshing={workouts.loading} />}
       {!nothing && <Workouts list={done} sinceText={sinceText} today={today} userId={status.user.id} refreshing={workouts.loading} />}

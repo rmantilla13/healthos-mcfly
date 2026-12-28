@@ -34,7 +34,7 @@ export function WorkoutSheet({ w, userId, onClose }: { w: Workout; userId: strin
   const minutes = num(w.duration_min);
   const dist = metres === null ? null : distanceIn(metres, units, sportKind(w.sport));
   const pace = paceOf(w, units);
-  const [avg, max, kcal, strain] = [w.avg_hr, w.max_hr, w.energy_kcal, w.strain].map(num);
+  const [avg, max, kcal, strain, effort] = [w.avg_hr, w.max_hr, w.energy_kcal, w.strain, w.effort].map(num);
   const stats = [
     dist && ['Distance', fmt(dist.value, dist.digits), dist.unit],
     minutes && ['Duration', duration(minutes)],
@@ -43,6 +43,8 @@ export function WorkoutSheet({ w, userId, onClose }: { w: Workout; userId: strin
     max && ['Highest heart rate', fmt(max), 'bpm'],
     kcal && ['Energy', fmt(kcal), 'kcal'],
     strain && ['Strain', fmt(strain, 1), 'of 21'],
+    // Apple Health's score: the person's own rating, else Apple Watch's estimate.
+    effort && ['Effort', fmt(effort), 'of 10'],
   ].filter((s) => !!s);
 
   return (
